@@ -86,6 +86,11 @@ model License {
   publicRequestsToday      Int?              @default(0) @map("public_requests_today")
   localAvgResponseTimeMs   Float?            @default(0) @map("local_avg_response_time_ms")
   publicAvgResponseTimeMs  Float?            @default(0) @map("public_avg_response_time_ms")
+  netRxKbps                Float?            @default(0) @map("net_rx_kbps")
+  netTxKbps                Float?            @default(0) @map("net_tx_kbps")
+  netPeakRxKbps            Float?            @default(0) @map("net_peak_rx_kbps")
+  netPeakTxKbps            Float?            @default(0) @map("net_peak_tx_kbps")
+  netIface                 String?           @map("net_iface")
   memberId                 String?           @map("member_id")
   member                   MemberUser?       @relation(fields: [memberId], references: [id])
   activatedDevices         ActivatedDevice[]
@@ -364,6 +369,10 @@ model ServerMetricLog {
   requestsCount   Int?     @default(0) @map("requests_count")
   activeUsers     Int?     @default(0) @map("active_users")
   dbSize          Float?   @map("db_size")
+  rxKbps          Float?   @default(0) @map("rx_kbps")
+  txKbps          Float?   @default(0) @map("tx_kbps")
+  peakRxKbps      Float?   @default(0) @map("peak_rx_kbps")
+  peakTxKbps      Float?   @default(0) @map("peak_tx_kbps")
   recordedAt      DateTime @default(now()) @map("recorded_at")
 
   license         License  @relation(fields: [licenseId], references: [id], onDelete: Cascade)
@@ -412,5 +421,28 @@ model SkkniUnit {
   @@index([katalogId])
   @@index([kodeUnit])
   @@map("skkni_units")
+}
+
+model NetworkTelemetrySample {
+  id           String   @id @default(uuid())
+  interface    String
+  type         String   @default("ethernet")
+  timestamp    DateTime @default(now()) @map("timestamp")
+  tsEpoch      Int      @map("ts_epoch")
+  timeLabel    String   @map("time_label")
+  dateWib      String   @map("date_wib")
+  avgTxKbps    Float    @map("avg_tx_kbps")
+  avgRxKbps    Float    @map("avg_rx_kbps")
+  peakTxKbps   Float    @map("peak_tx_kbps")
+  peakRxKbps   Float    @map("peak_rx_kbps")
+  deltaTxBytes Float    @default(0) @map("delta_tx_bytes")
+  deltaRxBytes Float    @default(0) @map("delta_rx_bytes")
+  txPps        Int      @default(0) @map("tx_pps")
+  rxPps        Int      @default(0) @map("rx_pps")
+
+  @@index([interface, timestamp])
+  @@index([interface, tsEpoch])
+  @@index([dateWib])
+  @@map("network_telemetry_samples")
 }
 

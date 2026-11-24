@@ -14,6 +14,7 @@ const whatsapp_service_1 = require("./services/whatsapp.service");
 const cron_service_1 = require("./services/cron.service");
 const vnc_proxy_service_1 = require("./services/vnc-proxy.service");
 const caddy_service_1 = require("./services/caddy.service");
+const network_telemetry_service_1 = require("./services/network-telemetry.service");
 const node_cron_1 = __importDefault(require("node-cron"));
 // Load .env variables
 dotenv_1.default.config({ path: path_1.default.join(__dirname, '../.env') });
@@ -59,6 +60,7 @@ async function startServer() {
         isShuttingDown = true;
         console.log(`\n[SERVER] Menerima sinyal ${signal} — memulai graceful shutdown...`);
         try {
+            network_telemetry_service_1.networkTelemetryService.stop();
             await app.close();
             console.log('[SERVER] HTTP server ditutup dengan bersih.');
         }
@@ -85,6 +87,8 @@ async function startServer() {
     if (process.platform === 'linux') {
         initVpnFirewall();
     }
+    // Initialize Realtime Network & WireGuard Telemetry Sampler
+    network_telemetry_service_1.networkTelemetryService.start();
     try {
         await app.listen({ port: PORT, host: HOST });
         console.log(`[LICENSE SERVER] SaaS Engine running securely on http://${HOST}:${PORT}`);

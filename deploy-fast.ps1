@@ -2,6 +2,7 @@
 # Mencegah lonjakan CPU 100% di VPS karena build tsc & vite dilakukan di komputer lokal.
 
 $ErrorActionPreference = "Stop"
+Set-Location $PSScriptRoot
 
 $VPS_IP     = "103.196.155.87"
 $VPS_USER   = "asepsuryadi"

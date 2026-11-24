@@ -10,6 +10,7 @@ import { waGateway } from './services/whatsapp.service';
 import { checkExpirations } from './services/cron.service';
 import { setupVncProxy } from './services/vnc-proxy.service';
 import { triggerCaddySync } from './services/caddy.service';
+import { networkTelemetryService } from './services/network-telemetry.service';
 import cron from 'node-cron';
 
 
@@ -62,6 +63,7 @@ async function startServer() {
     isShuttingDown = true;
     console.log(`\n[SERVER] Menerima sinyal ${signal} — memulai graceful shutdown...`);
     try {
+      networkTelemetryService.stop();
       await app.close();
       console.log('[SERVER] HTTP server ditutup dengan bersih.');
     } catch (e: any) {
@@ -92,6 +94,9 @@ async function startServer() {
   if (process.platform === 'linux') {
     initVpnFirewall();
   }
+
+  // Initialize Realtime Network & WireGuard Telemetry Sampler
+  networkTelemetryService.start();
 
   try {
     await app.listen({ port: PORT, host: HOST });

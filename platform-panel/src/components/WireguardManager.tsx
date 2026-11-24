@@ -30,6 +30,7 @@ import {
   Terminal,
   CheckCircle2
 } from 'lucide-react';
+import NetworkTrafficTelemetry from './NetworkTrafficTelemetry';
 
 interface WireguardPeer {
   publicKey: string;
@@ -467,6 +468,9 @@ PersistentKeepalive = 25
           </div>
         </div>
       </div>
+
+      {/* ── LIVE WIREGUARD VPN NETWORK TELEMETRY ───────────────────────── */}
+      <NetworkTrafficTelemetry initialInterface="wg0" />
 
       {/* ── FILTER & SEARCH BAR ─────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 border border-slate-800 p-4 rounded-xl">

@@ -26,7 +26,7 @@ function buildApp() {
     // Custom Human-Readable Logger (Format Rapi seperti Absenta)
     app.addHook('onResponse', async (req, reply) => {
         // Filter polling status otomatis agar log tetap bersih & tidak penuh spam
-        if (req.url.includes('/api/admin/wa/status') || req.url.includes('/api/admin/system/telemetry')) {
+        if (req.url.includes('/api/admin/wa/status') || req.url.includes('/api/admin/system/telemetry') || req.url.includes('/api/admin/system/network-telemetry')) {
             return;
         }
         const responseTime = reply.elapsedTime ? reply.elapsedTime.toFixed(1) : '0.0';

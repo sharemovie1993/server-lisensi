@@ -526,19 +526,19 @@ const registerTenantRoutes = (fastify) => {
                     break;
                 case '24h':
                     fromTime = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-                    bucketIntervalMs = 30 * 60 * 1000; // Tiap 30 menit
+                    bucketIntervalMs = 15 * 60 * 1000; // Tiap 15 menit (resolusi tajam untuk tangkap spike ujian)
                     break;
                 case '7d':
                     fromTime = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-                    bucketIntervalMs = 3 * 60 * 60 * 1000; // Tiap 3 jam
+                    bucketIntervalMs = 2 * 60 * 60 * 1000; // Tiap 2 jam
                     break;
                 case '30d':
                     fromTime = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-                    bucketIntervalMs = 24 * 60 * 60 * 1000; // Tiap 24 jam
+                    bucketIntervalMs = 12 * 60 * 60 * 1000; // Tiap 12 jam
                     break;
                 default:
                     fromTime = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-                    bucketIntervalMs = 30 * 60 * 1000;
+                    bucketIntervalMs = 15 * 60 * 1000;
                     break;
             }
             const logs = await helpers_1.prisma.serverMetricLog.findMany({
@@ -548,37 +548,89 @@ const registerTenantRoutes = (fastify) => {
                 },
                 orderBy: { recordedAt: 'asc' }
             });
+            // Parse total RAM (GB -> MB) from activeOs string (e.g. "... | RAM: 23 GB | ...")
+            let totalMemoryMb = 24 * 1024; // Default 24 GB
+            if (license.activeOs) {
+                const ramMatch = String(license.activeOs).match(/RAM:\s*(\d+(?:\.\d+)?)\s*GB/i);
+                if (ramMatch && ramMatch[1]) {
+                    const gb = parseFloat(ramMatch[1]);
+                    if (gb > 0)
+                        totalMemoryMb = Math.round(gb * 1024);
+                }
+            }
+            // Normalisasi rasio 0.0 - 1.0 menjadi persentase 0.0 - 100.0%
+            const toPercent = (v) => {
+                if (v === null || v === undefined || Number.isNaN(Number(v)))
+                    return null;
+                const n = Number(v);
+                const pct = n <= 1.0 ? n * 100 : n;
+                return Math.round(pct * 10) / 10;
+            };
+            const pctToMb = (pct) => Math.round((pct / 100) * totalMemoryMb);
             const avg = (arr) => arr.length ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10 : 0;
             const max = (arr) => arr.length ? Math.round(Math.max(...arr) * 10) / 10 : 0;
-            const allCpus = logs.map(l => l.cpuUsage).filter((v) => v !== null && v !== undefined);
-            const allMems = logs.map(l => l.memoryUsage).filter((v) => v !== null && v !== undefined);
+            const allCpus = logs.map(l => toPercent(l.cpuUsage)).filter((v) => v !== null);
+            const allMems = logs.map(l => toPercent(l.memoryUsage)).filter((v) => v !== null);
             const allResps = logs.map(l => l.responseTimeMs).filter((v) => v !== null && v !== undefined);
             const allUsers = logs.map(l => l.activeUsers || 0);
             const totalRequests = logs.reduce((sum, l) => sum + (l.requestsCount || 0), 0);
+            const allRx = logs.map(l => l.rxKbps).filter((v) => v !== null && v !== undefined);
+            const allTx = logs.map(l => l.txKbps).filter((v) => v !== null && v !== undefined);
+            const allPeakRx = logs.map(l => l.peakRxKbps || l.rxKbps).filter((v) => v !== null && v !== undefined);
+            const allPeakTx = logs.map(l => l.peakTxKbps || l.txKbps).filter((v) => v !== null && v !== undefined);
+            const fallbackCpuPct = toPercent(license.cpuUsage) || 0;
+            const fallbackMemPct = toPercent(license.memoryUsage) || 0;
+            const avgMemPct = allMems.length ? avg(allMems) : fallbackMemPct;
+            const maxMemPct = allMems.length ? max(allMems) : fallbackMemPct;
             const summary = {
-                avgCpu: allCpus.length ? avg(allCpus) : (license.cpuUsage || 0),
-                maxCpu: allCpus.length ? max(allCpus) : (license.cpuUsage || 0),
-                avgMemory: allMems.length ? avg(allMems) : (license.memoryUsage || 0),
-                maxMemory: allMems.length ? max(allMems) : (license.memoryUsage || 0),
+                avgCpu: allCpus.length ? avg(allCpus) : fallbackCpuPct,
+                maxCpu: allCpus.length ? max(allCpus) : fallbackCpuPct,
+                avgMemory: avgMemPct,
+                maxMemory: maxMemPct,
+                avgMemoryMb: pctToMb(avgMemPct),
+                maxMemoryMb: pctToMb(maxMemPct),
+                totalMemoryMb,
                 avgResponseTime: allResps.length ? avg(allResps) : (license.localAvgResponseTimeMs || 0),
                 maxResponseTime: allResps.length ? max(allResps) : (license.localAvgResponseTimeMs || 0),
                 totalRequests: totalRequests || ((license.localRequestsToday || 0) + (license.publicRequestsToday || 0)),
                 peakUsers: allUsers.length ? Math.max(...allUsers) : (license.activeUsers || 0),
+                avgRxKbps: allRx.length ? avg(allRx) : (license.netRxKbps || 0),
+                peakRxKbps: allPeakRx.length ? max(allPeakRx) : (license.netPeakRxKbps || license.netRxKbps || 0),
+                avgTxKbps: allTx.length ? avg(allTx) : (license.netTxKbps || 0),
+                peakTxKbps: allPeakTx.length ? max(allPeakTx) : (license.netPeakTxKbps || license.netTxKbps || 0),
+                netIface: license.netIface || 'eth0',
                 totalSamples: logs.length
             };
             let points = [];
             if (bucketIntervalMs === 0) {
-                points = logs.map(l => ({
-                    timestamp: l.recordedAt.toISOString(),
-                    cpuUsage: l.cpuUsage != null ? Math.round(l.cpuUsage * 10) / 10 : 0,
-                    memoryUsage: l.memoryUsage != null ? Math.round(l.memoryUsage * 10) / 10 : 0,
-                    responseTimeMs: l.responseTimeMs != null ? Math.round(l.responseTimeMs * 10) / 10 : 0,
-                    localLatencyMs: l.localLatencyMs != null ? Math.round(l.localLatencyMs * 10) / 10 : 0,
-                    publicLatencyMs: l.publicLatencyMs != null ? Math.round(l.publicLatencyMs * 10) / 10 : 0,
-                    requestsCount: l.requestsCount || 0,
-                    activeUsers: l.activeUsers || 0,
-                    dbSize: l.dbSize || 0
-                }));
+                points = logs.map(l => {
+                    const cpuPct = toPercent(l.cpuUsage) ?? 0;
+                    const memPct = toPercent(l.memoryUsage) ?? 0;
+                    const respMs = l.responseTimeMs != null ? Math.round(l.responseTimeMs * 10) / 10 : 0;
+                    const locMs = l.localLatencyMs != null ? Math.round(l.localLatencyMs * 10) / 10 : 0;
+                    const pubMs = l.publicLatencyMs != null ? Math.round(l.publicLatencyMs * 10) / 10 : 0;
+                    const peakMs = Math.max(respMs, locMs, pubMs);
+                    return {
+                        timestamp: l.recordedAt.toISOString(),
+                        cpuUsage: cpuPct,
+                        maxCpuUsage: cpuPct,
+                        memoryUsage: memPct,
+                        maxMemoryUsage: memPct,
+                        memoryUsedMb: pctToMb(memPct),
+                        maxMemoryUsedMb: pctToMb(memPct),
+                        responseTimeMs: respMs,
+                        maxResponseTimeMs: peakMs,
+                        localLatencyMs: locMs,
+                        publicLatencyMs: pubMs,
+                        requestsCount: l.requestsCount || 0,
+                        activeUsers: l.activeUsers || 0,
+                        dbSize: l.dbSize || 0,
+                        rxKbps: Math.round((l.rxKbps || 0) * 10) / 10,
+                        txKbps: Math.round((l.txKbps || 0) * 10) / 10,
+                        peakRxKbps: Math.round((l.peakRxKbps || l.rxKbps || 0) * 10) / 10,
+                        peakTxKbps: Math.round((l.peakTxKbps || l.txKbps || 0) * 10) / 10,
+                    };
+                });
             }
             else {
                 const bucketMap = new Map();
@@ -589,24 +641,40 @@ const registerTenantRoutes = (fastify) => {
                     bucketMap.get(bucketKey).push(l);
                 }
                 points = Array.from(bucketMap.entries()).map(([ts, group]) => {
-                    const cpuList = group.map(g => g.cpuUsage).filter((v) => v !== null && v !== undefined);
-                    const memList = group.map(g => g.memoryUsage).filter((v) => v !== null && v !== undefined);
+                    const cpuList = group.map(g => toPercent(g.cpuUsage)).filter((v) => v !== null);
+                    const memList = group.map(g => toPercent(g.memoryUsage)).filter((v) => v !== null);
                     const respList = group.map(g => g.responseTimeMs).filter((v) => v !== null && v !== undefined);
                     const locList = group.map(g => g.localLatencyMs).filter((v) => v !== null && v !== undefined);
                     const pubList = group.map(g => g.publicLatencyMs).filter((v) => v !== null && v !== undefined);
+                    const rxList = group.map(g => g.rxKbps).filter((v) => v !== null && v !== undefined);
+                    const txList = group.map(g => g.txKbps).filter((v) => v !== null && v !== undefined);
+                    const peakRxList = group.map(g => g.peakRxKbps || g.rxKbps).filter((v) => v !== null && v !== undefined);
+                    const peakTxList = group.map(g => g.peakTxKbps || g.txKbps).filter((v) => v !== null && v !== undefined);
                     const reqSum = group.reduce((sum, g) => sum + (g.requestsCount || 0), 0);
                     const userMax = Math.max(...group.map(g => g.activeUsers || 0), 0);
                     const lastDb = group[group.length - 1]?.dbSize || 0;
+                    const avgMem = avg(memList);
+                    const peakMem = max(memList);
+                    const peakResp = Math.max(max(respList), max(locList), max(pubList));
                     return {
                         timestamp: new Date(ts).toISOString(),
                         cpuUsage: avg(cpuList),
-                        memoryUsage: avg(memList),
+                        maxCpuUsage: max(cpuList),
+                        memoryUsage: avgMem,
+                        maxMemoryUsage: peakMem,
+                        memoryUsedMb: pctToMb(avgMem),
+                        maxMemoryUsedMb: pctToMb(peakMem),
                         responseTimeMs: avg(respList),
+                        maxResponseTimeMs: peakResp,
                         localLatencyMs: avg(locList),
                         publicLatencyMs: avg(pubList),
                         requestsCount: reqSum,
                         activeUsers: userMax,
-                        dbSize: lastDb
+                        dbSize: lastDb,
+                        rxKbps: avg(rxList),
+                        txKbps: avg(txList),
+                        peakRxKbps: max(peakRxList),
+                        peakTxKbps: max(peakTxList),
                     };
                 });
             }

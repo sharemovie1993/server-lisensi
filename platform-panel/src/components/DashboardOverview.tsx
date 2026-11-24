@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { parseHardware } from '../utils/tenant';
 import NodeMetricsModal from './tenants/NodeMetricsModal';
+import NetworkTrafficTelemetry from './NetworkTrafficTelemetry';
 
 const WindowsIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" {...props}>
@@ -340,6 +341,9 @@ export default function DashboardOverview({ onSwitchTab }: OverviewProps) {
           </div>
         </div>
       </div>
+
+      {/* 3. LIVE NETWORK & VPN INTERFACE TELEMETRY */}
+      <NetworkTrafficTelemetry />
 
       {/* 4. SERVER & NODE MONITORING TABLE */}
       {activity?.servers && activity.servers.length > 0 && (

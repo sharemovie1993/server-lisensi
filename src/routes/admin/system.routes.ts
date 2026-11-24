@@ -9,6 +9,7 @@ import { triggerCaddySync } from '../../services/caddy.service';
 import { getSetting } from '../../config/settings.service';
 import { checkExpirations } from '../../services/cron.service';
 import { waGateway } from '../../services/whatsapp.service';
+import { networkTelemetryService } from '../../services/network-telemetry.service';
 
 export const registerSystemRoutes = (fastify: FastifyInstance) => {
   // GET /api/admin/logs (Get Audit Logs)
@@ -86,6 +87,8 @@ export const registerSystemRoutes = (fastify: FastifyInstance) => {
         // Fallback for dev environments
       }
 
+      const netStats = networkTelemetryService.getAllStats();
+
       return reply.send({
         success: true,
         data: {
@@ -95,11 +98,54 @@ export const registerSystemRoutes = (fastify: FastifyInstance) => {
           ramUsed: usedMemGB,
           disk: diskPercentage || 15,
           diskTotal: totalDiskGB || '40.0',
-          diskUsed: usedDiskGB || '6.0'
+          diskUsed: usedDiskGB || '6.0',
+          network: netStats
         }
       });
     } catch (err: any) {
       return reply.status(500).send({ success: false, message: 'Gagal mengambil data telemetri: ' + err.message });
+    }
+  });
+
+  // GET /api/admin/system/network-telemetry (Live Multi-Interface Telemetry & Waveform)
+  fastify.get('/api/admin/system/network-telemetry', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const query = request.query as { interface?: string };
+      if (query?.interface) {
+        const stats = networkTelemetryService.getInterfaceStats(query.interface);
+        if (!stats) {
+          return reply.status(404).send({ success: false, message: `Interface ${query.interface} tidak ditemukan.` });
+        }
+        return reply.send({ success: true, data: stats });
+      }
+
+      const all = networkTelemetryService.getAllStats();
+      return reply.send({ success: true, data: all });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: 'Gagal mengambil telemetri jaringan: ' + err.message });
+    }
+  });
+
+  // GET /api/admin/system/network-telemetry/history (Historical Analytics: 1h, 24h, 7d, 30d)
+  fastify.get('/api/admin/system/network-telemetry/history', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const query = request.query as { interface?: string; range?: string };
+      const iface = query?.interface || 'eth0';
+      const range = (query?.range as any) || '24h';
+
+      const validRanges = ['1h', '24h', '7d', '30d'];
+      const targetRange = validRanges.includes(range) ? range : '24h';
+
+      const history = await networkTelemetryService.getHistoricalStats(iface, targetRange);
+      return reply.send({ success: true, data: history });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: 'Gagal mengambil histori telemetri: ' + err.message });
     }
   });
 

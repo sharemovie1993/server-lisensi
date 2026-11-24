@@ -22,6 +22,10 @@ interface MetricPoint {
   requestsCount: number;
   activeUsers: number;
   dbSize: number;
+  rxKbps?: number;
+  txKbps?: number;
+  peakRxKbps?: number;
+  peakTxKbps?: number;
 }
 
 interface MetricSummary {
@@ -36,6 +40,11 @@ interface MetricSummary {
   maxResponseTime: number;
   totalRequests: number;
   peakUsers: number;
+  avgRxKbps?: number;
+  peakRxKbps?: number;
+  avgTxKbps?: number;
+  peakTxKbps?: number;
+  netIface?: string;
   totalSamples: number;
 }
 
@@ -52,7 +61,7 @@ export default function NodeMetricsModal({ isOpen, onClose, tenant }: NodeMetric
   const [loading, setLoading] = useState(false);
   const [points, setPoints] = useState<MetricPoint[]>([]);
   const [summary, setSummary] = useState<MetricSummary | null>(null);
-  const [activeTab, setActiveTab] = useState<'latency' | 'system' | 'traffic' | 'all'>('all');
+  const [activeTab, setActiveTab] = useState<'latency' | 'system' | 'network' | 'traffic' | 'all'>('all');
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const fetchMetrics = async (targetRange: TimeRange) => {
@@ -423,7 +432,7 @@ export default function NodeMetricsModal({ isOpen, onClose, tenant }: NodeMetric
         <div className="p-5 overflow-y-auto space-y-5 flex-1 custom-scrollbar">
           
           {/* KPI Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {/* Card 1: HTTP Latency */}
             <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3.5 space-y-1">
               <span className="text-[11px] font-semibold text-slate-400 flex items-center justify-between">
@@ -492,7 +501,29 @@ export default function NodeMetricsModal({ isOpen, onClose, tenant }: NodeMetric
               </p>
             </div>
 
-            {/* Card 4: Requests & Peak Users */}
+            {/* Card 4: Bandwidth Jaringan (Throughput) */}
+            <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3.5 space-y-1">
+              <span className="text-[11px] font-semibold text-slate-400 flex items-center justify-between">
+                <span className="flex items-center gap-1">
+                  <Wifi className="w-3.5 h-3.5 text-cyan-400" /> Bandwidth ({summary?.netIface || 'eth0'})
+                </span>
+                <span className="text-[10px] text-slate-500 font-mono">Avg KB/s</span>
+              </span>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-xl font-bold font-mono text-cyan-400">
+                  {summary?.avgRxKbps !== undefined ? summary.avgRxKbps : 0}
+                </span>
+                <span className="text-xs text-slate-400">KB/s</span>
+                <span className="text-[10.5px] text-purple-400 font-mono">
+                  (↑ {summary?.avgTxKbps || 0})
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-500 font-mono">
+                Peak: <strong className="text-cyan-400">↓ {summary?.peakRxKbps || 0}</strong> / <strong className="text-purple-400">↑ {summary?.peakTxKbps || 0}</strong> KB/s
+              </p>
+            </div>
+
+            {/* Card 5: Requests & Peak Users */}
             <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3.5 space-y-1">
               <span className="text-[11px] font-semibold text-slate-400 flex items-center justify-between">
                 <span className="flex items-center gap-1">
@@ -549,6 +580,17 @@ export default function NodeMetricsModal({ isOpen, onClose, tenant }: NodeMetric
                 Hardware (CPU & RAM)
               </button>
               <button
+                onClick={() => setActiveTab('network')}
+                className={`px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 ${
+                  activeTab === 'network' 
+                    ? 'bg-slate-800 text-white font-bold' 
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Wifi className="w-3.5 h-3.5 text-cyan-400" />
+                Bandwidth Jaringan
+              </button>
+              <button
                 onClick={() => setActiveTab('traffic')}
                 className={`px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 ${
                   activeTab === 'traffic' 
@@ -601,6 +643,25 @@ export default function NodeMetricsModal({ isOpen, onClose, tenant }: NodeMetric
               </div>
             )}
 
+            {(activeTab === 'all' || activeTab === 'network') && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {renderLineChart(
+                  `Inbound / Trafik Masuk (Download) - ${summary?.netIface || 'eth0'}`,
+                  [
+                    { key: 'peakRxKbps', label: 'Puncak Inbound (KB/s)', color: '#06b6d4', unit: 'KB/s' },
+                    { key: 'rxKbps', label: 'Rata-rata Inbound (KB/s)', color: '#0ea5e9', unit: 'KB/s' }
+                  ]
+                )}
+                {renderLineChart(
+                  `Outbound / Trafik Keluar (Upload) - ${summary?.netIface || 'eth0'}`,
+                  [
+                    { key: 'peakTxKbps', label: 'Puncak Outbound (KB/s)', color: '#a855f7', unit: 'KB/s' },
+                    { key: 'txKbps', label: 'Rata-rata Outbound (KB/s)', color: '#c084fc', unit: 'KB/s' }
+                  ]
+                )}
+              </div>
+            )}
+
             {(activeTab === 'all' || activeTab === 'traffic') && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {renderLineChart(
@@ -625,7 +686,7 @@ export default function NodeMetricsModal({ isOpen, onClose, tenant }: NodeMetric
             <div className="space-y-0.5">
               <span className="font-semibold text-slate-300">Pencatatan Continuous 5s Sampler & Agregasi Cluster Redis:</span>
               <p className="text-[11px] text-slate-400 leading-relaxed">
-                CPU & RAM di-sampling setiap 5 detik secara kontinyu di node server, sedangkan trafik HTTP & pengguna aktif diagregasi dari seluruh worker PM2 cluster via Redis setiap siklus 2 menit untuk memastikan setiap lonjakan (spike) ujian terekam 100% akurat.
+                CPU, RAM, dan Bandwidth Jaringan di-sampling setiap 5 detik secara kontinyu dari kernel /proc/net/dev di node server, sedangkan volume HTTP & pengguna aktif diagregasi dari seluruh worker PM2 cluster via Redis setiap siklus 2 menit untuk memastikan setiap lonjakan (spike) ujian terekam 100% akurat.
               </p>
             </div>
           </div>

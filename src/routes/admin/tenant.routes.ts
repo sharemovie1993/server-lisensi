@@ -638,6 +638,11 @@ export const registerTenantRoutes = (fastify: FastifyInstance) => {
       const allUsers = logs.map(l => l.activeUsers || 0);
       const totalRequests = logs.reduce((sum, l) => sum + (l.requestsCount || 0), 0);
 
+      const allRx = logs.map(l => l.rxKbps).filter((v): v is number => v !== null && v !== undefined);
+      const allTx = logs.map(l => l.txKbps).filter((v): v is number => v !== null && v !== undefined);
+      const allPeakRx = logs.map(l => l.peakRxKbps || l.rxKbps).filter((v): v is number => v !== null && v !== undefined);
+      const allPeakTx = logs.map(l => l.peakTxKbps || l.txKbps).filter((v): v is number => v !== null && v !== undefined);
+
       const fallbackCpuPct = toPercent(license.cpuUsage) || 0;
       const fallbackMemPct = toPercent(license.memoryUsage) || 0;
       const avgMemPct = allMems.length ? avg(allMems) : fallbackMemPct;
@@ -655,6 +660,11 @@ export const registerTenantRoutes = (fastify: FastifyInstance) => {
         maxResponseTime: allResps.length ? max(allResps) : (license.localAvgResponseTimeMs || 0),
         totalRequests: totalRequests || ((license.localRequestsToday || 0) + (license.publicRequestsToday || 0)),
         peakUsers: allUsers.length ? Math.max(...allUsers) : (license.activeUsers || 0),
+        avgRxKbps: allRx.length ? avg(allRx) : (license.netRxKbps || 0),
+        peakRxKbps: allPeakRx.length ? max(allPeakRx) : (license.netPeakRxKbps || license.netRxKbps || 0),
+        avgTxKbps: allTx.length ? avg(allTx) : (license.netTxKbps || 0),
+        peakTxKbps: allPeakTx.length ? max(allPeakTx) : (license.netPeakTxKbps || license.netTxKbps || 0),
+        netIface: license.netIface || 'eth0',
         totalSamples: logs.length
       };
 
@@ -673,6 +683,10 @@ export const registerTenantRoutes = (fastify: FastifyInstance) => {
         requestsCount: number;
         activeUsers: number;
         dbSize: number;
+        rxKbps: number;
+        txKbps: number;
+        peakRxKbps: number;
+        peakTxKbps: number;
       }> = [];
 
       if (bucketIntervalMs === 0) {
@@ -697,7 +711,11 @@ export const registerTenantRoutes = (fastify: FastifyInstance) => {
             publicLatencyMs: pubMs,
             requestsCount: l.requestsCount || 0,
             activeUsers: l.activeUsers || 0,
-            dbSize: l.dbSize || 0
+            dbSize: l.dbSize || 0,
+            rxKbps: Math.round((l.rxKbps || 0) * 10) / 10,
+            txKbps: Math.round((l.txKbps || 0) * 10) / 10,
+            peakRxKbps: Math.round((l.peakRxKbps || l.rxKbps || 0) * 10) / 10,
+            peakTxKbps: Math.round((l.peakTxKbps || l.txKbps || 0) * 10) / 10,
           };
         });
       } else {
@@ -714,6 +732,10 @@ export const registerTenantRoutes = (fastify: FastifyInstance) => {
           const respList = group.map(g => g.responseTimeMs).filter((v): v is number => v !== null && v !== undefined);
           const locList = group.map(g => g.localLatencyMs).filter((v): v is number => v !== null && v !== undefined);
           const pubList = group.map(g => g.publicLatencyMs).filter((v): v is number => v !== null && v !== undefined);
+          const rxList = group.map(g => g.rxKbps).filter((v): v is number => v !== null && v !== undefined);
+          const txList = group.map(g => g.txKbps).filter((v): v is number => v !== null && v !== undefined);
+          const peakRxList = group.map(g => g.peakRxKbps || g.rxKbps).filter((v): v is number => v !== null && v !== undefined);
+          const peakTxList = group.map(g => g.peakTxKbps || g.txKbps).filter((v): v is number => v !== null && v !== undefined);
           const reqSum = group.reduce((sum, g) => sum + (g.requestsCount || 0), 0);
           const userMax = Math.max(...group.map(g => g.activeUsers || 0), 0);
           const lastDb = group[group.length - 1]?.dbSize || 0;
@@ -736,7 +758,11 @@ export const registerTenantRoutes = (fastify: FastifyInstance) => {
             publicLatencyMs: avg(pubList),
             requestsCount: reqSum,
             activeUsers: userMax,
-            dbSize: lastDb
+            dbSize: lastDb,
+            rxKbps: avg(rxList),
+            txKbps: avg(txList),
+            peakRxKbps: max(peakRxList),
+            peakTxKbps: max(peakTxList),
           };
         });
       }

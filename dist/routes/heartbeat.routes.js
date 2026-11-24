@@ -74,6 +74,23 @@ const heartbeatRoutes = async (fastify) => {
                     updateData.customDomain = cleanDomain;
                 }
             }
+            const incomingBody = request.body || {};
+            const netObj = incomingBody.network || {};
+            const rxKbps = incomingBody.rxKbps ?? netObj.rxKbps ?? null;
+            const txKbps = incomingBody.txKbps ?? netObj.txKbps ?? null;
+            const peakRxKbps = incomingBody.peakRxKbps ?? netObj.peakRxKbps ?? rxKbps;
+            const peakTxKbps = incomingBody.peakTxKbps ?? netObj.peakTxKbps ?? txKbps;
+            const netIface = incomingBody.primaryIface ?? netObj.interface ?? null;
+            if (rxKbps !== null && !isNaN(Number(rxKbps)))
+                updateData.netRxKbps = Number(rxKbps);
+            if (txKbps !== null && !isNaN(Number(txKbps)))
+                updateData.netTxKbps = Number(txKbps);
+            if (peakRxKbps !== null && !isNaN(Number(peakRxKbps)))
+                updateData.netPeakRxKbps = Number(peakRxKbps);
+            if (peakTxKbps !== null && !isNaN(Number(peakTxKbps)))
+                updateData.netPeakTxKbps = Number(peakTxKbps);
+            if (netIface && typeof netIface === 'string')
+                updateData.netIface = netIface.trim();
             await prisma.license.update({
                 where: { id: license.id },
                 data: updateData
@@ -94,6 +111,10 @@ const heartbeatRoutes = async (fastify) => {
                         requestsCount: (typeof requestsCount !== 'undefined' && requestsCount !== null) ? Number(requestsCount) : 0,
                         activeUsers: Number(activeUsers),
                         dbSize: Number(dbSize),
+                        rxKbps: rxKbps !== null && !isNaN(Number(rxKbps)) ? Number(rxKbps) : null,
+                        txKbps: txKbps !== null && !isNaN(Number(txKbps)) ? Number(txKbps) : null,
+                        peakRxKbps: peakRxKbps !== null && !isNaN(Number(peakRxKbps)) ? Number(peakRxKbps) : null,
+                        peakTxKbps: peakTxKbps !== null && !isNaN(Number(peakTxKbps)) ? Number(peakTxKbps) : null,
                         recordedAt: new Date()
                     }
                 });

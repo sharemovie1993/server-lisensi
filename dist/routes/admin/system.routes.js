@@ -14,6 +14,7 @@ const caddy_service_1 = require("../../services/caddy.service");
 const settings_service_1 = require("../../config/settings.service");
 const cron_service_1 = require("../../services/cron.service");
 const whatsapp_service_1 = require("../../services/whatsapp.service");
+const network_telemetry_service_1 = require("../../services/network-telemetry.service");
 const registerSystemRoutes = (fastify) => {
     // GET /api/admin/logs (Get Audit Logs)
     fastify.get('/api/admin/logs', async (request, reply) => {
@@ -87,6 +88,7 @@ const registerSystemRoutes = (fastify) => {
             catch (e) {
                 // Fallback for dev environments
             }
+            const netStats = network_telemetry_service_1.networkTelemetryService.getAllStats();
             return reply.send({
                 success: true,
                 data: {
@@ -96,12 +98,52 @@ const registerSystemRoutes = (fastify) => {
                     ramUsed: usedMemGB,
                     disk: diskPercentage || 15,
                     diskTotal: totalDiskGB || '40.0',
-                    diskUsed: usedDiskGB || '6.0'
+                    diskUsed: usedDiskGB || '6.0',
+                    network: netStats
                 }
             });
         }
         catch (err) {
             return reply.status(500).send({ success: false, message: 'Gagal mengambil data telemetri: ' + err.message });
+        }
+    });
+    // GET /api/admin/system/network-telemetry (Live Multi-Interface Telemetry & Waveform)
+    fastify.get('/api/admin/system/network-telemetry', async (request, reply) => {
+        await (0, middleware_1.verifyAdmin)(request, reply);
+        if (reply.sent)
+            return;
+        try {
+            const query = request.query;
+            if (query?.interface) {
+                const stats = network_telemetry_service_1.networkTelemetryService.getInterfaceStats(query.interface);
+                if (!stats) {
+                    return reply.status(404).send({ success: false, message: `Interface ${query.interface} tidak ditemukan.` });
+                }
+                return reply.send({ success: true, data: stats });
+            }
+            const all = network_telemetry_service_1.networkTelemetryService.getAllStats();
+            return reply.send({ success: true, data: all });
+        }
+        catch (err) {
+            return reply.status(500).send({ success: false, message: 'Gagal mengambil telemetri jaringan: ' + err.message });
+        }
+    });
+    // GET /api/admin/system/network-telemetry/history (Historical Analytics: 1h, 24h, 7d, 30d)
+    fastify.get('/api/admin/system/network-telemetry/history', async (request, reply) => {
+        await (0, middleware_1.verifyAdmin)(request, reply);
+        if (reply.sent)
+            return;
+        try {
+            const query = request.query;
+            const iface = query?.interface || 'eth0';
+            const range = query?.range || '24h';
+            const validRanges = ['1h', '24h', '7d', '30d'];
+            const targetRange = validRanges.includes(range) ? range : '24h';
+            const history = await network_telemetry_service_1.networkTelemetryService.getHistoricalStats(iface, targetRange);
+            return reply.send({ success: true, data: history });
+        }
+        catch (err) {
+            return reply.status(500).send({ success: false, message: 'Gagal mengambil histori telemetri: ' + err.message });
         }
     });
     // GET /api/admin/system/activity (Get Platform Pulse / Activity)
