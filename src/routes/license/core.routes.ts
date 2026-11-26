@@ -656,17 +656,25 @@ export const registerCoreLicenseRoutes = (fastify: FastifyInstance) => {
 
       const newKey = `${prodPrefix}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
 
-      // Hitung masa aktif lisensi
+      // Hitung masa aktif lisensi (perhitungkan qty pada checkout multi-item)
+      const primaryQty = Math.max(1, Number(primarySoftwareItem.qty) || 1);
       let expiryDateStr = '2099-12-31';
       if (primaryPlanObj?.billingPeriod === 'MONTH') {
         const d = new Date();
-        d.setDate(d.getDate() + 30);
+        d.setDate(d.getDate() + 30 * primaryQty);
         expiryDateStr = d.toISOString().slice(0, 10);
       } else if (primaryPlanObj?.billingPeriod === 'YEAR') {
         const d = new Date();
-        d.setDate(d.getDate() + 365);
+        d.setDate(d.getDate() + 365 * primaryQty);
         expiryDateStr = d.toISOString().slice(0, 10);
       }
+
+      const resolvedSlug = (
+        tenant_id ||
+        (resolvedSchoolName.includes('|') ? resolvedSchoolName.split('|')[1] : '')
+      )
+        .trim()
+        .toLowerCase() || null;
 
       const { license } = await createLicenseAndSubscription(newKey, {
         productId: targetProdId,
@@ -677,6 +685,8 @@ export const registerCoreLicenseRoutes = (fastify: FastifyInstance) => {
         status: 'pending',
         isActive: 0,
         planId: primarySoftwareItem.planId,
+        requestedSlug: resolvedSlug,
+        tenantIdentifier: resolvedSlug,
         includeVpn: 0,
         operatorPhone: targetPhone || null
       });

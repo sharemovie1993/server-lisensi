@@ -192,12 +192,24 @@ export const registerPaymentLicenseRoutes = (fastify: FastifyInstance) => {
           }
         }
 
-        // Resolve license duration
+        // Resolve license duration (kalikan qty jika berasal dari checkout multi-item)
+        const getPlanUnitDays = (pId: string) => {
+          const lower = (pId || '').toLowerCase();
+          if (lower.includes('sem') || lower.includes('semester')) return 180;
+          if (lower.includes('annual') || lower.includes('tahun') || lower.includes('yearly')) return 365;
+          if (lower.includes('lifetime')) return 3650;
+          return 30;
+        };
+
+        const itemsList = Array.isArray((invoice as any).itemsJson) ? ((invoice as any).itemsJson as any[]) : [];
         const planId = (invoice.planId || '').toLowerCase();
-        let days = 30;
-        if (planId.includes('sem') || planId.includes('semester')) days = 180;
-        else if (planId.includes('annual') || planId.includes('tahun') || planId.includes('yearly')) days = 365;
-        else if (planId.includes('lifetime')) days = 3650;
+        const primaryCartItem = itemsList.find(
+          (it: any) => String(it?.planId || '').toLowerCase() === planId
+        ) || itemsList.find(
+          (it: any) => it?.type === 'SOFTWARE_SUBSCRIPTION' || it?.type === 'SOFTWARE_ONETIME'
+        );
+        const primaryQty = Math.max(1, Number(primaryCartItem?.qty) || 1);
+        const days = getPlanUnitDays(planId) * primaryQty;
 
         // Akumulasi masa aktif jika lisensi saat ini masih aktif
         const today = new Date();
@@ -232,7 +244,7 @@ export const registerPaymentLicenseRoutes = (fastify: FastifyInstance) => {
           data: { status: 'active', isActive: 1, expiresAt: expiresStr }
         });
 
-        // Simpan Subscription Cycle baru (Mendukung multi-siklus linimasa)
+        // Simpan Subscription Cycle baru (Mendukung multi-siklus linimasa & multi-item software)
         await prisma.subscription.create({
           data: {
             licenseId: lic.id,
@@ -244,6 +256,31 @@ export const registerPaymentLicenseRoutes = (fastify: FastifyInstance) => {
             endDate: expiresStr
           }
         });
+
+        // Aktivasi item software tambahan jika checkout multi-produk berisi lebih dari 1 paket langganan
+        const extraSoftwareItems = itemsList.filter(
+          (it: any) =>
+            it?.type === 'SOFTWARE_SUBSCRIPTION' &&
+            String(it?.planId || '').toLowerCase() !== planId
+        );
+        for (const extraItem of extraSoftwareItems) {
+          const extraPlanId = String(extraItem.planId || '').toLowerCase();
+          const extraQty = Math.max(1, Number(extraItem.qty) || 1);
+          const extraDays = getPlanUnitDays(extraPlanId) * extraQty;
+          const extraEnd = new Date(cycleStartDate);
+          extraEnd.setDate(extraEnd.getDate() + extraDays);
+          await prisma.subscription.create({
+            data: {
+              licenseId: lic.id,
+              schoolName: invoice.schoolName,
+              productId: lic.productId,
+              planId: extraPlanId,
+              status: 'active',
+              startDate: cycleStartDate,
+              endDate: extraEnd.toISOString().slice(0, 10)
+            }
+          });
+        }
  
         
         // === AUTO-BUNDLING PROVISIONING & CO-TERMINATION: EASY TUNNEL ===
