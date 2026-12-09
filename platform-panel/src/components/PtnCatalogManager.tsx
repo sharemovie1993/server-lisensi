@@ -171,7 +171,17 @@ export default function PtnCatalogManager() {
   const [loading, setLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [jenisFilter, setJenisFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 50, total: 0, totalPages: 1 });
+  const [summary, setSummary] = useState<{
+    totalKampus: number;
+    ptnPoli: number;
+    ptsLain: number;
+    totalProdi: number;
+    byJenis: Record<string, number>;
+  }>({ totalKampus: 0, ptnPoli: 0, ptsLain: 0, totalProdi: 0, byJenis: {} });
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [copiedEndpoint, setCopiedEndpoint] = useState(false);
@@ -210,13 +220,33 @@ export default function PtnCatalogManager() {
     }, 5000);
   };
 
-  const fetchCatalog = async () => {
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  const fetchCatalog = async (targetPage = page) => {
     setLoading(true);
     try {
       const res = await apiClient.get('/api/catalog/ptn', {
-        params: { include_prodi: 'true' },
+        params: {
+          include_prodi: 'true',
+          page: targetPage,
+          limit: 50,
+          jenis: jenisFilter !== 'ALL' ? jenisFilter : undefined,
+          search: debouncedSearch.trim() || undefined,
+        },
       });
       setItems(Array.isArray(res.data?.data) ? res.data.data : []);
+      if (res.data?.pagination) {
+        setPagination(res.data.pagination);
+      }
+      if (res.data?.summary) {
+        setSummary(res.data.summary);
+      }
     } catch (err: any) {
       showMessage('error', err?.response?.data?.message || 'Gagal memuat katalog PTN/PTS.');
     } finally {
@@ -225,31 +255,20 @@ export default function PtnCatalogManager() {
   };
 
   useEffect(() => {
-    fetchCatalog();
-  }, []);
+    fetchCatalog(page);
+  }, [page, jenisFilter, debouncedSearch]);
 
-  const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return items.filter((it) => {
-      if (jenisFilter !== 'ALL' && it.jenis !== jenisFilter) return false;
-      if (!q) return true;
-      const matchKampus =
-        it.nama.toLowerCase().includes(q) ||
-        (it.singkatan || '').toLowerCase().includes(q) ||
-        (it.kota || '').toLowerCase().includes(q) ||
-        (it.provinsi || '').toLowerCase().includes(q);
-      const matchProdi = (it.prodi || []).some((p) => p.nama.toLowerCase().includes(q));
-      return matchKampus || matchProdi;
-    });
-  }, [items, search, jenisFilter]);
+  const filteredItems = items;
 
-  const stats = useMemo(() => {
-    const totalKampus = items.length;
-    const ptnPoli = items.filter((i) => i.jenis === 'PTN' || i.jenis === 'POLITEKNIK').length;
-    const ptsLain = totalKampus - ptnPoli;
-    const totalProdi = items.reduce((acc, cur) => acc + (cur.prodi?.length || 0), 0);
-    return { totalKampus, ptnPoli, ptsLain, totalProdi };
-  }, [items]);
+  const stats = useMemo(
+    () => ({
+      totalKampus: summary.totalKampus || items.length,
+      ptnPoli: summary.ptnPoli || 0,
+      ptsLain: summary.ptsLain || 0,
+      totalProdi: summary.totalProdi || 0,
+    }),
+    [summary, items.length]
+  );
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -487,7 +506,7 @@ export default function PtnCatalogManager() {
           </button>
 
           <button
-            onClick={fetchCatalog}
+            onClick={() => fetchCatalog(page)}
             disabled={loading}
             className="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition"
             title="Muat Ulang"
@@ -523,7 +542,7 @@ export default function PtnCatalogManager() {
             <span>Total Kampus</span>
             <Building2 className="w-4 h-4 text-indigo-400" />
           </div>
-          <div className="mt-2 text-2xl font-black text-white">{stats.totalKampus}</div>
+          <div className="mt-2 text-2xl font-black text-white">{stats.totalKampus.toLocaleString('id-ID')}</div>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
@@ -531,7 +550,7 @@ export default function PtnCatalogManager() {
             <span>PTN & Politeknik</span>
             <GraduationCap className="w-4 h-4 text-cyan-400" />
           </div>
-          <div className="mt-2 text-2xl font-black text-cyan-300">{stats.ptnPoli}</div>
+          <div className="mt-2 text-2xl font-black text-cyan-300">{stats.ptnPoli.toLocaleString('id-ID')}</div>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
@@ -539,7 +558,7 @@ export default function PtnCatalogManager() {
             <span>PTS / PTKIN / Kedinasan</span>
             <Globe className="w-4 h-4 text-fuchsia-400" />
           </div>
-          <div className="mt-2 text-2xl font-black text-fuchsia-300">{stats.ptsLain}</div>
+          <div className="mt-2 text-2xl font-black text-fuchsia-300">{stats.ptsLain.toLocaleString('id-ID')}</div>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
@@ -547,7 +566,7 @@ export default function PtnCatalogManager() {
             <span>Total Program Studi</span>
             <BookOpen className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="mt-2 text-2xl font-black text-emerald-300">{stats.totalProdi}</div>
+          <div className="mt-2 text-2xl font-black text-emerald-300">{stats.totalProdi.toLocaleString('id-ID')}</div>
         </div>
       </div>
 
@@ -567,17 +586,29 @@ export default function PtnCatalogManager() {
         <div className="flex flex-wrap gap-1.5">
           {JENIS_OPTIONS.map((opt) => {
             const active = jenisFilter === opt.value;
+            const count =
+              opt.value === 'ALL'
+                ? summary.totalKampus
+                : summary.byJenis?.[opt.value] || 0;
             return (
               <button
                 key={opt.value}
-                onClick={() => setJenisFilter(opt.value)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition border ${
+                onClick={() => {
+                  setJenisFilter(opt.value);
+                  setPage(1);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition border inline-flex items-center gap-1.5 ${
                   active
                     ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
                     : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700'
                 }`}
               >
-                {opt.label}
+                <span>{opt.label}</span>
+                {count > 0 && (
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${active ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-300'}`}>
+                    {count.toLocaleString('id-ID')}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -758,6 +789,34 @@ export default function PtnCatalogManager() {
           })
         )}
       </div>
+
+      {/* PAGINATION */}
+      {pagination.totalPages > 1 && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+          <div>
+            Menampilkan halaman <span className="text-white font-bold">{pagination.page}</span> dari{' '}
+            <span className="text-white font-bold">{pagination.totalPages}</span> ({pagination.total.toLocaleString('id-ID')} kampus sesuai filter)
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold disabled:opacity-40 transition"
+            >
+              Sebelumnya
+            </button>
+            <button
+              type="button"
+              disabled={page >= pagination.totalPages || loading}
+              onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+              className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold disabled:opacity-40 transition"
+            >
+              Berikutnya
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* MODAL CREATE / EDIT KAMPUS */}
       {showPtnModal && (

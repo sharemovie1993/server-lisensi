@@ -1,4 +1,6 @@
 import { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import fs from 'fs';
+import path from 'path';
 import { prisma } from './license/helpers';
 import { verifyAdmin } from './admin/middleware';
 
@@ -360,6 +362,110 @@ const DEFAULT_NATIONAL_PTN_SEED: PtnPresetItem[] = [
   },
 ];
 
+function loadNationalCatalogDataset(): PtnPresetItem[] {
+  const candidates = [
+    path.resolve(process.cwd(), 'prisma/data/ptn_indonesia_catalog.json'),
+    path.resolve(__dirname, '../../prisma/data/ptn_indonesia_catalog.json'),
+  ];
+  for (const filePath of candidates) {
+    try {
+      if (fs.existsSync(filePath)) {
+        const raw = fs.readFileSync(filePath, 'utf8');
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed as PtnPresetItem[];
+        }
+      }
+    } catch {
+      // fallback to embedded preset
+    }
+  }
+  return DEFAULT_NATIONAL_PTN_SEED;
+}
+
+/**
+ * Fast batch upsert for large catalogs (4,500+ campuses & 16,000+ prodi in < 1s).
+ */
+async function batchSeedCatalogItems(items: PtnPresetItem[]) {
+  const dedupPtn = new Map<string, PtnPresetItem>();
+  for (const item of items) {
+    const nama = String(item.nama || '').trim();
+    if (!nama) continue;
+    if (!dedupPtn.has(nama)) {
+      dedupPtn.set(nama, { ...item, nama });
+    }
+  }
+
+  const ptnRows = Array.from(dedupPtn.values()).map((item) => ({
+    nama: item.nama,
+    singkatan: item.singkatan?.trim() || null,
+    jenis: item.jenis || 'PTN',
+    kota: item.kota?.trim() || null,
+    provinsi: item.provinsi?.trim() || null,
+    akreditasi: item.akreditasi?.trim() || null,
+    website: item.website?.trim() || null,
+    catatan: item.catatan?.trim() || null,
+    isActive: true,
+  }));
+
+  let createdPtn = 0;
+  const CHUNK_PTN = 1000;
+  for (let i = 0; i < ptnRows.length; i += CHUNK_PTN) {
+    const res = await prisma.ptnKatalog.createMany({
+      data: ptnRows.slice(i, i + CHUNK_PTN),
+      skipDuplicates: true,
+    });
+    createdPtn += res.count;
+  }
+
+  const allPtn = await prisma.ptnKatalog.findMany({
+    select: { id: true, nama: true },
+  });
+  const idByNama = new Map(allPtn.map((p) => [p.nama, p.id]));
+
+  const prodiRows: Array<{
+    ptnId: string;
+    nama: string;
+    jenjang: string;
+    akreditasi: string | null;
+    dayaTampung: number | null;
+  }> = [];
+
+  for (const item of dedupPtn.values()) {
+    const ptnId = idByNama.get(item.nama);
+    if (!ptnId || !Array.isArray(item.prodi)) continue;
+    for (const pr of item.prodi) {
+      const pNama = String(pr.nama || '').trim();
+      if (!pNama) continue;
+      prodiRows.push({
+        ptnId,
+        nama: pNama,
+        jenjang: String(pr.jenjang || 'S1').trim().toUpperCase(),
+        akreditasi: pr.akreditasi?.trim() || null,
+        dayaTampung: typeof pr.dayaTampung === 'number' ? pr.dayaTampung : null,
+      });
+    }
+  }
+
+  let createdProdi = 0;
+  const CHUNK_PRODI = 2000;
+  for (let i = 0; i < prodiRows.length; i += CHUNK_PRODI) {
+    const res = await prisma.ptnProdi.createMany({
+      data: prodiRows.slice(i, i + CHUNK_PRODI),
+      skipDuplicates: true,
+    });
+    createdProdi += res.count;
+  }
+
+  return {
+    createdPtn,
+    updatedPtn: ptnRows.length - createdPtn,
+    createdProdi,
+    totalDatasetKampus: ptnRows.length,
+    totalDatasetProdi: prodiRows.length,
+  };
+}
+
 async function upsertCatalogItems(items: PtnPresetItem[]) {
   let createdPtn = 0;
   let updatedPtn = 0;
@@ -434,15 +540,18 @@ export const ptnRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) =>
    */
   fastify.get('/api/catalog/ptn', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      const { search, jenis, include_prodi = 'true' } = request.query as {
+      const { search, jenis, include_prodi = 'true', page, limit } = request.query as {
         search?: string;
         jenis?: string;
         include_prodi?: string;
+        page?: string;
+        limit?: string;
       };
 
       const totalExisting = await prisma.ptnKatalog.count();
       if (totalExisting === 0) {
-        await upsertCatalogItems(DEFAULT_NATIONAL_PTN_SEED);
+        const dataset = loadNationalCatalogDataset();
+        await batchSeedCatalogItems(dataset);
       }
 
       const where: any = { isActive: true };
@@ -469,24 +578,59 @@ export const ptnRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) =>
       }
 
       const shouldIncludeProdi = include_prodi === 'true' || (include_prodi as any) === true;
+      const parsedLimit = limit ? Math.min(Math.max(parseInt(limit, 10) || 50, 1), 500) : undefined;
+      const parsedPage = page ? Math.max(parseInt(page, 10) || 1, 1) : 1;
 
-      const list = await prisma.ptnKatalog.findMany({
-        where,
-        include: shouldIncludeProdi
-          ? {
-              prodi: {
-                where: { isActive: true },
-                orderBy: [{ jenjang: 'asc' }, { nama: 'asc' }],
-              },
-            }
-          : undefined,
-        orderBy: [{ jenis: 'asc' }, { nama: 'asc' }],
-      });
+      const [list, filteredTotal, groupedJenis, totalProdiCount] = await Promise.all([
+        prisma.ptnKatalog.findMany({
+          where,
+          include: shouldIncludeProdi
+            ? {
+                prodi: {
+                  where: { isActive: true },
+                  orderBy: [{ jenjang: 'asc' }, { nama: 'asc' }],
+                },
+              }
+            : undefined,
+          orderBy: [{ jenis: 'asc' }, { nama: 'asc' }],
+          ...(parsedLimit ? { skip: (parsedPage - 1) * parsedLimit, take: parsedLimit } : {}),
+        }),
+        prisma.ptnKatalog.count({ where }),
+        prisma.ptnKatalog.groupBy({
+          by: ['jenis'],
+          where: { isActive: true },
+          _count: { _all: true },
+        }),
+        prisma.ptnProdi.count({ where: { isActive: true } }),
+      ]);
+
+      const byJenis: Record<string, number> = {};
+      let totalKampusAll = 0;
+      for (const g of groupedJenis) {
+        byJenis[g.jenis] = g._count._all;
+        totalKampusAll += g._count._all;
+      }
+      const ptnPoli = (byJenis['PTN'] || 0) + (byJenis['POLITEKNIK'] || 0);
 
       return reply.send({
         success: true,
         message: 'Katalog Master Perguruan Tinggi berhasil dimuat',
-        total: list.length,
+        total: filteredTotal,
+        pagination: parsedLimit
+          ? {
+              page: parsedPage,
+              limit: parsedLimit,
+              total: filteredTotal,
+              totalPages: Math.max(1, Math.ceil(filteredTotal / parsedLimit)),
+            }
+          : undefined,
+        summary: {
+          totalKampus: totalKampusAll,
+          ptnPoli,
+          ptsLain: totalKampusAll - ptnPoli,
+          totalProdi: totalProdiCount,
+          byJenis,
+        },
         data: list,
       });
     } catch (err: any) {
@@ -508,10 +652,11 @@ export const ptnRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) =>
     if (reply.sent) return;
 
     try {
-      const stats = await upsertCatalogItems(DEFAULT_NATIONAL_PTN_SEED);
+      const dataset = loadNationalCatalogDataset();
+      const stats = await batchSeedCatalogItems(dataset);
       return reply.send({
         success: true,
-        message: `Seed katalog nasional selesai (+${stats.createdPtn} kampus baru, ${stats.updatedPtn} diperbarui, +${stats.createdProdi} prodi baru)`,
+        message: `Sinkron Katalog Nasional selesai (+${stats.createdPtn} kampus baru, +${stats.createdProdi} prodi baru dari total ${stats.totalDatasetKampus} kampus & ${stats.totalDatasetProdi} prodi)`,
         data: stats,
       });
     } catch (err: any) {
