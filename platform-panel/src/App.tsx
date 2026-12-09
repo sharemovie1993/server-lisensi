@@ -16,6 +16,7 @@ import WhatsAppGateway from './components/WhatsAppGateway';
 import SystemSettings from './components/SystemSettings';
 import SubscriptionsList from './components/SubscriptionsList';
 import InvoicesList from './components/InvoicesList';
+import SchoolContractManager from './components/SchoolContractManager';
 import ProductsManager from './components/ProductsManager';
 import AuditLogs from './components/AuditLogs';
 import CaddyGateway from './components/CaddyGateway';
@@ -23,6 +24,8 @@ import PrivateerTransactions from './components/PrivateerTransactions';
 import CronJobMonitor from './components/CronJobMonitor';
 import SstpVpnManager from './components/SstpVpnManager';
 import WireguardManager from './components/WireguardManager';
+import HotspotManager from './components/HotspotManager';
+import PtnCatalogManager from './components/PtnCatalogManager';
 
 // Member Portal Components
 import MemberRegister from './components/portal/MemberRegister';
@@ -53,7 +56,9 @@ import {
   Clock,
   ShieldCheck,
   Shield,
-  ExternalLink
+  ExternalLink,
+  Wifi,
+  GraduationCap
 } from 'lucide-react';
 
 const queryClient = new QueryClient();
@@ -75,7 +80,10 @@ const sidebarItems = [
   { id: 'subscriptions', label: 'Langganan Sekolah', icon: Users },
   { id: 'privateer', label: 'Transaksi Privateer', icon: CreditCard },
   { id: 'invoices', label: 'Invoice', icon: DollarSign },
+  { id: 'contracts', label: 'Kontrak Sekolah', icon: FileText },
   { id: 'products', label: 'Produk & Plan', icon: Layers },
+  { id: 'ptn-catalog', label: 'Katalog PTN/PTS', icon: GraduationCap },
+  { id: 'hotspot', label: 'Hotspot WiFi', icon: Wifi },
   { id: 'risk', label: 'Churn Risk', icon: AlertTriangle },
   { id: 'revenue', label: 'Proyeksi Pendapatan', icon: TrendingUp },
   { id: 'upgrade', label: 'Minat Upgrade', icon: Sparkles },
@@ -403,7 +411,10 @@ export default function App() {
 
             {activeTab === 'privateer' && <PrivateerTransactions />}
             {activeTab === 'invoices' && <InvoicesList />}
+            {activeTab === 'contracts' && <SchoolContractManager />}
             {activeTab === 'products' && <ProductsManager />}
+            {activeTab === 'ptn-catalog' && <PtnCatalogManager />}
+            {activeTab === 'hotspot' && <HotspotManager />}
             {activeTab === 'risk' && <RiskIntelligence />}
             {activeTab === 'revenue' && <RevenueAnalytics />}
             {activeTab === 'upgrade' && <UpgradeIntelligence />}

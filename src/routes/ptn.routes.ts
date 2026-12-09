@@ -562,6 +562,40 @@ export const ptnRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) =>
     }
   });
 
+  /** PUT /api/admin/catalog/ptn/:id */
+  fastify.put('/api/admin/catalog/ptn/:id', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const { id } = request.params as { id: string };
+      const body = request.body as Partial<PtnPresetItem> & { isActive?: boolean };
+      const updated = await prisma.ptnKatalog.update({
+        where: { id },
+        data: {
+          ...(body.nama !== undefined ? { nama: String(body.nama).trim() } : {}),
+          ...(body.singkatan !== undefined ? { singkatan: body.singkatan?.trim() || null } : {}),
+          ...(body.jenis !== undefined ? { jenis: body.jenis } : {}),
+          ...(body.kota !== undefined ? { kota: body.kota?.trim() || null } : {}),
+          ...(body.provinsi !== undefined ? { provinsi: body.provinsi?.trim() || null } : {}),
+          ...(body.akreditasi !== undefined ? { akreditasi: body.akreditasi?.trim() || null } : {}),
+          ...(body.website !== undefined ? { website: body.website?.trim() || null } : {}),
+          ...(body.catatan !== undefined ? { catatan: body.catatan?.trim() || null } : {}),
+          ...(body.isActive !== undefined ? { isActive: Boolean(body.isActive) } : {}),
+        },
+        include: {
+          prodi: {
+            where: { isActive: true },
+            orderBy: [{ jenjang: 'asc' }, { nama: 'asc' }],
+          },
+        },
+      });
+      return reply.send({ success: true, data: updated });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: 'Gagal memperbarui Perguruan Tinggi', error: err?.message });
+    }
+  });
+
   /** DELETE /api/admin/catalog/ptn/:id */
   fastify.delete('/api/admin/catalog/ptn/:id', async (request: FastifyRequest, reply: FastifyReply) => {
     await verifyAdmin(request, reply);
@@ -573,6 +607,72 @@ export const ptnRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) =>
       return reply.send({ success: true, message: 'Perguruan Tinggi berhasil dihapus.' });
     } catch (err: any) {
       return reply.status(400).send({ success: false, message: 'Gagal menghapus Perguruan Tinggi', error: err?.message });
+    }
+  });
+
+  /** POST /api/admin/catalog/ptn/:ptnId/prodi */
+  fastify.post('/api/admin/catalog/ptn/:ptnId/prodi', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const { ptnId } = request.params as { ptnId: string };
+      const body = request.body as {
+        nama?: string;
+        jenjang?: string;
+        akreditasi?: string | null;
+        dayaTampung?: number | string | null;
+      };
+
+      const nama = String(body?.nama || '').trim();
+      if (!nama) {
+        return reply.status(400).send({ success: false, message: 'Nama Program Studi wajib diisi.' });
+      }
+      const jenjang = String(body?.jenjang || 'S1').trim().toUpperCase();
+      const dayaTampung =
+        body?.dayaTampung !== undefined && body?.dayaTampung !== null && String(body.dayaTampung).trim() !== ''
+          ? Number(body.dayaTampung)
+          : null;
+
+      const created = await prisma.ptnProdi.upsert({
+        where: {
+          ptnId_nama_jenjang: {
+            ptnId,
+            nama,
+            jenjang,
+          },
+        },
+        create: {
+          ptnId,
+          nama,
+          jenjang,
+          akreditasi: body?.akreditasi?.trim() || null,
+          dayaTampung: Number.isFinite(dayaTampung) ? dayaTampung : null,
+          isActive: true,
+        },
+        update: {
+          akreditasi: body?.akreditasi?.trim() || null,
+          dayaTampung: Number.isFinite(dayaTampung) ? dayaTampung : null,
+          isActive: true,
+        },
+      });
+      return reply.status(201).send({ success: true, data: created });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: 'Gagal menyimpan Program Studi', error: err?.message });
+    }
+  });
+
+  /** DELETE /api/admin/catalog/prodi/:id */
+  fastify.delete('/api/admin/catalog/prodi/:id', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const { id } = request.params as { id: string };
+      await prisma.ptnProdi.delete({ where: { id } });
+      return reply.send({ success: true, message: 'Program Studi berhasil dihapus.' });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: 'Gagal menghapus Program Studi', error: err?.message });
     }
   });
 };
