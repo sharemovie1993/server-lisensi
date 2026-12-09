@@ -1,0 +1,578 @@
+import { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import { prisma } from './license/helpers';
+import { verifyAdmin } from './admin/middleware';
+
+interface PtnPresetItem {
+  nama: string;
+  singkatan?: string | null;
+  jenis: string;
+  kota?: string | null;
+  provinsi?: string | null;
+  akreditasi?: string | null;
+  website?: string | null;
+  catatan?: string | null;
+  prodi?: Array<{
+    nama: string;
+    jenjang?: string;
+    akreditasi?: string | null;
+    dayaTampung?: number | null;
+  }>;
+}
+
+const DEFAULT_NATIONAL_PTN_SEED: PtnPresetItem[] = [
+  {
+    nama: 'Institut Teknologi Bandung',
+    singkatan: 'ITB',
+    jenis: 'PTN',
+    kota: 'Bandung',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Sekolah Teknik Elektro dan Informatika (STEI-K)', jenjang: 'S1' },
+      { nama: 'Fakultas Teknik Mesin dan Dirgantara (FTMD)', jenjang: 'S1' },
+      { nama: 'Fakultas Teknologi Industri (FTI)', jenjang: 'S1' },
+      { nama: 'Sekolah Bisnis dan Manajemen (SBM)', jenjang: 'S1' },
+      { nama: 'Fakultas Seni Rupa dan Desain (FSRD)', jenjang: 'S1' },
+    ],
+  },
+  {
+    nama: 'Universitas Pendidikan Indonesia',
+    singkatan: 'UPI',
+    jenis: 'PTN',
+    kota: 'Bandung',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Ilmu Komputer', jenjang: 'S1' },
+      { nama: 'Pendidikan Teknik Elektro', jenjang: 'S1' },
+      { nama: 'Pendidikan Teknik Mesin', jenjang: 'S1' },
+      { nama: 'Pendidikan Tata Boga', jenjang: 'S1' },
+      { nama: 'Akuntansi', jenjang: 'S1' },
+      { nama: 'Manajemen Resort dan Leisure', jenjang: 'S1' },
+      { nama: 'Bimbingan dan Konseling', jenjang: 'S1' },
+    ],
+  },
+  {
+    nama: 'Universitas Padjadjaran',
+    singkatan: 'UNPAD',
+    jenis: 'PTN',
+    kota: 'Sumedang',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Teknik Informatika', jenjang: 'S1' },
+      { nama: 'Akuntansi', jenjang: 'S1' },
+      { nama: 'Manajemen', jenjang: 'S1' },
+      { nama: 'Ilmu Komunikasi', jenjang: 'S1' },
+      { nama: 'Bisnis Digital', jenjang: 'S1' },
+      { nama: 'Akuntansi Sektor Publik', jenjang: 'D4' },
+    ],
+  },
+  {
+    nama: 'Universitas Indonesia',
+    singkatan: 'UI',
+    jenis: 'PTN',
+    kota: 'Depok',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Ilmu Komputer', jenjang: 'S1' },
+      { nama: 'Sistem Informasi', jenjang: 'S1' },
+      { nama: 'Teknik Elektro', jenjang: 'S1' },
+      { nama: 'Akuntansi', jenjang: 'S1' },
+      { nama: 'Administrasi Perkantoran', jenjang: 'D3' },
+      { nama: 'Produksi Media', jenjang: 'D4' },
+    ],
+  },
+  {
+    nama: 'IPB University',
+    singkatan: 'IPB',
+    jenis: 'PTN',
+    kota: 'Bogor',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Ilmu Komputer', jenjang: 'S1' },
+      { nama: 'Teknologi Rekayasa Perangkat Lunak', jenjang: 'D4' },
+      { nama: 'Teknologi Rekayasa Komputer', jenjang: 'D4' },
+      { nama: 'Manajemen Industri Jasa Makanan dan Gizi', jenjang: 'D4' },
+      { nama: 'Akuntansi', jenjang: 'D4' },
+    ],
+  },
+  {
+    nama: 'Universitas Gadjah Mada',
+    singkatan: 'UGM',
+    jenis: 'PTN',
+    kota: 'Yogyakarta',
+    provinsi: 'DI Yogyakarta',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Ilmu Komputer', jenjang: 'S1' },
+      { nama: 'Teknologi Rekayasa Perangkat Lunak', jenjang: 'D4' },
+      { nama: 'Teknologi Rekayasa Elektro', jenjang: 'D4' },
+      { nama: 'Teknologi Rekayasa Mesin', jenjang: 'D4' },
+      { nama: 'Akuntansi Sektor Publik', jenjang: 'D4' },
+    ],
+  },
+  {
+    nama: 'Institut Teknologi Sepuluh Nopember',
+    singkatan: 'ITS',
+    jenis: 'PTN',
+    kota: 'Surabaya',
+    provinsi: 'Jawa Timur',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Teknik Informatika', jenjang: 'S1' },
+      { nama: 'Teknik Elektro', jenjang: 'S1' },
+      { nama: 'Teknik Mesin', jenjang: 'S1' },
+      { nama: 'Teknologi Rekayasa Otomasi', jenjang: 'D4' },
+    ],
+  },
+  {
+    nama: 'Universitas Singaperbangsa Karawang',
+    singkatan: 'UNSIKA',
+    jenis: 'PTN',
+    kota: 'Karawang',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'BAIK_SEKALI',
+    prodi: [
+      { nama: 'Informatika', jenjang: 'S1' },
+      { nama: 'Sistem Informasi', jenjang: 'S1' },
+      { nama: 'Teknik Elektro', jenjang: 'S1' },
+      { nama: 'Teknik Mesin', jenjang: 'S1' },
+      { nama: 'Teknik Industri', jenjang: 'S1' },
+      { nama: 'Akuntansi', jenjang: 'S1' },
+      { nama: 'Manajemen', jenjang: 'S1' },
+    ],
+  },
+  {
+    nama: 'Universitas Siliwangi',
+    singkatan: 'UNSIL',
+    jenis: 'PTN',
+    kota: 'Tasikmalaya',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'BAIK_SEKALI',
+    prodi: [
+      { nama: 'Informatika', jenjang: 'S1' },
+      { nama: 'Teknik Elektro', jenjang: 'S1' },
+      { nama: 'Akuntansi', jenjang: 'S1' },
+      { nama: 'Manajemen', jenjang: 'S1' },
+    ],
+  },
+  {
+    nama: 'Universitas Diponegoro',
+    singkatan: 'UNDIP',
+    jenis: 'PTN',
+    kota: 'Semarang',
+    provinsi: 'Jawa Tengah',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Informatika', jenjang: 'S1' },
+      { nama: 'Teknik Komputer', jenjang: 'S1' },
+      { nama: 'Teknologi Rekayasa Otomasi', jenjang: 'D4' },
+      { nama: 'Akuntansi Perpajakan', jenjang: 'D4' },
+    ],
+  },
+  {
+    nama: 'Universitas Brawijaya',
+    singkatan: 'UB',
+    jenis: 'PTN',
+    kota: 'Malang',
+    provinsi: 'Jawa Timur',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Teknik Informatika', jenjang: 'S1' },
+      { nama: 'Sistem Informasi', jenjang: 'S1' },
+      { nama: 'Teknologi Informasi', jenjang: 'D3' },
+      { nama: 'Manajemen Perhotelan', jenjang: 'D4' },
+    ],
+  },
+  {
+    nama: 'Politeknik Negeri Bandung',
+    singkatan: 'POLBAN',
+    jenis: 'POLITEKNIK',
+    kota: 'Bandung',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Teknik Informatika', jenjang: 'D4' },
+      { nama: 'Teknik Informatika', jenjang: 'D3' },
+      { nama: 'Teknik Otomasi Industri', jenjang: 'D4' },
+      { nama: 'Teknik Elektronika', jenjang: 'D4' },
+      { nama: 'Teknik Mesin', jenjang: 'D3' },
+      { nama: 'Akuntansi Manajemen Pemerintahan', jenjang: 'D4' },
+      { nama: 'Usaha Perjalanan Wisata', jenjang: 'D4' },
+    ],
+  },
+  {
+    nama: 'Politeknik Manufaktur Bandung',
+    singkatan: 'POLMAN',
+    jenis: 'POLITEKNIK',
+    kota: 'Bandung',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Teknologi Rekayasa Manufaktur', jenjang: 'D4' },
+      { nama: 'Teknologi Rekayasa Otomasi', jenjang: 'D4' },
+      { nama: 'Teknologi Rekayasa Informatika Industri', jenjang: 'D4' },
+      { nama: 'Teknik Pembuatan Perkakas Presisi', jenjang: 'D3' },
+    ],
+  },
+  {
+    nama: 'Politeknik Negeri Jakarta',
+    singkatan: 'PNJ',
+    jenis: 'POLITEKNIK',
+    kota: 'Depok',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Teknik Informatika', jenjang: 'D4' },
+      { nama: 'Teknik Multimedia dan Jaringan', jenjang: 'D4' },
+      { nama: 'Teknik Otomasi Listrik Industri', jenjang: 'D4' },
+      { nama: 'Teknik Mesin', jenjang: 'D3' },
+      { nama: 'Akuntansi Keuangan', jenjang: 'D4' },
+    ],
+  },
+  {
+    nama: 'Politeknik Negeri Subang',
+    singkatan: 'POLSUB',
+    jenis: 'POLITEKNIK',
+    kota: 'Subang',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'BAIK_SEKALI',
+    prodi: [
+      { nama: 'Sistem Informasi', jenjang: 'D3' },
+      { nama: 'Teknologi Rekayasa Perangkat Lunak', jenjang: 'D4' },
+      { nama: 'Pemeliharaan Mesin', jenjang: 'D3' },
+      { nama: 'Agroindustri', jenjang: 'D3' },
+    ],
+  },
+  {
+    nama: 'Politeknik Negeri Indramayu',
+    singkatan: 'POLINDRA',
+    jenis: 'POLITEKNIK',
+    kota: 'Indramayu',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'BAIK_SEKALI',
+    prodi: [
+      { nama: 'Rekayasa Perangkat Lunak', jenjang: 'D4' },
+      { nama: 'Teknik Informatika', jenjang: 'D3' },
+      { nama: 'Teknik Mesin', jenjang: 'D3' },
+      { nama: 'Teknik Pendingin dan Tata Udara', jenjang: 'D3' },
+    ],
+  },
+  {
+    nama: 'Politeknik Elektronika Negeri Surabaya',
+    singkatan: 'PENS',
+    jenis: 'POLITEKNIK',
+    kota: 'Surabaya',
+    provinsi: 'Jawa Timur',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Teknik Informatika', jenjang: 'D4' },
+      { nama: 'Teknik Elektronika', jenjang: 'D4' },
+      { nama: 'Teknik Mekatronika', jenjang: 'D4' },
+      { nama: 'Teknik Telekomunikasi', jenjang: 'D4' },
+    ],
+  },
+  {
+    nama: 'Politeknik Pariwisata NHI Bandung',
+    singkatan: 'POLTEKPAR NHI',
+    jenis: 'POLITEKNIK',
+    kota: 'Bandung',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Pengelolaan Perhotelan', jenjang: 'D4' },
+      { nama: 'Seni Kuliner', jenjang: 'D3' },
+      { nama: 'Seni Pengolahan Patiseri', jenjang: 'D3' },
+      { nama: 'Tata Hidang', jenjang: 'D3' },
+    ],
+  },
+  {
+    nama: 'UIN Sunan Gunung Djati Bandung',
+    singkatan: 'UIN SGD',
+    jenis: 'PTKIN',
+    kota: 'Bandung',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Teknik Informatika', jenjang: 'S1' },
+      { nama: 'Teknik Elektro', jenjang: 'S1' },
+      { nama: 'Akuntansi Syariah', jenjang: 'S1' },
+      { nama: 'Manajemen', jenjang: 'S1' },
+      { nama: 'Psikologi', jenjang: 'S1' },
+    ],
+  },
+  {
+    nama: 'Politeknik Keuangan Negara STAN',
+    singkatan: 'PKN STAN',
+    jenis: 'KEDINASAN',
+    kota: 'Tangerang Selatan',
+    provinsi: 'Banten',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Akuntansi Sektor Publik', jenjang: 'D4' },
+      { nama: 'Manajemen Keuangan Negara', jenjang: 'D4' },
+      { nama: 'Manajemen Aset Publik', jenjang: 'D4' },
+    ],
+  },
+  {
+    nama: 'Politeknik Statistika STIS',
+    singkatan: 'STIS',
+    jenis: 'KEDINASAN',
+    kota: 'Jakarta',
+    provinsi: 'DKI Jakarta',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Komputasi Statistik', jenjang: 'D4' },
+      { nama: 'Statistika', jenjang: 'D4' },
+    ],
+  },
+  {
+    nama: 'Telkom University',
+    singkatan: 'TEL-U',
+    jenis: 'PTS',
+    kota: 'Bandung',
+    provinsi: 'Jawa Barat',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Informatika', jenjang: 'S1' },
+      { nama: 'Rekayasa Perangkat Lunak', jenjang: 'S1' },
+      { nama: 'Teknik Telekomunikasi', jenjang: 'S1' },
+      { nama: 'Sistem Informasi', jenjang: 'S1' },
+      { nama: 'Akuntansi', jenjang: 'S1' },
+    ],
+  },
+  {
+    nama: 'Universitas Bina Nusantara',
+    singkatan: 'BINUS',
+    jenis: 'PTS',
+    kota: 'Jakarta',
+    provinsi: 'DKI Jakarta',
+    akreditasi: 'UNGGUL',
+    prodi: [
+      { nama: 'Computer Science', jenjang: 'S1' },
+      { nama: 'Information Systems', jenjang: 'S1' },
+      { nama: 'Accounting', jenjang: 'S1' },
+      { nama: 'Management', jenjang: 'S1' },
+    ],
+  },
+];
+
+async function upsertCatalogItems(items: PtnPresetItem[]) {
+  let createdPtn = 0;
+  let updatedPtn = 0;
+  let createdProdi = 0;
+
+  for (const item of items) {
+    const nama = String(item.nama || '').trim();
+    if (!nama) continue;
+
+    const existing = await prisma.ptnKatalog.findUnique({ where: { nama }, select: { id: true } });
+    const ptn = await prisma.ptnKatalog.upsert({
+      where: { nama },
+      create: {
+        nama,
+        singkatan: item.singkatan?.trim() || null,
+        jenis: item.jenis || 'PTN',
+        kota: item.kota?.trim() || null,
+        provinsi: item.provinsi?.trim() || null,
+        akreditasi: item.akreditasi?.trim() || null,
+        website: item.website?.trim() || null,
+        catatan: item.catatan?.trim() || null,
+        isActive: true,
+      },
+      update: {
+        ...(item.singkatan !== undefined ? { singkatan: item.singkatan?.trim() || null } : {}),
+        ...(item.jenis ? { jenis: item.jenis } : {}),
+        ...(item.kota !== undefined ? { kota: item.kota?.trim() || null } : {}),
+        ...(item.provinsi !== undefined ? { provinsi: item.provinsi?.trim() || null } : {}),
+        ...(item.akreditasi !== undefined ? { akreditasi: item.akreditasi?.trim() || null } : {}),
+        ...(item.website !== undefined ? { website: item.website?.trim() || null } : {}),
+        ...(item.catatan !== undefined ? { catatan: item.catatan?.trim() || null } : {}),
+        isActive: true,
+      },
+    });
+
+    if (existing) updatedPtn += 1;
+    else createdPtn += 1;
+
+    if (Array.isArray(item.prodi) && item.prodi.length > 0) {
+      const validProdi = item.prodi
+        .map((pr) => ({
+          ptnId: ptn.id,
+          nama: String(pr.nama || '').trim(),
+          jenjang: String(pr.jenjang || 'S1').trim().toUpperCase(),
+          akreditasi: pr.akreditasi?.trim() || null,
+          dayaTampung: typeof pr.dayaTampung === 'number' ? pr.dayaTampung : null,
+        }))
+        .filter((pr) => pr.nama.length > 0);
+
+      if (validProdi.length > 0) {
+        const res = await prisma.ptnProdi.createMany({
+          data: validProdi,
+          skipDuplicates: true,
+        });
+        createdProdi += res.count;
+      }
+    }
+  }
+
+  return { createdPtn, updatedPtn, createdProdi };
+}
+
+export const ptnRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
+  // =========================================================================
+  // 1. PUBLIC / CLIENT ABSENTA FETCH ENDPOINTS (Reference Data Hub)
+  // =========================================================================
+
+  /**
+   * GET /api/catalog/ptn
+   * Di-hit oleh node-node Absenta saat sinkronisasi Direktori PTN/PTS & Prodi.
+   * Auto-seed preset nasional sekali bila tabel masih kosong.
+   */
+  fastify.get('/api/catalog/ptn', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const { search, jenis, include_prodi = 'true' } = request.query as {
+        search?: string;
+        jenis?: string;
+        include_prodi?: string;
+      };
+
+      const totalExisting = await prisma.ptnKatalog.count();
+      if (totalExisting === 0) {
+        await upsertCatalogItems(DEFAULT_NATIONAL_PTN_SEED);
+      }
+
+      const where: any = { isActive: true };
+      if (jenis && jenis !== 'ALL') {
+        where.jenis = jenis;
+      }
+
+      if (search && search.trim().length > 0) {
+        const q = search.trim();
+        where.OR = [
+          { nama: { contains: q, mode: 'insensitive' } },
+          { singkatan: { contains: q, mode: 'insensitive' } },
+          { kota: { contains: q, mode: 'insensitive' } },
+          { provinsi: { contains: q, mode: 'insensitive' } },
+          {
+            prodi: {
+              some: {
+                nama: { contains: q, mode: 'insensitive' },
+                isActive: true,
+              },
+            },
+          },
+        ];
+      }
+
+      const shouldIncludeProdi = include_prodi === 'true' || (include_prodi as any) === true;
+
+      const list = await prisma.ptnKatalog.findMany({
+        where,
+        include: shouldIncludeProdi
+          ? {
+              prodi: {
+                where: { isActive: true },
+                orderBy: [{ jenjang: 'asc' }, { nama: 'asc' }],
+              },
+            }
+          : undefined,
+        orderBy: [{ jenis: 'asc' }, { nama: 'asc' }],
+      });
+
+      return reply.send({
+        success: true,
+        message: 'Katalog Master Perguruan Tinggi berhasil dimuat',
+        total: list.length,
+        data: list,
+      });
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        message: 'Gagal memuat katalog PTN/PTS dari Server Lisensi.',
+        error: err?.message,
+      });
+    }
+  });
+
+  // =========================================================================
+  // 2. ADMIN HQ STAGING & BULK IMPORT ENDPOINTS
+  // =========================================================================
+
+  /** POST /api/admin/catalog/ptn/seed-national */
+  fastify.post('/api/admin/catalog/ptn/seed-national', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const stats = await upsertCatalogItems(DEFAULT_NATIONAL_PTN_SEED);
+      return reply.send({
+        success: true,
+        message: `Seed katalog nasional selesai (+${stats.createdPtn} kampus baru, ${stats.updatedPtn} diperbarui, +${stats.createdProdi} prodi baru)`,
+        data: stats,
+      });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: 'Gagal seed katalog nasional', error: err?.message });
+    }
+  });
+
+  /** POST /api/admin/catalog/ptn/bulk-import — Staging massal PTN/PTS + Prodi dari JSON */
+  fastify.post('/api/admin/catalog/ptn/bulk-import', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const body = request.body as { items?: PtnPresetItem[] } | PtnPresetItem[];
+      const items = Array.isArray(body) ? body : body?.items;
+      if (!Array.isArray(items) || items.length === 0) {
+        return reply.status(400).send({ success: false, message: 'Payload items (array PTN/PTS) wajib diisi.' });
+      }
+      const stats = await upsertCatalogItems(items);
+      return reply.send({
+        success: true,
+        message: `Bulk import selesai (+${stats.createdPtn} kampus baru, ${stats.updatedPtn} diperbarui, +${stats.createdProdi} prodi baru)`,
+        data: stats,
+      });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: 'Gagal bulk import katalog PTN/PTS', error: err?.message });
+    }
+  });
+
+  /** POST /api/admin/catalog/ptn */
+  fastify.post('/api/admin/catalog/ptn', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const item = request.body as PtnPresetItem;
+      if (!item?.nama?.trim()) {
+        return reply.status(400).send({ success: false, message: 'Nama Perguruan Tinggi wajib diisi.' });
+      }
+      await upsertCatalogItems([item]);
+      const created = await prisma.ptnKatalog.findUnique({
+        where: { nama: item.nama.trim() },
+        include: { prodi: true },
+      });
+      return reply.status(201).send({ success: true, data: created });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: 'Gagal menyimpan Perguruan Tinggi', error: err?.message });
+    }
+  });
+
+  /** DELETE /api/admin/catalog/ptn/:id */
+  fastify.delete('/api/admin/catalog/ptn/:id', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const { id } = request.params as { id: string };
+      await prisma.ptnKatalog.delete({ where: { id } });
+      return reply.send({ success: true, message: 'Perguruan Tinggi berhasil dihapus.' });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: 'Gagal menghapus Perguruan Tinggi', error: err?.message });
+    }
+  });
+};

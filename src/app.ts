@@ -12,6 +12,8 @@ import { revenueAdminRoutes } from './modules/revenue/routes/revenue-admin.route
 import { upgradeIntelligenceAdminRoutes } from './modules/upgrade-intelligence/routes/upgrade-intelligence-admin.routes';
 import { registerPortalRoutes } from './routes/portal/portal.routes';
 import { skkniRoutes } from './routes/skkni.routes';
+import { ptnRoutes } from './routes/ptn.routes';
+import { hotspotRoutes } from './routes/hotspot.routes';
 
 export function buildApp(): FastifyInstance {
   const app = fastify({
@@ -73,6 +75,14 @@ export function buildApp(): FastifyInstance {
     return reply.sendFile('index.html');
   });
 
+  app.get('/hotspot-portal', async (_request, reply) => {
+    return reply.sendFile('hotspot-portal.html');
+  });
+
+  app.get('/h/:slug', async (_request, reply) => {
+    return reply.sendFile('hotspot-portal.html');
+  });
+
   // 4. Register route plugins
   app.register(licenseRoutes);
   app.register(adminRoutes);
@@ -84,6 +94,8 @@ export function buildApp(): FastifyInstance {
   app.register(upgradeIntelligenceAdminRoutes);
   app.register(registerPortalRoutes);
   app.register(skkniRoutes);
+  app.register(ptnRoutes);
+  app.register(hotspotRoutes);
 
   return app;
 }

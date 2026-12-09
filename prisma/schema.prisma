@@ -67,6 +67,9 @@ model License {
   localPort                Int?              @map("local_port")
   operatorPhone            String?           @map("operator_phone")
   npsn                     String?           @map("npsn")
+  principalName            String?           @map("principal_name")
+  principalNip             String?           @map("principal_nip")
+  schoolAddress            String?           @map("school_address")
   hostLicenseKey           String?           @map("host_license_key")
   tenantIdentifier         String?           @map("tenant_identifier")
   entitlementStatus        String            @default("ACTIVE") @map("entitlement_status")
@@ -445,4 +448,251 @@ model NetworkTelemetrySample {
   @@index([dateWib])
   @@map("network_telemetry_samples")
 }
+
+// =========================================================================
+// HOTSPOT SELF-SERVICE PORTAL (MULTI-TENANT + QRIS TRIPAY + FREERADIUS)
+// =========================================================================
+model HotspotTenant {
+  id           String           @id @default(uuid())
+  slug         String           @unique
+  brandName    String           @map("brand_name")
+  tagline      String?
+  logoUrl      String?          @map("logo_url")
+  primaryColor String           @default("#1d4ed8") @map("primary_color")
+  supportPhone String?          @map("support_phone")
+  isActive     Boolean          @default(true) @map("is_active")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+  packages     HotspotPackage[]
+  members      HotspotMember[]
+  orders       HotspotOrder[]
+
+  @@map("hotspot_tenants")
+}
+
+model HotspotPackage {
+  id              String         @id @default(uuid())
+  tenantId        String?        @map("tenant_id")
+  name            String
+  description     String?
+  price           Float
+  durationMinutes Int            @map("duration_minutes")
+  rateLimit       String         @default("5M/5M") @map("rate_limit")
+  sharedUsers     Int            @default(1) @map("shared_users")
+  isActive        Boolean        @default(true) @map("is_active")
+  sortOrder       Int            @default(0) @map("sort_order")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+  tenant          HotspotTenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  orders          HotspotOrder[]
+
+  @@index([tenantId])
+  @@map("hotspot_packages")
+}
+
+model HotspotMember {
+  id              String         @id @default(uuid())
+  tenantId        String?        @map("tenant_id")
+  username        String         @unique
+  passwordHash    String         @map("password_hash")
+  radiusPassword  String         @map("radius_password")
+  fullName        String         @map("full_name")
+  phone           String?
+  email           String?
+  status          String         @default("inactive") // inactive | active | suspended
+  activePackageId String?        @map("active_package_id")
+  expiresAt       DateTime?      @map("expires_at")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+  tenant          HotspotTenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  orders          HotspotOrder[]
+
+  @@index([tenantId])
+  @@map("hotspot_members")
+}
+
+model HotspotOrder {
+  id              String         @id @default(uuid())
+  tenantId        String?        @map("tenant_id")
+  merchantRef     String         @unique @map("merchant_ref") // Prefix HSP-
+  memberId        String         @map("member_id")
+  packageId       String         @map("package_id")
+  amount          Float
+  status          String         @default("UNPAID") // UNPAID | PAID | EXPIRED | FAILED
+  paymentMethod   String         @default("QRIS") @map("payment_method")
+  tripayReference String?        @map("tripay_reference")
+  qrUrl           String?        @map("qr_url")
+  qrString        String?        @map("qr_string") @db.Text
+  checkoutUrl     String?        @map("checkout_url")
+  paidAt           DateTime?      @map("paid_at")
+  expiredAt        DateTime?      @map("expired_at")
+  voucherCode      String?        @unique @map("voucher_code")
+  voucherExpiresAt DateTime?      @map("voucher_expires_at")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  tenant          HotspotTenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  member          HotspotMember  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  package         HotspotPackage @relation(fields: [packageId], references: [id])
+
+  @@index([tenantId, createdAt])
+  @@index([memberId, createdAt])
+  @@index([status])
+  @@map("hotspot_orders")
+}
+
+// Tabel standar FreeRADIUS PostgreSQL (rlm_sql_postgresql)
+model RadCheck {
+  id        Int    @id @default(autoincrement())
+  username  String @db.VarChar(64)
+  attribute String @db.VarChar(64)
+  op        String @default(":=") @db.VarChar(2)
+  value     String @db.VarChar(253)
+
+  @@index([username])
+  @@map("radcheck")
+}
+
+model RadReply {
+  id        Int    @id @default(autoincrement())
+  username  String @db.VarChar(64)
+  attribute String @db.VarChar(64)
+  op        String @default(":=") @db.VarChar(2)
+  value     String @db.VarChar(253)
+
+  @@index([username])
+  @@map("radreply")
+}
+
+model RadPostAuth {
+  id               BigInt   @id @default(autoincrement())
+  username         String
+  pass             String?
+  reply            String?
+  calledstationid  String?
+  callingstationid String?
+  authdate         DateTime @default(now()) @db.Timestamptz(6)
+  class            String?
+
+  @@map("radpostauth")
+}
+
+model RadAcct {
+  radacctid           BigInt    @id @default(autoincrement())
+  acctsessionid       String
+  acctuniqueid        String    @unique
+  username            String?
+  realm               String?
+  nasipaddress        String    @db.Inet
+  nasportid           String?
+  nasporttype         String?
+  acctstarttime       DateTime? @db.Timestamptz(6)
+  acctupdatetime      DateTime? @db.Timestamptz(6)
+  acctstoptime        DateTime? @db.Timestamptz(6)
+  acctinterval        BigInt?
+  acctsessiontime     BigInt?
+  acctauthentic       String?
+  connectinfo_start   String?
+  connectinfo_stop    String?
+  acctinputoctets     BigInt?
+  acctoutputoctets    BigInt?
+  calledstationid     String?
+  callingstationid    String?
+  acctterminatecause  String?
+  servicetype         String?
+  framedprotocol      String?
+  framedipaddress     String?   @db.Inet
+  framedipv6address   String?   @db.Inet
+  framedipv6prefix    String?   @db.Inet
+  framedinterfaceid   String?
+  delegatedipv6prefix String?   @db.Inet
+  class               String?
+
+  @@map("radacct")
+}
+
+model RadGroupCheck {
+  id        Int    @id @default(autoincrement())
+  groupname String
+  attribute String
+  op        String @default(":=") @db.VarChar(2)
+  value     String
+
+  @@map("radgroupcheck")
+}
+
+model RadGroupReply {
+  id        Int    @id @default(autoincrement())
+  groupname String
+  attribute String
+  op        String @default(":=") @db.VarChar(2)
+  value     String
+
+  @@map("radgroupreply")
+}
+
+model RadUserGroup {
+  id        Int    @id @default(autoincrement())
+  username  String
+  groupname String
+  priority  Int    @default(1)
+
+  @@map("radusergroup")
+}
+
+model Nas {
+  id          Int     @id @default(autoincrement())
+  nasname     String
+  shortname   String
+  type        String  @default("other")
+  ports       Int?
+  secret      String
+  server      String?
+  community   String?
+  description String?
+
+  @@map("nas")
+}
+
+// =========================================================================
+// MASTER KATALOG PERGURUAN TINGGI (PTN / POLITEKNIK / PTKIN / KEDINASAN / PTS)
+// Single Source of Truth (Control Plane) untuk sinkronisasi ke seluruh Node Absenta
+// =========================================================================
+model PtnKatalog {
+  id         String     @id @default(uuid())
+  nama       String     @unique
+  singkatan  String?
+  jenis      String     @default("PTN") // PTN | POLITEKNIK | PTKIN | KEDINASAN | PTS | SEKOLAH_LANJUTAN
+  kota       String?
+  provinsi   String?
+  akreditasi String?    // UNGGUL | A | BAIK_SEKALI | B
+  website    String?
+  catatan    String?    @db.Text
+  isActive   Boolean    @default(true) @map("is_active")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+  prodi      PtnProdi[]
+
+  @@index([isActive, jenis])
+  @@map("ptn_katalog")
+}
+
+model PtnProdi {
+  id          String     @id @default(uuid())
+  ptnId       String     @map("ptn_id")
+  nama        String
+  jenjang     String     @default("S1") // S1 | D4 | D3 | D2 | SMA | SMK
+  akreditasi  String?
+  dayaTampung Int?       @map("daya_tampung")
+  isActive    Boolean    @default(true) @map("is_active")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  ptn         PtnKatalog @relation(fields: [ptnId], references: [id], onDelete: Cascade)
+
+  @@unique([ptnId, nama, jenjang])
+  @@index([ptnId])
+  @@map("ptn_prodi")
+}
+
+
 
