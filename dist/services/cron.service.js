@@ -20,6 +20,135 @@ async function sendWaNotif(phone, pesan, triggerType = 'SYSTEM', productId) {
         console.warn(`[CRON-WA] Gagal kirim notifikasi ke ${phone}:`, e.message);
     }
 }
+const normalizeToken = (v) => String(v || '').trim().toLowerCase();
+const normalizeKey = (v) => String(v || '').trim();
+/**
+ * Membangun daftar proteksi lisensi berbayar.
+ * Lisensi yang terikat pada invoice LUNAS (langsung via `licenseId`, tidak langsung via identitas
+ * tenant: schoolName / slug / npsn / tenantIdentifier, maupun via kekeluargaan kunci lisensi
+ * `hostLicenseKey` → `licenseKey`) TIDAK BOLEH dihapus oleh cron pembersih trial.
+ * Ini mencegah terulangnya penghapusan lisensi berbayar.
+ */
+async function buildPaidEntitlementGuard() {
+    const paidLicenseIds = new Set();
+    const paidLicenseKeys = new Set();
+    const paidHostKeys = new Set();
+    const paidTenantTokens = new Set();
+    const addToken = (v) => {
+        const t = normalizeToken(v);
+        if (t)
+            paidTenantTokens.add(t);
+    };
+    const addKey = (v) => {
+        const t = normalizeKey(v);
+        if (t)
+            paidLicenseKeys.add(t);
+    };
+    const addHostKey = (v) => {
+        const t = normalizeKey(v);
+        if (t)
+            paidHostKeys.add(t);
+    };
+    const paidInvoices = await prisma.invoice.findMany({
+        where: { status: { in: ['paid', 'PAID'] } },
+        select: { licenseId: true, schoolName: true }
+    });
+    for (const inv of paidInvoices) {
+        if (inv.licenseId)
+            paidLicenseIds.add(inv.licenseId);
+        addToken(inv.schoolName);
+        if (inv.schoolName && inv.schoolName.includes('|')) {
+            for (const part of inv.schoolName.split('|'))
+                addToken(part);
+        }
+    }
+    // Lengkapi identitas lisensi berbayar lalu PROPAGASI kekeluargaan lisensi lewat rantai
+    // hostLicenseKey → licenseKey. Dengan ini: (a) host/node dari lisensi berbayar ikut terlindungi,
+    // dan (b) seluruh lisensi anak di bawah host berbayar (mis. tenant & produk turunannya) otomatis
+    // ikut terlindungi. Dibatasi beberapa iterasi untuk menghindari loop tak berujung.
+    let frontier = Array.from(paidLicenseIds);
+    let iterations = 0;
+    while (frontier.length > 0 && iterations < 6) {
+        iterations++;
+        const lics = await prisma.license.findMany({
+            where: { id: { in: frontier } },
+            select: { id: true, licenseKey: true, hostLicenseKey: true, requestedSlug: true, tenantIdentifier: true, npsn: true }
+        });
+        for (const l of lics) {
+            addKey(l.licenseKey);
+            addHostKey(l.hostLicenseKey);
+            addToken(l.requestedSlug);
+            addToken(l.tenantIdentifier);
+            addToken(l.npsn);
+        }
+        // Cari lisensi "keluarga" yang belum tercatat: anak (hostLicenseKey ∈ key berbayar)
+        // maupun host itu sendiri (licenseKey ∈ host key berbayar).
+        const familyOr = [];
+        if (paidLicenseKeys.size > 0)
+            familyOr.push({ hostLicenseKey: { in: Array.from(paidLicenseKeys) } });
+        if (paidHostKeys.size > 0)
+            familyOr.push({ licenseKey: { in: Array.from(paidHostKeys) } });
+        if (familyOr.length === 0)
+            break;
+        const family = await prisma.license.findMany({
+            where: { OR: familyOr, id: { notIn: Array.from(paidLicenseIds) } },
+            select: { id: true, licenseKey: true, hostLicenseKey: true, requestedSlug: true, tenantIdentifier: true, npsn: true }
+        });
+        frontier = [];
+        for (const f of family) {
+            if (!paidLicenseIds.has(f.id)) {
+                paidLicenseIds.add(f.id);
+                frontier.push(f.id);
+            }
+            addKey(f.licenseKey);
+            addHostKey(f.hostLicenseKey);
+            addToken(f.requestedSlug);
+            addToken(f.tenantIdentifier);
+            addToken(f.npsn);
+        }
+    }
+    return { paidLicenseIds, paidLicenseKeys, paidHostKeys, paidTenantTokens };
+}
+/**
+ * Menentukan apakah sebuah lisensi WAJIB dilindungi dari penghapusan otomatis cron.
+ * Dilindungi bila: (1) sudah aktif/berjalan & belum kedaluwarsa, (2) memiliki invoice lunas,
+ * (3) terhubung kekeluargaan (hostLicenseKey/licenseKey) dengan lisensi berbayar, atau
+ * (4) tenant pemiliknya pernah/tengah memiliki invoice lunas.
+ */
+function isProtectedLicense(lic, guard, todayStr) {
+    // (1) Lisensi aktif & belum kedaluwarsa = lisensi berjalan (bukan trial terbengkalai)
+    if ((lic.status === 'active' || lic.isActive === 1) && (!lic.expiresAt || String(lic.expiresAt) > todayStr)) {
+        return true;
+    }
+    // (2) Memiliki invoice lunas yang menempel langsung
+    if (guard.paidLicenseIds.has(lic.id))
+        return true;
+    // (3) Kecocokan berbasis kunci lisensi & host (keluarga lisensi berbayar)
+    const selfKey = normalizeKey(lic.licenseKey);
+    if (selfKey && guard.paidLicenseKeys.has(selfKey))
+        return true;
+    const hostKey = normalizeKey(lic.hostLicenseKey);
+    if (hostKey && (guard.paidHostKeys.has(hostKey) || guard.paidLicenseKeys.has(hostKey)))
+        return true;
+    // (4) Identitas tenant pemilik lisensi pernah/tengah berlangganan berbayar
+    const tokens = [];
+    const push = (v) => {
+        const t = normalizeToken(v);
+        if (t)
+            tokens.push(t);
+    };
+    push(lic.requestedSlug);
+    push(lic.tenantIdentifier);
+    push(lic.npsn);
+    if (lic.schoolName) {
+        push(lic.schoolName);
+        if (lic.schoolName.includes('|')) {
+            for (const part of lic.schoolName.split('|'))
+                push(part);
+        }
+    }
+    return tokens.some(t => guard.paidTenantTokens.has(t));
+}
 /**
  * Membentuk pesan WhatsApp pengingat pra-expire (H-7, H-3, H-1) dengan nama produk & paket lengkap.
  */
@@ -341,6 +470,9 @@ async function cleanupInactiveTrials() {
     const neverPulseDelete = new Date(now);
     neverPulseDelete.setDate(now.getDate() - 7); // never pulsed 7+ days → delete
     try {
+        // Bangun sekali daftar proteksi lisensi berbayar untuk seluruh fase pembersihan.
+        const todayStr = now.toISOString().slice(0, 10);
+        const paidGuard = await buildPaidEntitlementGuard();
         // ─────────────────────────────────────────────────────────
         // PHASE 1: Kirim peringatan WA untuk yang sudah 7 hari tidak aktif
         //          tapi belum mencapai 14 hari (zona peringatan)
@@ -357,6 +489,9 @@ async function cleanupInactiveTrials() {
         for (const lic of warnCandidates) {
             const hasPaidInvoice = lic.invoices.some(inv => inv.status === 'paid' || inv.status === 'PAID');
             if (hasPaidInvoice)
+                continue;
+            // Jangan kirim peringatan ke lisensi yang dilindungi (berbayar/aktif)
+            if (isProtectedLicense(lic, paidGuard, todayStr))
                 continue;
             if (lic.operatorPhone) {
                 const heartbeatAge = Math.floor((now.getTime() - new Date(lic.lastHeartbeatAt).getTime()) / (1000 * 60 * 60 * 24));
@@ -392,6 +527,11 @@ async function cleanupInactiveTrials() {
                 const hasPaidInvoice = lic.invoices.some(inv => inv.status === 'paid' || inv.status === 'PAID');
                 if (hasPaidInvoice)
                     continue;
+                // Safety lanjutan: lindungi lisensi berbayar/aktif walau invoice-nya menempel di lisensi lain
+                if (isProtectedLicense(lic, paidGuard, todayStr)) {
+                    console.log(`[CRON-CLEANUP] SKIP (protected/paid): ${lic.licenseKey} for ${lic.schoolName}`);
+                    continue;
+                }
                 console.log(`[CRON-CLEANUP] Deleting inactive trial license: ${lic.licenseKey} for ${lic.schoolName}`);
                 // Hapus data relasi terlebih dahulu
                 await prisma.activityLog.deleteMany({ where: { licenseKey: lic.licenseKey } });
@@ -433,6 +573,9 @@ async function cleanupExpiredInvoices() {
     let deletedInvoices = 0;
     let deletedLicenses = 0;
     try {
+        // Daftar proteksi lisensi berbayar (anti-hapus lisensi yang pernah dibayar)
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const paidGuard = await buildPaidEntitlementGuard();
         // 1. Cari invoice 'unpaid' yang waktu expired-nya sudah lewat
         const expiredInvoices = await prisma.invoice.findMany({
             where: {
@@ -468,7 +611,8 @@ async function cleanupExpiredInvoices() {
         });
         for (const inv of deleteCandidates) {
             try {
-                const hasPaid = inv.license && (inv.license.status === 'active' || inv.license.isActive === 1);
+                const hasPaid = (inv.license && (inv.license.status === 'active' || inv.license.isActive === 1))
+                    || (inv.license ? isProtectedLicense(inv.license, paidGuard, todayStr) : false);
                 if (hasPaid) {
                     // Jika lisensinya aktif (sudah dibayar melalui invoice lain),
                     // cukup hapus invoice yang expired ini saja agar database bersih. Jangan sentuh lisensi aktifnya!

@@ -55,6 +55,16 @@ const products = [
     "id": "hardware",
     "name": "Hardware & Perangkat Pendukung",
     "prefix": "HW"
+  },
+  {
+    "id": "hotspot",
+    "name": "Hotspot WiFi Billing",
+    "prefix": "HSP"
+  },
+  {
+    "id": "vps-server",
+    "name": "Layanan VPS Server",
+    "prefix": "VPSV"
   }
 ];
 
@@ -655,7 +665,7 @@ const plans = [
     "name": "Koperasi Sekolah (Micro) - Bulanan",
     "priceMonthly": 300000,
     "priceYearly": 2880000,
-    "deviceLimit": 100,
+    "deviceLimit": 200,
     "featuresJson": [
       "Manajemen Anggota & Tabungan Siswa",
       "Sistem Pinjaman & Angsuran Otomatis",
@@ -675,7 +685,7 @@ const plans = [
     "name": "Koperasi Sekolah (Micro) - Tahunan",
     "priceMonthly": 240000,
     "priceYearly": 2880000,
-    "deviceLimit": 100,
+    "deviceLimit": 200,
     "featuresJson": [
       "Manajemen Anggota & Tabungan Siswa",
       "Sistem Pinjaman & Angsuran Otomatis",
@@ -695,7 +705,7 @@ const plans = [
     "name": "Koperasi Sekolah (Small) - Bulanan",
     "priceMonthly": 500000,
     "priceYearly": 4800000,
-    "deviceLimit": 300,
+    "deviceLimit": 500,
     "featuresJson": [
       "Manajemen Anggota & Tabungan Siswa",
       "Sistem Pinjaman & Angsuran Otomatis",
@@ -715,7 +725,7 @@ const plans = [
     "name": "Koperasi Sekolah (Small) - Tahunan",
     "priceMonthly": 400000,
     "priceYearly": 4800000,
-    "deviceLimit": 300,
+    "deviceLimit": 500,
     "featuresJson": [
       "Manajemen Anggota & Tabungan Siswa",
       "Sistem Pinjaman & Angsuran Otomatis",
@@ -735,7 +745,7 @@ const plans = [
     "name": "Koperasi Sekolah (Medium) - Bulanan",
     "priceMonthly": 850000,
     "priceYearly": 8160000,
-    "deviceLimit": 600,
+    "deviceLimit": 1000,
     "featuresJson": [
       "Manajemen Anggota & Tabungan Siswa",
       "Sistem Pinjaman & Angsuran Otomatis",
@@ -755,7 +765,7 @@ const plans = [
     "name": "Koperasi Sekolah (Medium) - Tahunan",
     "priceMonthly": 680000,
     "priceYearly": 8160000,
-    "deviceLimit": 600,
+    "deviceLimit": 1000,
     "featuresJson": [
       "Manajemen Anggota & Tabungan Siswa",
       "Sistem Pinjaman & Angsuran Otomatis",
@@ -775,7 +785,7 @@ const plans = [
     "name": "Koperasi Sekolah (Large) - Bulanan",
     "priceMonthly": 1750000,
     "priceYearly": 16800000,
-    "deviceLimit": 1200,
+    "deviceLimit": 1500,
     "featuresJson": [
       "Manajemen Anggota & Tabungan Siswa",
       "Sistem Pinjaman & Angsuran Otomatis",
@@ -795,7 +805,7 @@ const plans = [
     "name": "Koperasi Sekolah (Large) - Tahunan",
     "priceMonthly": 1400000,
     "priceYearly": 16800000,
-    "deviceLimit": 1200,
+    "deviceLimit": 1500,
     "featuresJson": [
       "Manajemen Anggota & Tabungan Siswa",
       "Sistem Pinjaman & Angsuran Otomatis",
@@ -815,7 +825,7 @@ const plans = [
     "name": "Koperasi Sekolah (Enterprise) - Bulanan",
     "priceMonthly": 2500000,
     "priceYearly": 24000000,
-    "deviceLimit": 0,
+    "deviceLimit": 2500,
     "featuresJson": [
       "Manajemen Anggota & Tabungan Siswa",
       "Sistem Pinjaman & Angsuran Otomatis",
@@ -835,7 +845,7 @@ const plans = [
     "name": "Koperasi Sekolah (Enterprise) - Tahunan",
     "priceMonthly": 2000000,
     "priceYearly": 24000000,
-    "deviceLimit": 0,
+    "deviceLimit": 2500,
     "featuresJson": [
       "Manajemen Anggota & Tabungan Siswa",
       "Sistem Pinjaman & Angsuran Otomatis",
@@ -2469,6 +2479,282 @@ const plans = [
     "isActive": true,
     "moduleId": "SESSIONS",
     "serviceCode": "SESSIONS"
+  },
+  {
+    "id": "VPS-STARTER",
+    "productId": "vps-server",
+    "name": "VPS Small (4 vCPU / 8 GB RAM)",
+    "priceMonthly": 1250000,
+    "priceYearly": 12500000,
+    "deviceLimit": 300,
+    "billingPeriod": "MONTH",
+    "isActive": true,
+    "moduleId": "VPS_COMPUTE",
+    "serviceCode": "VPS_STARTER",
+    "featuresJson": [
+      "4 vCPU High-Clock Compute",
+      "8 GB ECC RAM",
+      "120 GB NVMe SSD Storage",
+      "1 IPv4 Dedicated + Auto SSL",
+      "Unmetered Bandwidth Fair-Use",
+      "Managed Firewall & Monitoring 24/7"
+    ]
+  },
+  {
+    "id": "VPS-BISNIS",
+    "productId": "vps-server",
+    "name": "VPS Medium (8 vCPU / 16 GB RAM)",
+    "priceMonthly": 2250000,
+    "priceYearly": 22500000,
+    "deviceLimit": 600,
+    "billingPeriod": "MONTH",
+    "isActive": true,
+    "moduleId": "VPS_COMPUTE",
+    "serviceCode": "VPS_BISNIS",
+    "featuresJson": [
+      "8 vCPU High-Clock Compute",
+      "16 GB ECC RAM",
+      "240 GB NVMe SSD Storage",
+      "1 IPv4 Dedicated + Reverse Proxy Ready",
+      "Cocok untuk Web Sekolah / Absenta / API",
+      "Backup Snapshot Mingguan"
+    ]
+  },
+  {
+    "id": "VPS-PRO",
+    "productId": "vps-server",
+    "name": "VPS Large (12 vCPU / 24 GB RAM)",
+    "priceMonthly": 3500000,
+    "priceYearly": 35000000,
+    "deviceLimit": 1200,
+    "billingPeriod": "MONTH",
+    "isActive": true,
+    "moduleId": "VPS_COMPUTE",
+    "serviceCode": "VPS_PRO",
+    "featuresJson": [
+      "12 vCPU Dedicated Performance",
+      "24 GB ECC RAM",
+      "320 GB NVMe SSD Storage",
+      "1 IPv4 Dedicated + Private LAN Clustering",
+      "Siap untuk CBT Skala Besar (1.500+ Siswa)",
+      "Backup Harian Otomatis & Managed SLA"
+    ]
+  },
+  {
+    "id": "VPS-ENTERPRISE",
+    "productId": "vps-server",
+    "name": "VPS Enterprise (20 vCPU / 48 GB RAM)",
+    "priceMonthly": 4500000,
+    "priceYearly": 45000000,
+    "deviceLimit": 0,
+    "billingPeriod": "MONTH",
+    "isActive": true,
+    "moduleId": "VPS_COMPUTE",
+    "serviceCode": "VPS_ENTERPRISE",
+    "featuresJson": [
+      "20 vCPU Enterprise Compute",
+      "48 GB ECC RAM",
+      "500 GB NVMe SSD Storage",
+      "Multi-Node Cluster & Load Balancer Ready",
+      "Prioritas Support Teknis 24/7",
+      "Backup Harian + Offsite Snapshot"
+    ]
+  },
+  {
+    "id": "CBT_MICRO_BULANAN",
+    "productId": "cakola",
+    "name": "Ujian Online CBT (Micro) - Bulanan",
+    "priceMonthly": 150000,
+    "priceYearly": 1440000,
+    "deviceLimit": 100,
+    "featuresJson": [
+      "CBT",
+      "Bank Soal Terpusat & Acak Soal/Opsi",
+      "Anti-Split-Screen & Pengawasan Proctor Live",
+      "Mode Offline-First IndexedDB & Auto-Save",
+      "Auto-Grading & Sinkronisasi Nilai ke Rapor"
+    ],
+    "billingPeriod": "MONTH",
+    "isActive": true,
+    "moduleId": "CBT",
+    "serviceCode": "CBT"
+  },
+  {
+    "id": "CBT_MICRO_TAHUNAN",
+    "productId": "cakola",
+    "name": "Ujian Online CBT (Micro) - Tahunan",
+    "priceMonthly": 120000,
+    "priceYearly": 1440000,
+    "deviceLimit": 100,
+    "featuresJson": [
+      "CBT",
+      "Bank Soal Terpusat & Acak Soal/Opsi",
+      "Anti-Split-Screen & Pengawasan Proctor Live",
+      "Mode Offline-First IndexedDB & Auto-Save",
+      "Auto-Grading & Sinkronisasi Nilai ke Rapor"
+    ],
+    "billingPeriod": "YEAR",
+    "isActive": true,
+    "moduleId": "CBT",
+    "serviceCode": "CBT"
+  },
+  {
+    "id": "CBT_SMALL_BULANAN",
+    "productId": "cakola",
+    "name": "Ujian Online CBT (Small) - Bulanan",
+    "priceMonthly": 300000,
+    "priceYearly": 2880000,
+    "deviceLimit": 300,
+    "featuresJson": [
+      "CBT",
+      "Bank Soal Terpusat & Acak Soal/Opsi",
+      "Anti-Split-Screen & Pengawasan Proctor Live",
+      "Mode Offline-First IndexedDB & Auto-Save",
+      "Auto-Grading & Sinkronisasi Nilai ke Rapor"
+    ],
+    "billingPeriod": "MONTH",
+    "isActive": true,
+    "moduleId": "CBT",
+    "serviceCode": "CBT"
+  },
+  {
+    "id": "CBT_SMALL_TAHUNAN",
+    "productId": "cakola",
+    "name": "Ujian Online CBT (Small) - Tahunan",
+    "priceMonthly": 240000,
+    "priceYearly": 2880000,
+    "deviceLimit": 300,
+    "featuresJson": [
+      "CBT",
+      "Bank Soal Terpusat & Acak Soal/Opsi",
+      "Anti-Split-Screen & Pengawasan Proctor Live",
+      "Mode Offline-First IndexedDB & Auto-Save",
+      "Auto-Grading & Sinkronisasi Nilai ke Rapor"
+    ],
+    "billingPeriod": "YEAR",
+    "isActive": true,
+    "moduleId": "CBT",
+    "serviceCode": "CBT"
+  },
+  {
+    "id": "CBT_MEDIUM_BULANAN",
+    "productId": "cakola",
+    "name": "Ujian Online CBT (Medium) - Bulanan",
+    "priceMonthly": 500000,
+    "priceYearly": 4800000,
+    "deviceLimit": 600,
+    "featuresJson": [
+      "CBT",
+      "Bank Soal Terpusat & Acak Soal/Opsi",
+      "Anti-Split-Screen & Pengawasan Proctor Live",
+      "Mode Offline-First IndexedDB & Auto-Save",
+      "Auto-Grading & Sinkronisasi Nilai ke Rapor"
+    ],
+    "billingPeriod": "MONTH",
+    "isActive": true,
+    "moduleId": "CBT",
+    "serviceCode": "CBT"
+  },
+  {
+    "id": "CBT_MEDIUM_TAHUNAN",
+    "productId": "cakola",
+    "name": "Ujian Online CBT (Medium) - Tahunan",
+    "priceMonthly": 400000,
+    "priceYearly": 4800000,
+    "deviceLimit": 600,
+    "featuresJson": [
+      "CBT",
+      "Bank Soal Terpusat & Acak Soal/Opsi",
+      "Anti-Split-Screen & Pengawasan Proctor Live",
+      "Mode Offline-First IndexedDB & Auto-Save",
+      "Auto-Grading & Sinkronisasi Nilai ke Rapor"
+    ],
+    "billingPeriod": "YEAR",
+    "isActive": true,
+    "moduleId": "CBT",
+    "serviceCode": "CBT"
+  },
+  {
+    "id": "CBT_LARGE_BULANAN",
+    "productId": "cakola",
+    "name": "Ujian Online CBT (Large) - Bulanan",
+    "priceMonthly": 850000,
+    "priceYearly": 8160000,
+    "deviceLimit": 1200,
+    "featuresJson": [
+      "CBT",
+      "Bank Soal Terpusat & Acak Soal/Opsi",
+      "Anti-Split-Screen & Pengawasan Proctor Live",
+      "Mode Offline-First IndexedDB & Auto-Save",
+      "Auto-Grading & Sinkronisasi Nilai ke Rapor",
+      "Dukungan Multi-Node Cluster Ujian Serentak"
+    ],
+    "billingPeriod": "MONTH",
+    "isActive": true,
+    "moduleId": "CBT",
+    "serviceCode": "CBT"
+  },
+  {
+    "id": "CBT_LARGE_TAHUNAN",
+    "productId": "cakola",
+    "name": "Ujian Online CBT (Large) - Tahunan",
+    "priceMonthly": 680000,
+    "priceYearly": 8160000,
+    "deviceLimit": 1200,
+    "featuresJson": [
+      "CBT",
+      "Bank Soal Terpusat & Acak Soal/Opsi",
+      "Anti-Split-Screen & Pengawasan Proctor Live",
+      "Mode Offline-First IndexedDB & Auto-Save",
+      "Auto-Grading & Sinkronisasi Nilai ke Rapor",
+      "Dukungan Multi-Node Cluster Ujian Serentak"
+    ],
+    "billingPeriod": "YEAR",
+    "isActive": true,
+    "moduleId": "CBT",
+    "serviceCode": "CBT"
+  },
+  {
+    "id": "CBT_ENTERPRISE_BULANAN",
+    "productId": "cakola",
+    "name": "Ujian Online CBT (Enterprise) - Bulanan",
+    "priceMonthly": 1500000,
+    "priceYearly": 14400000,
+    "deviceLimit": 0,
+    "featuresJson": [
+      "CBT",
+      "Kapasitas Peserta Unlimited (Multi-Node Cluster)",
+      "Bank Soal Terpusat & Acak Soal/Opsi",
+      "Anti-Split-Screen & Pengawasan Proctor Live",
+      "Mode Offline-First IndexedDB & Auto-Save",
+      "Auto-Grading & Sinkronisasi Nilai ke Rapor",
+      "Prioritas Dukungan Teknis Saat Pelaksanaan Ujian"
+    ],
+    "billingPeriod": "MONTH",
+    "isActive": true,
+    "moduleId": "CBT",
+    "serviceCode": "CBT"
+  },
+  {
+    "id": "CBT_ENTERPRISE_TAHUNAN",
+    "productId": "cakola",
+    "name": "Ujian Online CBT (Enterprise) - Tahunan",
+    "priceMonthly": 1200000,
+    "priceYearly": 14400000,
+    "deviceLimit": 0,
+    "featuresJson": [
+      "CBT",
+      "Kapasitas Peserta Unlimited (Multi-Node Cluster)",
+      "Bank Soal Terpusat & Acak Soal/Opsi",
+      "Anti-Split-Screen & Pengawasan Proctor Live",
+      "Mode Offline-First IndexedDB & Auto-Save",
+      "Auto-Grading & Sinkronisasi Nilai ke Rapor",
+      "Prioritas Dukungan Teknis Saat Pelaksanaan Ujian"
+    ],
+    "billingPeriod": "YEAR",
+    "isActive": true,
+    "moduleId": "CBT",
+    "serviceCode": "CBT"
   }
 ];
 

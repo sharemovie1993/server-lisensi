@@ -36,7 +36,14 @@ interface HeartbeatPayload {
     totalRxBytes?: number;
     totalTxBytes?: number;
   };
-  tenants?: Array<{ name: string; subdomain: string | null }>;
+  tenants?: Array<{
+    name: string;
+    subdomain: string | null;
+    principalName?: string | null;
+    principalNip?: string | null;
+    schoolAddress?: string | null;
+    npsn?: string | null;
+  }>;
   easyTunnelTelemetry?: any[];
 }
 
@@ -213,40 +220,60 @@ export const heartbeatRoutes: FastifyPluginAsync = async (fastify: FastifyInstan
         for (const t of tenants) {
           const plainName = t.name ? t.name.trim() : '';
           if (!plainName) continue;
+          const tenantSlug = t.subdomain ? t.subdomain.trim().toLowerCase() : '';
 
-          const existing = existingSubs.find(s => s.schoolName.split('|')[0].trim() === plainName);
+          // Pencocokan subscription WAJIB berbasis SUBDOMAIN (unik per tenant).
+          // Nama sekolah tidak unik (tenant hasil restore backup sering punya nama identik),
+          // sehingga pencocokan berbasis nama mencampur tenant berbeda dan memicu cascade
+          // rename requestedSlug yang salah antar-tenant.
+          let existing = tenantSlug
+            ? existingSubs.find(s => {
+                const parts = s.schoolName.split('|');
+                return parts.length > 1 && parts[1].trim().toLowerCase() === tenantSlug;
+              })
+            : undefined;
+
+          // Fallback ke nama HANYA bila tenant tidak memiliki subdomain.
+          if (!existing && !tenantSlug) {
+            existing = existingSubs.find(s => s.schoolName.split('|')[0].trim() === plainName);
+          }
+
           if (existing) {
             // Update existing subscription if the subdomain changed or is missing
             const currentSubdomain = existing.schoolName.includes('|') ? existing.schoolName.split('|')[1].trim() : '';
-            if (t.subdomain && t.subdomain !== currentSubdomain) {
+            if (tenantSlug && tenantSlug !== currentSubdomain.trim().toLowerCase()) {
               await prisma.subscription.update({
                 where: { id: existing.id },
                 data: { schoolName: `${plainName}|${t.subdomain}` }
               });
 
-                  // Cascade update requestedSlug of licenses under this slug (easy-tunnel / VPN)
-                  if (currentSubdomain) {
-                    const oldSlug = currentSubdomain.toLowerCase();
-                    const newSlug = t.subdomain.trim().toLowerCase();
-                    if (oldSlug !== newSlug) {
-                      const updateResult = await prisma.license.updateMany({
-                        where: { requestedSlug: oldSlug, productId: { in: ['easy-tunnel', 'vpn'] } },
-                        data: { requestedSlug: newSlug }
-                      });
-                      
-                      if (updateResult.count > 0) {
-                        console.log(`[Heartbeat-SlugSync] License:${license.id} Triggered cascade update: "${oldSlug}" -> "${newSlug}" (${updateResult.count} licenses)`);
-                        
-                        // Trigger Caddy reload to regenerate routing
-                        try {
-                          const { triggerCaddySync } = require('../services/caddy.service');
-                          await triggerCaddySync();
-                        } catch (caddyErr: any) {
-                          console.error('[Heartbeat-SlugSync] Failed to sync Caddy:', caddyErr.message);
-                        }
-                      }
+              // Cascade update requestedSlug HANYA untuk lisensi milik host pengirim (hostLicenseKey),
+              // agar tidak menimpa slug lisensi tenant lain di host berbeda.
+              if (currentSubdomain) {
+                const oldSlug = currentSubdomain.trim().toLowerCase();
+                if (oldSlug !== tenantSlug) {
+                  const updateResult = await prisma.license.updateMany({
+                    where: {
+                      requestedSlug: oldSlug,
+                      productId: { in: ['easy-tunnel', 'vpn'] },
+                      hostLicenseKey: license.licenseKey
+                    },
+                    data: { requestedSlug: tenantSlug }
+                  });
+
+                  if (updateResult.count > 0) {
+                    console.log(`[Heartbeat-SlugSync] License:${license.id} Triggered cascade update: "${oldSlug}" -> "${tenantSlug}" (${updateResult.count} licenses)`);
+
+                    // Trigger Caddy reload to regenerate routing
+                    try {
+                      const { triggerCaddySync } = require('../services/caddy.service');
+                      await triggerCaddySync();
+                    } catch (caddyErr: any) {
+                      console.error('[Heartbeat-SlugSync] Failed to sync Caddy:', caddyErr.message);
                     }
                   }
+                }
+              }
             }
             continue;
           }
@@ -276,6 +303,24 @@ export const heartbeatRoutes: FastifyPluginAsync = async (fastify: FastifyInstan
           // Cast activeUsers and lastTapped safely
           const tActiveUsers = typeof (t as any).activeUsers !== 'undefined' ? Number((t as any).activeUsers) : Number(activeUsers);
           const tLastTapped = (t as any).lastTapped ? new Date((t as any).lastTapped) : new Date(lastTapped);
+
+          // 0. Sync Principal & School Profile Telemetry ke License terkait
+          const profileUpdate: any = {};
+          if (t.principalName) profileUpdate.principalName = String(t.principalName).trim();
+          if (t.principalNip) profileUpdate.principalNip = String(t.principalNip).trim();
+          if (t.schoolAddress) profileUpdate.schoolAddress = String(t.schoolAddress).trim();
+          if (t.npsn) profileUpdate.npsn = String(t.npsn).trim();
+          if (Object.keys(profileUpdate).length > 0 && tenantSlug !== 'default') {
+            await prisma.license.updateMany({
+              where: {
+                OR: [
+                  { id: license.id, requestedSlug: tenantSlug },
+                  { hostLicenseKey: license.licenseKey, requestedSlug: tenantSlug }
+                ]
+              },
+              data: profileUpdate
+            }).catch(() => {});
+          }
 
           // 1. Create TenantMetrics entry
           const tMetric = await prisma.tenantMetrics.create({

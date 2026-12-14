@@ -14,6 +14,10 @@ export default function SystemSettings() {
   const [contactPhone, setContactPhone] = useState('');
   const [billingEmail, setBillingEmail] = useState('');
   const [bankAccountInfo, setBankAccountInfo] = useState('');
+  const [isPkp, setIsPkp] = useState(false);
+  const [ppnRate, setPpnRate] = useState('11');
+  const [invoiceSignerName, setInvoiceSignerName] = useState('Finance Department');
+  const [invoiceSignerRole, setInvoiceSignerRole] = useState('PT Baraya Teknologi Indonesia');
 
   const loadData = async () => {
     setLoading(true);
@@ -27,6 +31,10 @@ export default function SystemSettings() {
       setContactPhone(res.data?.data?.contact_phone || '');
       setBillingEmail(res.data?.data?.billing_email || '');
       setBankAccountInfo(res.data?.data?.bank_account_info || '');
+      setIsPkp(res.data?.data?.is_pkp === '1' || res.data?.data?.is_pkp === 'true');
+      setPpnRate(res.data?.data?.ppn_rate || '11');
+      setInvoiceSignerName(res.data?.data?.invoice_signer_name || 'Finance Department');
+      setInvoiceSignerRole(res.data?.data?.invoice_signer_role || 'PT Baraya Teknologi Indonesia');
     } catch (e) {
       console.error('Failed to load settings data', e);
     } finally {
@@ -49,6 +57,10 @@ export default function SystemSettings() {
         contact_phone: contactPhone,
         billing_email: billingEmail,
         bank_account_info: bankAccountInfo,
+        is_pkp: isPkp ? '1' : '0',
+        ppn_rate: ppnRate || '11',
+        invoice_signer_name: invoiceSignerName || 'Finance Department',
+        invoice_signer_role: invoiceSignerRole || 'PT Baraya Teknologi Indonesia',
       });
       alert('Pengaturan umum berhasil disimpan.');
       loadData();
@@ -161,6 +173,70 @@ export default function SystemSettings() {
               onChange={(e) => setBankAccountInfo(e.target.value)}
               className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white placeholder-slate-650 text-sm focus:border-indigo-500 focus:outline-none"
             />
+          </div>
+
+          {/* Toggle PKP / PPN Invoice */}
+          <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="text-sm font-semibold text-white">Status Perusahaan PKP (PPN Invoice)</div>
+                <div className="text-xs text-slate-400 mt-0.5">
+                  {isPkp
+                    ? `Aktif (PKP) — Invoice menampilkan rincian PPN (${ppnRate || 11}%)`
+                    : 'Nonaktif (Non-PKP) — Baris PPN disembunyikan dari seluruh invoice'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPkp(!isPkp)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                  isPkp ? 'bg-emerald-500' : 'bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    isPkp ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+            {isPkp && (
+              <div>
+                <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Tarif PPN (%)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  value={ppnRate}
+                  onChange={(e) => setPpnRate(e.target.value)}
+                  className="w-32 px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-sm focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Nama Penandatangan TTE Invoice</label>
+              <input
+                type="text"
+                placeholder="Contoh: Asep Suryadi"
+                value={invoiceSignerName}
+                onChange={(e) => setInvoiceSignerName(e.target.value)}
+                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white placeholder-slate-650 text-sm focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Jabatan Penandatangan TTE</label>
+              <input
+                type="text"
+                placeholder="Contoh: Direktur / PT Baraya Teknologi Indonesia"
+                value={invoiceSignerRole}
+                onChange={(e) => setInvoiceSignerRole(e.target.value)}
+                className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white placeholder-slate-650 text-sm focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
           </div>
           <button
             type="submit"

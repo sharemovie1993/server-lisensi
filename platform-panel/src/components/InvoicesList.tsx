@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import apiClient from '../api/apiClient';
-import { DollarSign, CheckCircle2, ShieldAlert, CreditCard, RefreshCw, Eye, X, ExternalLink, Calendar, Info, Printer } from 'lucide-react';
+import { DollarSign, CheckCircle2, ShieldAlert, CreditCard, RefreshCw, Eye, X, ExternalLink, Calendar, Info, Printer, Plus, Trash2, Search } from 'lucide-react';
 
 interface Invoice {
   id: string;
@@ -22,19 +22,46 @@ interface Invoice {
 export default function InvoicesList() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [products, setProducts] = useState<any[]>([]);
+  const [plans, setPlans] = useState<any[]>([]);
+  const [tenants, setTenants] = useState<any[]>([]);
   const [selectedProductId, setSelectedProductId] = useState<string>('all');
+  const [selectedTenantFilter, setSelectedTenantFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+
+  // Create Manual Invoice Modal State
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [newLicenseId, setNewLicenseId] = useState('');
+  const [newSchoolName, setNewSchoolName] = useState('');
+  const [newProductId, setNewProductId] = useState('vps-server');
+  const [newPlanId, setNewPlanId] = useState('');
+  const [newBillingCycle, setNewBillingCycle] = useState<'MONTHLY' | 'YEARLY' | 'ONETIME'>('MONTHLY');
+  const [newAmount, setNewAmount] = useState<number>(3500000);
+  const [newPhone, setNewPhone] = useState('');
+  const [newNotes, setNewNotes] = useState('');
+  const [newInvoiceDate, setNewInvoiceDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newInvoiceTime, setNewInvoiceTime] = useState('09:00');
+  const [newPaymentMethod, setNewPaymentMethod] = useState('manual');
+  const [paymentChannels, setPaymentChannels] = useState<any[]>([]);
+  const [gatewayMode, setGatewayMode] = useState<string>('');
+  const [newMarkAsPaid, setNewMarkAsPaid] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [invoicesRes, productsRes] = await Promise.all([
+      const [invoicesRes, productsRes, plansRes, tenantsRes] = await Promise.all([
         apiClient.get('/api/admin/invoices'),
-        apiClient.get('/api/admin/products')
+        apiClient.get('/api/admin/products'),
+        apiClient.get('/api/admin/plans'),
+        apiClient.get('/api/admin/tenants').catch(() => ({ data: { data: [] } }))
       ]);
       setInvoices(invoicesRes.data?.data || invoicesRes.data || []);
       setProducts(productsRes.data?.data || []);
+      setPlans(plansRes.data?.data || []);
+      setTenants(tenantsRes.data?.data || tenantsRes.data || []);
     } catch (e) {
       console.error('Failed to load invoices', e);
     } finally {
@@ -45,6 +72,26 @@ export default function InvoicesList() {
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (!isCreateOpen || !newProductId) return;
+    let active = true;
+    apiClient
+      .get(`/api/license/payment-channels?product_id=${encodeURIComponent(newProductId)}`)
+      .then((res) => {
+        if (!active) return;
+        setPaymentChannels(Array.isArray(res.data?.data) ? res.data.data : []);
+        setGatewayMode(res.data?.payment_mode || '');
+      })
+      .catch(() => {
+        if (!active) return;
+        setPaymentChannels([]);
+        setGatewayMode('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [isCreateOpen, newProductId]);
 
   const handleApprovePayment = async (id: string) => {
     if (!confirm('Apakah Anda yakin ingin memproses persetujuan pembayaran tagihan ini secara manual?')) return;
@@ -57,15 +104,132 @@ export default function InvoicesList() {
     }
   };
 
+  const filteredModalPlans = plans.filter((p) => (p.productId || p.product_id) === newProductId);
+
+  const applyPlanAmount = (planObj: any, cycle: 'MONTHLY' | 'YEARLY' | 'ONETIME') => {
+    if (!planObj) return;
+    if (cycle === 'YEARLY') {
+      setNewAmount(Number(planObj.priceYearly || planObj.priceMonthly * 12 || 0));
+    } else if (cycle === 'ONETIME') {
+      setNewAmount(Number(planObj.priceOnetime || planObj.priceYearly || planObj.priceMonthly || 0));
+    } else {
+      setNewAmount(Number(planObj.priceMonthly || planObj.priceYearly || 0));
+    }
+  };
+
+  const openCreateModal = () => {
+    const defaultProd = products.some((p) => p.id === 'vps-server') ? 'vps-server' : (products[0]?.id || 'vps-server');
+    setNewProductId(defaultProd);
+    const matchingPlans = plans.filter((p) => (p.productId || p.product_id) === defaultProd);
+    const preferred = matchingPlans.find((p) => p.id === 'VPS-PRO') || matchingPlans[0];
+    setNewPlanId(preferred?.id || '');
+    setNewBillingCycle('MONTHLY');
+    if (preferred) applyPlanAmount(preferred, 'MONTHLY');
+    setNewLicenseId('');
+    setNewSchoolName('');
+    setNewPhone('');
+    setNewNotes('');
+    setNewInvoiceDate(new Date().toISOString().slice(0, 10));
+    setNewInvoiceTime('09:00');
+    setNewPaymentMethod('manual');
+    setNewMarkAsPaid(false);
+    setIsCreateOpen(true);
+  };
+
+  const handleCreateManualInvoice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSchoolName.trim()) {
+      alert('Nama Klien / Sekolah wajib diisi.');
+      return;
+    }
+    if (!newAmount || newAmount <= 0) {
+      alert('Nominal tagihan harus lebih dari 0.');
+      return;
+    }
+    setCreating(true);
+    try {
+      const res = await apiClient.post('/api/admin/invoices', {
+        licenseId: newLicenseId || undefined,
+        schoolName: newSchoolName.trim(),
+        productId: newProductId,
+        planId: newPlanId || undefined,
+        billingCycle: newBillingCycle,
+        amount: Number(newAmount),
+        customerPhone: newPhone.trim() || undefined,
+        notes: newNotes.trim() || undefined,
+        invoiceDate: newInvoiceDate || undefined,
+        invoiceTime: newInvoiceTime || undefined,
+        paymentMethod: newPaymentMethod || 'manual',
+        markAsPaid: newMarkAsPaid,
+      });
+      setIsCreateOpen(false);
+      await loadData();
+      if (res.data?.data) {
+        setSelectedInvoice(res.data.data);
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Gagal menerbitkan invoice manual.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val);
   };
+
+  const handleDeleteInvoice = async (inv: Invoice) => {
+    if (!confirm(`Yakin ingin menghapus invoice ${inv.invoice_number} (${inv.school_name})?`)) return;
+    setDeletingId(inv.id);
+    try {
+      await apiClient.delete(`/api/admin/invoices/${inv.id}`);
+      if (selectedInvoice?.id === inv.id) setSelectedInvoice(null);
+      await loadData();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Gagal menghapus invoice.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const getInvoiceTenantKey = (inv: Invoice) => {
+    const raw = String(inv.school_name || '').trim();
+    const parts = raw.split('|');
+    if (parts.length > 1 && parts[1].trim()) {
+      return parts[1].trim().toLowerCase();
+    }
+    return parts[0].trim().toLowerCase();
+  };
+
+  const tenantFilterOptions = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const inv of invoices) {
+      const normalProd = (inv.product_id === 'platform-absenta' || inv.product_id === 'absenta') ? 'cakola' : inv.product_id;
+      if (selectedProductId !== 'all' && normalProd !== selectedProductId) continue;
+      const key = getInvoiceTenantKey(inv);
+      if (!key || map.has(key)) continue;
+      const raw = String(inv.school_name || '').trim();
+      const parts = raw.split('|');
+      const label = parts.length > 1 && parts[1].trim()
+        ? `${parts[0].trim()} (${parts[1].trim().toLowerCase()})`
+        : parts[0].trim();
+      map.set(key, label);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  }, [invoices, selectedProductId]);
 
   const filteredInvoices = invoices.filter(inv => {
     // Normalisasi alias lama: platform-absenta dan absenta → cakola
     const normalId = (inv.product_id === 'platform-absenta' || inv.product_id === 'absenta')
       ? 'cakola' : inv.product_id;
-    return selectedProductId === 'all' || normalId === selectedProductId;
+    if (selectedProductId !== 'all' && normalId !== selectedProductId) return false;
+    if (selectedTenantFilter !== 'all' && getInvoiceTenantKey(inv) !== selectedTenantFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      const hay = `${inv.invoice_number} ${inv.school_name} ${inv.plan_title}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
   });
 
   return (
@@ -73,31 +237,70 @@ export default function InvoicesList() {
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-white text-2xl font-bold">Tagihan & Keuangan (Invoices)</h2>
-          <p className="text-slate-400 text-sm">Riwayat tagihan lisensi, status pembayaran, dan persetujuan manual.</p>
+          <p className="text-slate-400 text-sm">Riwayat tagihan lisensi, status pembayaran, dan penerbitan invoice manual.</p>
         </div>
-        <button
-          onClick={loadData}
-          className="p-2.5 bg-slate-800 border border-slate-700 hover:bg-slate-755 text-slate-300 rounded-xl transition"
-        >
-          <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-indigo-600/20 transition cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Buat Invoice Manual</span>
+          </button>
+          <button
+            onClick={loadData}
+            className="p-2.5 bg-slate-800 border border-slate-700 hover:bg-slate-755 text-slate-300 rounded-xl transition"
+          >
+            <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
       </div>
 
-      {/* FILTER BY PRODUCT */}
-      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl flex justify-end">
-        <div className="w-full sm:w-72">
-          <select
-            value={selectedProductId}
-            onChange={(e) => setSelectedProductId(e.target.value)}
-            className="w-full px-4 py-2.5 bg-slate-950 border border-slate-850 rounded-xl text-indigo-400 font-bold text-sm focus:border-indigo-500 focus:outline-none cursor-pointer"
-          >
-            <option value="all">🌐 Semua Produk / Aplikasi</option>
-            {products.map((pkg) => (
-              <option key={pkg.id} value={pkg.id}>
-                📦 {pkg.name} ({pkg.id})
-              </option>
-            ))}
-          </select>
+      {/* FILTER BY PRODUCT, TENANT & SEARCH */}
+      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl flex flex-col sm:flex-row gap-3 justify-between items-center">
+        <div className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari no. invoice / sekolah / paket..."
+            className="w-full pl-9 pr-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-slate-200 text-sm focus:border-indigo-500 focus:outline-none"
+          />
+        </div>
+        <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+          <div className="w-full sm:w-72">
+            <select
+              value={selectedTenantFilter}
+              onChange={(e) => setSelectedTenantFilter(e.target.value)}
+              className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-emerald-400 font-bold text-sm focus:border-indigo-500 focus:outline-none cursor-pointer"
+            >
+              <option value="all">🏫 Semua Tenant / Sekolah</option>
+              {tenantFilterOptions.map(([key, label]) => (
+                <option key={key} value={key}>
+                  🏫 {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="w-full sm:w-72">
+            <select
+              value={selectedProductId}
+              onChange={(e) => {
+                setSelectedProductId(e.target.value);
+                setSelectedTenantFilter('all');
+              }}
+              className="w-full px-4 py-2.5 bg-slate-950 border border-slate-850 rounded-xl text-indigo-400 font-bold text-sm focus:border-indigo-500 focus:outline-none cursor-pointer"
+            >
+              <option value="all">🌐 Semua Produk / Aplikasi</option>
+              {products.map((pkg) => (
+                <option key={pkg.id} value={pkg.id}>
+                  📦 {pkg.name} ({pkg.id})
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
@@ -198,6 +401,15 @@ export default function InvoicesList() {
                           Setujui Manual
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteInvoice(inv)}
+                        disabled={deletingId === inv.id}
+                        className="p-1.5 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-lg hover:bg-rose-600 hover:text-white transition disabled:opacity-50"
+                        title="Hapus Invoice"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -419,6 +631,378 @@ export default function InvoicesList() {
               </button>
             </div>
 
+          </div>
+        </div>
+      )}
+
+      {/* MODAL BUAT INVOICE MANUAL */}
+      {isCreateOpen && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 text-left">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 relative max-h-[90vh] overflow-y-auto">
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(false)}
+              className="absolute top-4 right-4 p-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-400 hover:text-white rounded-lg transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div>
+              <h3 className="text-white text-lg font-bold">Buat Invoice Manual (B2B / VPS)</h3>
+              <p className="text-slate-400 text-xs">Terbitkan tagihan resmi &amp; PDF invoice untuk sekolah atau klien layanan VPS.</p>
+            </div>
+
+            <form onSubmit={handleCreateManualInvoice} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">
+                  Target Lisensi Utama Tenant (Opsional — Injek ke Tenant)
+                </label>
+                <select
+                  value={newLicenseId}
+                  onChange={(e) => {
+                    const lid = e.target.value;
+                    setNewLicenseId(lid);
+                    const found = tenants.find((t) => t.id === lid);
+                    if (found) {
+                      const baseName = String(found.schoolName || found.name || '').split('|')[0].trim();
+                      const slug = found.requestedSlug || found.domain_or_slug || '';
+                      setNewSchoolName(slug ? `${baseName} | ${slug}` : baseName);
+                    }
+                  }}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
+                >
+                  <option value="">-- Buat Lisensi Mandiri Baru (Non-Tenant / VPS Terpisah) --</option>
+                  {(() => {
+                    const isDevLicense = (t: any) => {
+                      const slug = String(t.requestedSlug || t.domain_or_slug || '').trim().toLowerCase();
+                      const dom = String(t.custom_domain || '').trim().toLowerCase();
+                      const host = String(t.hostname || '').trim().toLowerCase();
+                      const name = String(t.schoolName || t.name || '').trim().toLowerCase();
+                      return (
+                        slug === 'dev' ||
+                        slug.startsWith('dev.') ||
+                        slug.startsWith('dev-') ||
+                        dom.startsWith('dev.') ||
+                        host.startsWith('dev.') ||
+                        host.includes('server-dev') ||
+                        name.includes('portal dev') ||
+                        name.includes('server dev')
+                      );
+                    };
+
+                    const visibleTenants = tenants.filter((t) => {
+                      const st = String(t.status || t.license_details?.status || '').toLowerCase();
+                      return !isDevLicense(t) && st !== 'merged';
+                    });
+                    const cakolaList = visibleTenants.filter((t) => (t.productId || 'cakola') === 'cakola');
+                    const parents = cakolaList.filter((t) => !t.hostLicenseKey);
+                    const rawChildrenByHost = new Map<string, any[]>();
+
+                    for (const t of cakolaList) {
+                      if (!t.hostLicenseKey) continue;
+                      const list = rawChildrenByHost.get(t.hostLicenseKey) || [];
+                      list.push(t);
+                      rawChildrenByHost.set(t.hostLicenseKey, list);
+                    }
+
+                    // Deduplikasi child per (hostLicenseKey + slug): pilih 1 lisensi utama terbaik per tenant
+                    const scoreLicense = (t: any) => {
+                      const st = String(t.status || t.license_details?.status || '').toLowerCase();
+                      const isAct = st === 'active' ? 1000 : 0;
+                      const modsCount = Array.isArray(t.modules) ? t.modules.length * 50 : 0;
+                      const notTrial = t.is_trial === false ? 20 : 0;
+                      return isAct + modsCount + notTrial;
+                    };
+
+                    const childrenByHost = new Map<string, any[]>();
+                    const orphanTenants: any[] = [];
+
+                    for (const [hostKey, list] of rawChildrenByHost.entries()) {
+                      const bySlug = new Map<string, any>();
+                      for (const item of list) {
+                        const slugKey = String(
+                          item.requestedSlug || item.domain_or_slug || item.custom_domain || item.id
+                        ).trim().toLowerCase();
+                        const prev = bySlug.get(slugKey);
+                        if (!prev || scoreLicense(item) > scoreLicense(prev)) {
+                          bySlug.set(slugKey, item);
+                        }
+                      }
+                      childrenByHost.set(hostKey, Array.from(bySlug.values()));
+                    }
+
+                    const parentKeys = new Set(parents.map((p) => p.licenseKey || p.license_key).filter(Boolean));
+                    for (const [hostKey, list] of childrenByHost.entries()) {
+                      if (!parentKeys.has(hostKey)) {
+                        orphanTenants.push(...list);
+                      }
+                    }
+
+                    const otherProducts = visibleTenants.filter(
+                      (t) => (t.productId || 'cakola') !== 'cakola' && t.productId !== 'undangan-digital'
+                    );
+
+                    const formatDomain = (t: any) => {
+                      const slug = t.requestedSlug || t.domain_or_slug || '';
+                      return t.custom_domain || (slug ? `${slug}.absenta.id` : '') || t.hostname || '';
+                    };
+
+                    const formatStatus = (t: any) => {
+                      const st = String(t.status || t.license_details?.status || '').toLowerCase();
+                      return st === 'active' ? 'AKTIF' : st ? st.toUpperCase() : 'PENDING';
+                    };
+
+                    return (
+                      <>
+                        {parents.map((parent) => {
+                          const pKey = parent.licenseKey || parent.license_key || '';
+                          const pDomain = formatDomain(parent);
+                          const pName = String(parent.schoolName || parent.name || 'Server').split('|')[0].trim();
+                          const kids = childrenByHost.get(pKey) || [];
+                          return (
+                            <optgroup
+                              key={parent.id}
+                              label={`🖥️ SERVER: ${pDomain ? `${pDomain} — ` : ''}${pName} (${pKey}) [${kids.length} Tenant]`}
+                            >
+                              <option value={parent.id}>
+                                ★ [SERVER UTAMA | {formatStatus(parent)}] {pDomain ? `${pDomain} — ` : ''}{pName} ({pKey})
+                              </option>
+                              {kids.map((child) => {
+                                const cKey = child.licenseKey || child.license_key || '';
+                                const cDomain = formatDomain(child);
+                                const cName = String(child.schoolName || child.name || 'Tenant').split('|')[0].trim();
+                                return (
+                                  <option key={child.id} value={child.id}>
+                                    &nbsp;&nbsp;↳ [TENANT | {formatStatus(child)}] {cDomain ? `${cDomain} — ` : ''}{cName} ({cKey})
+                                  </option>
+                                );
+                              })}
+                            </optgroup>
+                          );
+                        })}
+
+                        {orphanTenants.length > 0 && (
+                          <optgroup label="🏫 Tenant Cakola (Tanpa Host Terdaftar)">
+                            {orphanTenants.map((t) => {
+                              const k = t.licenseKey || t.license_key || '';
+                              const dom = formatDomain(t);
+                              const nm = String(t.schoolName || t.name || 'Tenant').split('|')[0].trim();
+                              return (
+                                <option key={t.id} value={t.id}>
+                                  [TENANT | {formatStatus(t)}] {dom ? `${dom} — ` : ''}{nm} ({k})
+                                </option>
+                              );
+                            })}
+                          </optgroup>
+                        )}
+
+                        {otherProducts.length > 0 && (
+                          <optgroup label="📦 Produk Lain (VPS / Tunnel / Lainnya)">
+                            {otherProducts.map((t) => {
+                              const k = t.licenseKey || t.license_key || '';
+                              const dom = formatDomain(t);
+                              const nm = String(t.schoolName || t.name || 'Klien').split('|')[0].trim();
+                              return (
+                                <option key={t.id} value={t.id}>
+                                  [{String(t.productId || 'LAIN').toUpperCase()} | {formatStatus(t)}] {dom ? `${dom} — ` : ''}{nm} ({k})
+                                </option>
+                              );
+                            })}
+                          </optgroup>
+                        )}
+                      </>
+                    );
+                  })()}
+                </select>
+                {newLicenseId && (
+                  <p className="mt-1 text-[11px] text-emerald-400">
+                    Invoice &amp; langganan (jika ditandai Lunas) akan langsung di-injek ke lisensi tenant ini dan otomatis terbaca saat Sync Lisensi di Absenta.
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Nama Klien / Sekolah *</label>
+                <input
+                  type="text"
+                  required
+                  value={newSchoolName}
+                  onChange={(e) => setNewSchoolName(e.target.value)}
+                  placeholder="Contoh: SMKN 1 Plered"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Lini Produk *</label>
+                  <select
+                    value={newProductId}
+                    onChange={(e) => {
+                      const prodId = e.target.value;
+                      setNewProductId(prodId);
+                      const matching = plans.filter((p) => (p.productId || p.product_id) === prodId);
+                      const first = matching[0];
+                      setNewPlanId(first?.id || '');
+                      if (first) applyPlanAmount(first, newBillingCycle);
+                    }}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
+                  >
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Siklus Tagihan</label>
+                  <select
+                    value={newBillingCycle}
+                    onChange={(e) => {
+                      const cyc = e.target.value as 'MONTHLY' | 'YEARLY' | 'ONETIME';
+                      setNewBillingCycle(cyc);
+                      const curPlan = filteredModalPlans.find((p) => p.id === newPlanId);
+                      if (curPlan) applyPlanAmount(curPlan, cyc);
+                    }}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
+                  >
+                    <option value="MONTHLY">Bulanan (30 Hari)</option>
+                    <option value="YEARLY">Tahunan (365 Hari)</option>
+                    <option value="ONETIME">Sekali Bayar / Setup</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Pilih Paket</label>
+                <select
+                  value={newPlanId}
+                  onChange={(e) => {
+                    const pid = e.target.value;
+                    setNewPlanId(pid);
+                    const pObj = filteredModalPlans.find((p) => p.id === pid);
+                    if (pObj) applyPlanAmount(pObj, newBillingCycle);
+                  }}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
+                >
+                  {filteredModalPlans.length === 0 ? (
+                    <option value="">-- Paket Kustom --</option>
+                  ) : (
+                    filteredModalPlans.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Nominal Tagihan (Rp) *</label>
+                  <input
+                    type="number"
+                    min={1000}
+                    required
+                    value={newAmount}
+                    onChange={(e) => setNewAmount(Number(e.target.value) || 0)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono focus:border-indigo-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">No. WhatsApp Klien (Opsional)</label>
+                  <input
+                    type="text"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    placeholder="0812..."
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Tanggal Invoice</label>
+                  <input
+                    type="date"
+                    value={newInvoiceDate}
+                    onChange={(e) => setNewInvoiceDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Waktu / Jam (WIB)</label>
+                  <input
+                    type="time"
+                    value={newInvoiceTime}
+                    onChange={(e) => setNewInvoiceTime(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Catatan / Keterangan (Opsional)</label>
+                <input
+                  type="text"
+                  value={newNotes}
+                  onChange={(e) => setNewNotes(e.target.value)}
+                  placeholder="Misal: Upgrade Dedicated Compute CBT"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">
+                  Metode Pembayaran {gatewayMode ? <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 ml-1">Gateway Produk: {gatewayMode}</span> : null}
+                </label>
+                <select
+                  value={newPaymentMethod}
+                  onChange={(e) => setNewPaymentMethod(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
+                >
+                  <option value="manual">Manual / Tunai / Transfer Langsung (manual)</option>
+                  {paymentChannels
+                    .filter((ch) => String(ch.code || '').toLowerCase() !== 'manual')
+                    .map((ch) => (
+                      <option key={ch.code} value={ch.code}>
+                        [{ch.group || 'Gateway'}] {ch.name} ({ch.code})
+                      </option>
+                    ))}
+                </select>
+                {!newMarkAsPaid && newPaymentMethod.toLowerCase() !== 'manual' && (
+                  <p className="mt-1 text-[11px] text-amber-300">
+                    Transaksi VA/QRIS akan langsung dibuat di Tripay ({gatewayMode || 'Gateway Aktif'}) dan otomatis lunas via webhook saat dibayar.
+                  </p>
+                )}
+              </div>
+
+              <label className="flex items-center gap-2 pt-1 cursor-pointer select-none text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={newMarkAsPaid}
+                  onChange={(e) => setNewMarkAsPaid(e.target.checked)}
+                  className="rounded border-slate-600 bg-slate-950 text-emerald-500"
+                />
+                <span>Langsung tandai lunas (<strong className="text-emerald-400">PAID</strong>)</span>
+              </label>
+
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateOpen(false)}
+                  className="px-4 py-2 bg-slate-800 border border-slate-700 hover:bg-slate-750 text-slate-300 rounded-xl font-semibold transition"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-xl font-bold shadow-lg shadow-indigo-600/20 transition cursor-pointer"
+                >
+                  {creating ? 'Menerbitkan...' : 'Terbitkan Invoice'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

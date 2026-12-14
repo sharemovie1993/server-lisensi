@@ -18,6 +18,8 @@ const revenue_admin_routes_1 = require("./modules/revenue/routes/revenue-admin.r
 const upgrade_intelligence_admin_routes_1 = require("./modules/upgrade-intelligence/routes/upgrade-intelligence-admin.routes");
 const portal_routes_1 = require("./routes/portal/portal.routes");
 const skkni_routes_1 = require("./routes/skkni.routes");
+const ptn_routes_1 = require("./routes/ptn.routes");
+const hotspot_routes_1 = require("./routes/hotspot.routes");
 function buildApp() {
     const app = (0, fastify_1.default)({
         logger: false,
@@ -68,6 +70,12 @@ function buildApp() {
     app.get('/d/*', async (_request, reply) => {
         return reply.sendFile('index.html');
     });
+    app.get('/hotspot-portal', async (_request, reply) => {
+        return reply.sendFile('hotspot-portal.html');
+    });
+    app.get('/h/:slug', async (_request, reply) => {
+        return reply.sendFile('hotspot-portal.html');
+    });
     // 4. Register route plugins
     app.register(license_routes_1.licenseRoutes);
     app.register(admin_routes_1.adminRoutes);
@@ -79,5 +87,7 @@ function buildApp() {
     app.register(upgrade_intelligence_admin_routes_1.upgradeIntelligenceAdminRoutes);
     app.register(portal_routes_1.registerPortalRoutes);
     app.register(skkni_routes_1.skkniRoutes);
+    app.register(ptn_routes_1.ptnRoutes);
+    app.register(hotspot_routes_1.hotspotRoutes);
     return app;
 }

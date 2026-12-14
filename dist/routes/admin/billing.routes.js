@@ -1,13 +1,20 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerBillingRoutes = void 0;
 exports.processPrivateerTopUp = processPrivateerTopUp;
+const crypto_1 = __importDefault(require("crypto"));
 const helpers_1 = require("../license/helpers");
 const middleware_1 = require("./middleware");
 const caddy_service_1 = require("../../services/caddy.service");
 const settings_service_1 = require("../../config/settings.service");
 const http_1 = require("../../utils/http");
 const whatsapp_service_1 = require("../../services/whatsapp.service");
+const tripay_resolver_1 = require("../../services/tripay-resolver");
+const tripay_service_1 = require("../license/services/tripay.service");
+const constants_1 = require("../../config/constants");
 async function processPrivateerTopUp(invoice) {
     const cleanPhone = (0, helpers_1.formatWA)(invoice.licenseId);
     const studentName = invoice.schoolName || 'Siswa';
@@ -104,6 +111,242 @@ const registerBillingRoutes = (fastify) => {
         }
         catch (err) {
             return reply.status(500).send({ success: false, message: 'Gagal mengambil daftar invoice.' });
+        }
+    });
+    // POST /api/admin/invoices (Create manual B2B/VPS/SaaS invoice)
+    fastify.post('/api/admin/invoices', async (request, reply) => {
+        await (0, middleware_1.verifyAdmin)(request, reply);
+        if (reply.sent)
+            return;
+        const body = (request.body || {});
+        const schoolName = String(body.schoolName || '').trim();
+        const rawProductId = String(body.productId || '').trim();
+        if (!schoolName || !rawProductId) {
+            return reply.status(400).send({
+                success: false,
+                message: 'Nama Klien/Sekolah dan Produk wajib diisi.'
+            });
+        }
+        try {
+            const product = await helpers_1.prisma.product.findFirst({
+                where: {
+                    OR: [{ id: rawProductId }, { id: (0, helpers_1.normalizeProductId)(rawProductId) }]
+                }
+            });
+            if (!product) {
+                return reply.status(404).send({ success: false, message: 'Produk tidak ditemukan.' });
+            }
+            const plan = body.planId
+                ? await helpers_1.prisma.plan.findUnique({ where: { id: String(body.planId).trim() } })
+                : null;
+            const cycle = (body.billingCycle || 'MONTHLY').toUpperCase();
+            let computedAmount = Number(body.amount);
+            if (!Number.isFinite(computedAmount) || computedAmount <= 0) {
+                if (plan) {
+                    computedAmount = cycle === 'YEARLY'
+                        ? (plan.priceYearly || plan.priceMonthly * 12)
+                        : cycle === 'ONETIME'
+                            ? (plan.priceOnetime || plan.priceYearly || plan.priceMonthly)
+                            : (plan.priceMonthly || plan.priceYearly);
+                }
+            }
+            const finalAmount = Math.round(Number(computedAmount || 0));
+            if (finalAmount <= 0) {
+                return reply.status(400).send({
+                    success: false,
+                    message: 'Nominal tagihan harus lebih besar dari 0.'
+                });
+            }
+            const cycleLabel = cycle === 'YEARLY' ? 'Tahunan' : cycle === 'ONETIME' ? 'Sekali Bayar' : 'Bulanan';
+            const hasCycleSuffix = plan?.name && (plan.name.toLowerCase().includes('bulanan') || plan.name.toLowerCase().includes('tahunan'));
+            const resolvedPlanTitle = String(body.planTitle || '').trim() || (plan ? (hasCycleSuffix ? plan.name : `${plan.name} (${cycleLabel})`) : `${product.name} (${cycleLabel})`);
+            const durationDays = cycle === 'YEARLY' ? 365 : cycle === 'ONETIME' ? 3650 : 30;
+            const now = new Date();
+            let issueDate = now;
+            const hasCustomDate = Boolean(body.invoiceDate && /^\d{4}-\d{2}-\d{2}$/.test(String(body.invoiceDate).trim()));
+            const hasCustomTime = Boolean(body.invoiceTime && /^\d{2}:\d{2}$/.test(String(body.invoiceTime).trim()));
+            if (hasCustomDate || hasCustomTime) {
+                const datePartStr = hasCustomDate
+                    ? String(body.invoiceDate).trim()
+                    : new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10);
+                const timePartStr = hasCustomTime ? String(body.invoiceTime).trim() : '09:00';
+                const parsedIssue = new Date(`${datePartStr}T${timePartStr}:00+07:00`);
+                if (!isNaN(parsedIssue.getTime())) {
+                    issueDate = parsedIssue;
+                }
+            }
+            const targetExpiresAt = new Date(issueDate.getTime() + durationDays * 86400000).toISOString().split('T')[0];
+            const markAsPaid = Boolean(body.markAsPaid);
+            const expiryHours = Math.max(1, Number(body.expiryHours || 72));
+            const expiredTimeIso = new Date(issueDate.getTime() + expiryHours * 3600000).toISOString();
+            const prefix = (product.prefix || 'INV').toUpperCase();
+            const requestedMethod = String(body.paymentMethod || 'manual').trim() || 'manual';
+            const isManualMethod = requestedMethod.toLowerCase() === 'manual';
+            const datePart = issueDate.toISOString().slice(0, 10).replace(/-/g, '');
+            const randInv = crypto_1.default.randomBytes(2).toString('hex').toUpperCase();
+            const invoiceNumber = `INV-${prefix}-${datePart}-${randInv}`;
+            let invoiceAmount = finalAmount;
+            let resolvedExpiredTime = expiredTimeIso;
+            let resolvedPaymentInstructions = body.notes ? { notes: String(body.notes).trim() } : undefined;
+            // Jika belum lunas & memilih channel Payment Gateway aktif pada produk induk → buat transaksi Tripay sungguhan
+            if (!markAsPaid && !isManualMethod) {
+                const tripayCfg = await (0, tripay_resolver_1.getTripayConfigByProductId)(product.id);
+                if (!tripayCfg.merchantCode || !tripayCfg.apiKey || !tripayCfg.privateKey) {
+                    return reply.status(400).send({
+                        success: false,
+                        message: `Konfigurasi Payment Gateway Tripay (${tripayCfg.mode}) untuk produk ${product.name} belum lengkap.`
+                    });
+                }
+                const signature = (0, tripay_service_1.buildTripaySignature)(tripayCfg.merchantCode, invoiceNumber, finalAmount, tripayCfg.privateKey);
+                const tripayPayload = (0, tripay_service_1.buildTripayPayload)({
+                    method: requestedMethod,
+                    merchantRef: invoiceNumber,
+                    amount: finalAmount,
+                    customerName: schoolName,
+                    customerEmail: (await (0, settings_service_1.getSetting)('billing_email', 'billing@absenta.id')) || 'billing@absenta.id',
+                    customerPhone: body.customerPhone ? (0, helpers_1.formatWA)(body.customerPhone) : ((await (0, settings_service_1.getSetting)('contact_phone', '087779937341')) || '087779937341'),
+                    sku: plan?.id || product.id.toUpperCase(),
+                    itemName: resolvedPlanTitle,
+                    expirySeconds: Math.max(constants_1.TRIPAY_EXPIRY_SECONDS, expiryHours * 3600),
+                    signature
+                });
+                const tx = await (0, tripay_service_1.createTripayTransaction)(tripayPayload, tripayCfg.apiUrl, tripayCfg.apiKey);
+                if (!tx) {
+                    return reply.status(502).send({
+                        success: false,
+                        message: `Gagal membuat transaksi di Tripay (${tripayCfg.mode}) untuk metode ${requestedMethod}.`
+                    });
+                }
+                invoiceAmount = Number(tx.amount) || finalAmount;
+                if (tx.expired_time) {
+                    resolvedExpiredTime = new Date(Number(tx.expired_time) * 1000).toISOString();
+                }
+                resolvedPaymentInstructions = {
+                    instructions: tx.instructions || [],
+                    pay_code: tx.pay_code || '',
+                    qr_url: tx.qr_url || '',
+                    reference: tx.reference || '',
+                    checkout_url: tx.checkout_url || '',
+                    gateway_mode: tripayCfg.mode,
+                    ...(body.notes ? { notes: String(body.notes).trim() } : {})
+                };
+            }
+            const created = await helpers_1.prisma.$transaction(async (tx) => {
+                let targetLicenseId = body.licenseId ? String(body.licenseId).trim() : '';
+                let linkedLicense = null;
+                if (targetLicenseId) {
+                    linkedLicense = await tx.license.findUnique({ where: { id: targetLicenseId } });
+                    if (!linkedLicense)
+                        targetLicenseId = '';
+                }
+                let resolvedSchoolName = schoolName;
+                if (linkedLicense?.requestedSlug && !resolvedSchoolName.includes('|')) {
+                    resolvedSchoolName = `${resolvedSchoolName} | ${linkedLicense.requestedSlug}`;
+                }
+                if (!targetLicenseId) {
+                    const randKey = crypto_1.default.randomBytes(4).toString('hex').toUpperCase();
+                    linkedLicense = await tx.license.create({
+                        data: {
+                            licenseKey: `${prefix}-${now.getFullYear()}-${randKey}`,
+                            productId: product.id,
+                            schoolName: resolvedSchoolName,
+                            deviceLimit: plan?.deviceLimit || 1,
+                            isUnlimited: 0,
+                            expiresAt: targetExpiresAt,
+                            status: markAsPaid ? 'active' : 'pending',
+                            isActive: markAsPaid ? 1 : 0,
+                            planId: plan?.id || null,
+                            operatorPhone: body.customerPhone ? (0, helpers_1.formatWA)(body.customerPhone) : null,
+                            entitlementStatus: 'ACTIVE',
+                        }
+                    });
+                    targetLicenseId = linkedLicense.id;
+                }
+                else if (markAsPaid && linkedLicense && linkedLicense.status !== 'active') {
+                    await tx.license.update({
+                        where: { id: targetLicenseId },
+                        data: { status: 'active', isActive: 1, expiresAt: targetExpiresAt }
+                    });
+                }
+                const invoice = await tx.invoice.create({
+                    data: {
+                        invoiceNumber,
+                        licenseId: targetLicenseId,
+                        schoolName: resolvedSchoolName,
+                        productId: product.id,
+                        planId: plan?.id || null,
+                        planTitle: resolvedPlanTitle,
+                        amount: invoiceAmount,
+                        subtotalAmount: finalAmount,
+                        shippingCost: 0,
+                        totalAmount: invoiceAmount,
+                        status: markAsPaid ? 'paid' : 'unpaid',
+                        paymentMethod: requestedMethod,
+                        expiredTime: resolvedExpiredTime,
+                        paidAt: markAsPaid ? issueDate : null,
+                        createdAt: issueDate,
+                        itemsJson: [
+                            {
+                                name: resolvedPlanTitle,
+                                qty: 1,
+                                price: finalAmount,
+                                notes: body.notes ? String(body.notes).trim() : undefined,
+                            }
+                        ],
+                        paymentInstructions: resolvedPaymentInstructions,
+                    }
+                });
+                if (markAsPaid) {
+                    await tx.subscription.create({
+                        data: {
+                            licenseId: targetLicenseId,
+                            schoolName: resolvedSchoolName,
+                            productId: product.id,
+                            planId: plan?.id || 'CUSTOM',
+                            status: 'active',
+                            startDate: issueDate.toISOString().slice(0, 10),
+                            endDate: targetExpiresAt,
+                        }
+                    });
+                }
+                return { invoice, linkedLicense };
+            });
+            if (markAsPaid && created.linkedLicense?.requestedSlug) {
+                const dbMainDomain = await (0, settings_service_1.getSetting)('main_domain', 'absenta.id');
+                const schoolDomain = `https://${created.linkedLicense.requestedSlug}.${dbMainDomain}`;
+                const callbackUrl = `${schoolDomain}/api/billing/subscriptions/license/callback`;
+                (0, http_1.httpPost)(callbackUrl, {
+                    license_key: created.linkedLicense.licenseKey,
+                    tenant_id: created.linkedLicense.requestedSlug
+                }, {}, 6000)
+                    .then(res => console.log('[Manual Invoice Inject Callback Success]', res.status))
+                    .catch(err => console.log('[Manual Invoice Inject Callback Offline/NAT]', err.message));
+            }
+            const inv = created.invoice;
+            return reply.status(201).send({
+                success: true,
+                message: `Invoice ${inv.invoiceNumber} berhasil diterbitkan!`,
+                data: {
+                    id: inv.id,
+                    invoice_number: inv.invoiceNumber,
+                    license_id: inv.licenseId,
+                    school_name: inv.schoolName,
+                    product_id: (0, helpers_1.normalizeProductId)(inv.productId),
+                    plan_title: inv.planTitle,
+                    amount: inv.amount,
+                    status: inv.status,
+                    payment_method: inv.paymentMethod,
+                    expired_time: inv.expiredTime,
+                    paid_at: inv.paidAt ? inv.paidAt.toISOString() : null,
+                    created_at: inv.createdAt,
+                }
+            });
+        }
+        catch (err) {
+            return reply.status(500).send({
+                success: false,
+                message: 'Gagal menerbitkan invoice manual: ' + (err?.message || 'Internal error')
+            });
         }
     });
     // GET /api/admin/subscriptions (Get all subscriptions)
@@ -336,12 +579,18 @@ const registerBillingRoutes = (fastify) => {
             if (!invoice) {
                 return reply.status(404).send({ success: false, message: 'Invoice tidak ditemukan.' });
             }
-            if (invoice.status === 'paid') {
+            // Idempotency: klaim invoice secara ATOMIK. Hanya pemroses pertama yang berhasil
+            // mengubah status dari non-paid → paid yang boleh melanjutkan aktivasi. Mencegah
+            // aktivasi/perpanjangan ganda bila endpoint dipanggil berulang atau bersamaan.
+            const claim = await helpers_1.prisma.invoice.updateMany({
+                where: { id: id, status: { not: 'paid' } },
+                data: { status: 'paid', paidAt: new Date() }
+            });
+            if (claim.count === 0) {
                 return reply.send({ success: true, message: 'Invoice sudah lunas.' });
             }
-            const updatedInvoice = await helpers_1.prisma.invoice.update({
-                where: { id: id },
-                data: { status: 'paid', paidAt: new Date() }
+            const updatedInvoice = await helpers_1.prisma.invoice.findUnique({
+                where: { id: id }
             });
             if ((0, helpers_1.normalizeProductId)(invoice.productId) === 'privateer') {
                 await processPrivateerTopUp(updatedInvoice);
@@ -467,6 +716,24 @@ const registerBillingRoutes = (fastify) => {
         }
         catch (err) {
             return reply.status(500).send({ success: false, message: 'Gagal menghapus langganan: ' + err.message });
+        }
+    });
+    // DELETE /api/admin/invoices/:id (Delete an invoice)
+    fastify.delete('/api/admin/invoices/:id', async (request, reply) => {
+        await (0, middleware_1.verifyAdmin)(request, reply);
+        if (reply.sent)
+            return;
+        const { id } = request.params;
+        try {
+            const existing = await helpers_1.prisma.invoice.findUnique({ where: { id } });
+            if (!existing) {
+                return reply.status(404).send({ success: false, message: 'Invoice tidak ditemukan.' });
+            }
+            await helpers_1.prisma.invoice.delete({ where: { id } });
+            return reply.send({ success: true, message: `Invoice ${existing.invoiceNumber} berhasil dihapus.` });
+        }
+        catch (err) {
+            return reply.status(500).send({ success: false, message: 'Gagal menghapus invoice: ' + (err?.message || 'Internal error') });
         }
     });
 };

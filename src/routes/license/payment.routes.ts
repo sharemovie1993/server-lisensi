@@ -3,11 +3,18 @@ import crypto from 'crypto';
 import { prisma, normalizeProductId, sendLicenseWhatsAppNotification, getSystemSetting } from './helpers';
 import { httpPost } from '../../utils/http';
 import { renderInvoiceTemplate, formatIndonesianDate } from '../../utils/invoice-template';
+import { renderInvoicePdf } from '../../utils/invoice-pdf';
 import { triggerCaddySync } from '../../services/caddy.service';
 import { logLicenseActivity } from '../../utils/logger';
 import { getTripayConfigByProductId, getAllTripayPrivateKeys } from '../../services/tripay-resolver';
+import { handleHotspotTripayCallback } from '../hotspot.routes';
 
 export const registerPaymentLicenseRoutes = (fastify: FastifyInstance) => {
+  const computeInvoiceTteSignature = (inv: any, licKey: string) => {
+    const secret = process.env.JWT_SECRET || process.env.LICENSE_SIGNING_SECRET || 'absenta-tte-hmac-secret-2026';
+    const payload = `${inv.invoiceNumber}|${inv.id}|${inv.amount}|${inv.status}|${licKey}`;
+    return crypto.createHmac('sha256', secret).update(payload).digest('hex').slice(0, 16).toUpperCase();
+  };
 
   // 1. Get packages / plans list
   fastify.get('/api/license/packages', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -124,6 +131,11 @@ export const registerPaymentLicenseRoutes = (fastify: FastifyInstance) => {
     const body = request.body as any;
     const { merchant_ref, status } = body;
 
+    // 0. Hotspot Self-Service Orders (starts with HSP-)
+    if (merchant_ref && merchant_ref.startsWith('HSP-')) {
+      return await handleHotspotTripayCallback(body, reply);
+    }
+
     // 1. If merchant_ref is from Project Rekening Bersama (starts with INV-), forward ALL statuses (PAID, EXPIRED, FAILED, REFUND)
     if (merchant_ref && merchant_ref.startsWith('INV-')) {
       try {
@@ -135,9 +147,15 @@ export const registerPaymentLicenseRoutes = (fastify: FastifyInstance) => {
           timeout: 4000
         });
         console.log(`[REKBER Forward Success] Forwarded ${status} callback for ${merchant_ref} to Project Rekening Bersama`);
-        return reply.send({ success: true, message: `Forwarded ${status} to Project Rekening Bersama` });
       } catch (e) {
         console.warn('[REKBER Forward Error]', (e as any).message);
+      }
+      // PENTING: untuk status PAID JANGAN return di sini.
+      // Bug sebelumnya: `return` ini membuat blok aktivasi di bawah dilewati, sehingga invoice
+      // berbayar (prefix INV-) tidak pernah mengaktifkan lisensi & tidak pernah membuat
+      // subscription di Server Lisensi. Cukup teruskan (forward) untuk status non-PAID.
+      if (status !== 'PAID') {
+        return reply.send({ success: true, message: `Forwarded ${status} to Project Rekening Bersama` });
       }
     }
 
@@ -151,15 +169,18 @@ export const registerPaymentLicenseRoutes = (fastify: FastifyInstance) => {
           return reply.status(404).send({ success: false, message: 'Invoice not found.' });
         }
 
-        if (invoice.status === 'paid') {
+        // Idempotency: klaim invoice secara ATOMIK. Hanya pemroses pertama yang berhasil
+        // mengubah status dari non-paid → paid yang boleh melanjutkan aktivasi. Mencegah
+        // aktivasi/perpanjangan ganda bila callback dipanggil berulang atau bersamaan.
+        const claim = await prisma.invoice.updateMany({
+          where: { id: invoice.id, status: { not: 'paid' } },
+          data: { status: 'paid', paidAt: new Date() }
+        });
+        if (claim.count === 0) {
           return reply.send({ success: true, message: 'Already paid.' });
         }
 
-        // Update invoice
-        const updatedInvoice = await prisma.invoice.update({
-          where: { id: invoice.id },
-          data: { status: 'paid', paidAt: new Date() }
-        });
+        const updatedInvoice = await prisma.invoice.findUnique({ where: { id: invoice.id } });
 
         // Jika ini transaksi Privateer, proses penambahan sesi dan langsung return
         if (normalizeProductId(invoice.productId) === 'privateer') {
@@ -260,7 +281,7 @@ export const registerPaymentLicenseRoutes = (fastify: FastifyInstance) => {
         // Aktivasi item software tambahan jika checkout multi-produk berisi lebih dari 1 paket langganan
         const extraSoftwareItems = itemsList.filter(
           (it: any) =>
-            it?.type === 'SOFTWARE_SUBSCRIPTION' &&
+            (it?.type === 'SOFTWARE_SUBSCRIPTION' || it?.type === 'SOFTWARE_ONETIME') &&
             String(it?.planId || '').toLowerCase() !== planId
         );
         for (const extraItem of extraSoftwareItems) {
@@ -689,11 +710,26 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
       }
 
       const planTitle = inv.planTitle;
-      const planDuration = planTitle.toLowerCase().includes('bulan') ? '30 Hari' : (planTitle.toLowerCase().includes('sem') ? '180 Hari' : '365 Hari');
+      const invItemsList = Array.isArray((inv as any).itemsJson) ? ((inv as any).itemsJson as any[]) : [];
+      const totalQty = invItemsList.length > 0
+        ? invItemsList.reduce((acc, it) => acc + Math.max(1, Number(it?.qty) || 1), 0)
+        : 1;
+      const unitDays = planTitle.toLowerCase().includes('bulan') ? 30 : (planTitle.toLowerCase().includes('sem') ? 180 : 365);
+      const totalDurationDays = unitDays * totalQty;
+      const planDuration = `${totalDurationDays} Hari`;
+      const qtyLabel = invItemsList.length > 1
+        ? `${totalQty} Item`
+        : (totalQty > 1 ? `${totalQty} Siklus (${totalQty}×${unitDays} Hr)` : '1 Tenant');
 
-      const dateStr = inv.paidAt
-        ? formatIndonesianDate(inv.paidAt.toISOString().slice(0, 10))
-        : formatIndonesianDate(inv.createdAt.toISOString().slice(0, 10));
+      const baseStartDate = inv.paidAt ? new Date(inv.paidAt) : new Date(inv.createdAt);
+      const baseEndDate = new Date(baseStartDate.getTime() + totalDurationDays * 86400000);
+      const servicePeriod = `${formatIndonesianDate(baseStartDate.toISOString().slice(0, 10))} – ${formatIndonesianDate(baseEndDate.toISOString().slice(0, 10))}`;
+      const paidAtStr = inv.paidAt
+        ? `${formatIndonesianDate(inv.paidAt.toISOString().slice(0, 10))}, ${inv.paidAt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })} WIB`
+        : null;
+      const gatewayRef = (inv as any).tripayReference || null;
+
+      const dateStr = formatIndonesianDate(inv.createdAt.toISOString().slice(0, 10));
 
       const product = await prisma.product.findUnique({ where: { id: inv.productId } });
       const productName = product ? product.name : 'Aplikasi Premium';
@@ -714,6 +750,10 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         productDesc = 'Layanan tunnel jaringan aman untuk konektivitas server lokal ke cloud publik.';
       } else if (titleUpper.includes('VPN')) {
         productDesc = 'Layanan koneksi VPN aman untuk akses multi-cabang terintegrasi.';
+      } else if (titleUpper.includes('CBT') || titleUpper.includes('UJIAN ONLINE')) {
+        productDesc = 'Layanan sistem ujian online (CBT) native dengan bank soal terpusat, anti-split-screen, proctor live, & auto-grading ke rapor.';
+      } else if (cleanProdId === 'vps-server' || titleUpper.includes('VPS')) {
+        productDesc = 'Layanan infrastruktur VPS Cloud Managed berkinerja tinggi dengan IPv4 dedicated, NVMe SSD, & monitoring 24/7.';
       } else if (cleanProdId === 'cakola' || cleanProdId === 'absenta' || titleUpper.includes('ABSENSI') || titleUpper.includes('ATTENDANCE')) {
         productDesc = `Layanan sistem absensi digital ${productName} berbasis scan wajah/kartu dan real-time notification.`;
       } else {
@@ -743,27 +783,37 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         }
       }
 
-      // Format: Platform {productName} — Modul {moduleId}
-      const displayProductName = `${productName} — Modul ${displayModuleId}`;
+      // Format: Platform {productName} — Modul {moduleId} (kecuali VPS langsung nama produknya)
+      const isVpsProduct = cleanProdId === 'vps-server' || displayModuleId === 'VPS_COMPUTE';
+      const displayProductName = isVpsProduct ? productName : `${productName} — Modul ${displayModuleId}`;
 
-      // Kapasitas Dinamis: sumber utama dari plan yang terikat di lisensi (license.planId → Plan.deviceLimit)
-      // Fallback: invoice.plan → license.deviceLimit
+      // Kapasitas Dinamis: prioritas utama dari paket di invoice (inv.plan.deviceLimit), fallback ke lisensi induk
       const isAbsenta = normalizeProductId(inv.productId) === 'cakola';
+      const isVps = cleanProdId === 'vps-server' || displayModuleId === 'VPS_COMPUTE';
       const licPlan = (inv.license as any).plan as ({ deviceLimit: number } | null);
-      const rawLimit = licPlan?.deviceLimit ?? inv.plan?.deviceLimit ?? inv.license.deviceLimit;
+      const rawLimit = inv.plan?.deviceLimit ?? licPlan?.deviceLimit ?? inv.license.deviceLimit;
       const isUnlimited = rawLimit === 0 || rawLimit === 9999;
 
       let capacityStr = 'Standar';
-      if (isAbsenta) {
-        capacityStr = isUnlimited ? 'Unlimited Pengguna' : `Maks. ${rawLimit} Pengguna`;
+      if (isAbsenta || isVps) {
+        const unitCap = displayModuleId === 'KOPERASI' ? 'Anggota' : 'Pengguna';
+        capacityStr = isUnlimited ? `Unlimited ${unitCap}` : `Maks. ${rawLimit.toLocaleString('id-ID')} ${unitCap}`;
       } else {
         capacityStr = isUnlimited ? 'Unlimited HP/Akses' : `Maks. ${rawLimit} HP/Akses`;
       }
 
       // Calculate Subtotal (Base Price) & Transaction/Admin Fee dynamically
-      let basePriceVal = inv.plan ? inv.plan.priceMonthly : inv.amount;
+      const itemsSubtotalSum = invItemsList.reduce((acc, it) => acc + (Number(it?.subtotal) || (Number(it?.unitPrice || 0) * Math.max(1, Number(it?.qty) || 1))), 0);
+      const storedSubtotalWithShipping = Number((inv as any).subtotalAmount || 0) + Number((inv as any).shippingCost || 0);
+
+      let basePriceVal = inv.plan ? inv.plan.priceMonthly * totalQty : inv.amount;
       if (inv.plan && planTitle.toLowerCase().includes('tahun')) {
-        basePriceVal = inv.plan.priceYearly;
+        basePriceVal = inv.plan.priceYearly * totalQty;
+      }
+      if (storedSubtotalWithShipping > 0) {
+        basePriceVal = storedSubtotalWithShipping;
+      } else if (itemsSubtotalSum > 0) {
+        basePriceVal = itemsSubtotalSum + Number((inv as any).shippingCost || 0);
       }
       
       let adminFeeVal = 0;
@@ -791,7 +841,8 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
       const adminFee = `Rp ${adminFeeVal.toLocaleString('id-ID')}`;
       const totalPrice = `Rp ${inv.amount.toLocaleString('id-ID')}`;
 
-      const verifyHash = Buffer.from(`${inv.invoiceNumber}:${inv.id}:${inv.amount}`).toString('base64').slice(0, 16).toUpperCase();
+      const verifyHash = computeInvoiceTteSignature(inv, inv.license.licenseKey);
+      const verifyUrl = `https://api.absenta.id/api/license/verify-invoice/${encodeURIComponent(inv.invoiceNumber)}?sig=${verifyHash}`;
 
       const nowUnix = Math.floor(Date.now() / 1000);
       const isExpired = inv.status !== 'paid' && inv.status !== 'cancelled' && Number(inv.expiredTime || 0) > 0 && nowUnix > Number(inv.expiredTime);
@@ -810,7 +861,14 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         cleanSchoolName = cleanSchoolName.split('|')[0].trim();
       }
 
-      const invoiceHtml = renderInvoiceTemplate({
+      const isPkpSetting = await getSystemSetting('is_pkp', '0');
+      const ppnRateSetting = await getSystemSetting('ppn_rate', '11');
+      const isPkp = isPkpSetting === '1' || isPkpSetting === 'true';
+      const signerName = await getSystemSetting('invoice_signer_name', 'Finance Department');
+      const signerRole = await getSystemSetting('invoice_signer_role', 'PT Baraya Teknologi Indonesia');
+      const signedAtStr = paidAtStr || `${dateStr}`;
+
+      const invoicePayload = {
         invoiceNumber: inv.invoiceNumber,
         cleanSchoolName,
         dateStr,
@@ -824,16 +882,62 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         productDesc,
         planDuration,
         capacityStr,
+        qtyLabel,
         planPrice,
         adminFee,
         totalPrice,
-        verifyHash
-      });
+        verifyHash,
+        verifyUrl,
+        signerName,
+        signerRole,
+        signedAtStr,
+        servicePeriod,
+        paidAtStr,
+        gatewayRef,
+        isPkp,
+        ppnLabel: `PPN (${ppnRateSetting}%)`,
+        ppnAmount: 'Rp 0'
+      };
 
-      return reply.type('text/html').send(invoiceHtml);
+      const reqFormat = String((request.query as any)?.format || '').toLowerCase();
+      if (reqFormat === 'html') {
+        const invoiceHtml = renderInvoiceTemplate(invoicePayload);
+        return reply.type('text/html').send(invoiceHtml);
+      }
+
+      const pdfBuffer = await renderInvoicePdf(invoicePayload);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `inline; filename="Invoice-${inv.invoiceNumber}.pdf"`)
+        .send(pdfBuffer);
     } catch (err: any) {
       console.error('[Print Invoice Error]', err.message);
       return reply.status(500).type('text/html').send('<h1>Error 500: Gagal merender invoice</h1>');
+    }
+  });
+
+  // 5b. Public TTE Digital Signature Verification Endpoint (QR Scan Target)
+  fastify.get('/api/license/verify-invoice/:invoiceNumber', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { invoiceNumber } = request.params as { invoiceNumber: string };
+    const { sig } = (request.query || {}) as { sig?: string };
+    try {
+      const inv = await prisma.invoice.findUnique({
+        where: { invoiceNumber: invoiceNumber.trim() },
+        include: { license: true }
+      });
+      if (!inv) {
+        return reply.status(404).type('text/html').send(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verifikasi Invoice</title></head><body style="font-family:Inter,sans-serif;background:#f8fafc;padding:24px;display:flex;justify-content:center;"><div style="max-width:460px;width:100%;background:#fff;border:1px solid #fecaca;border-radius:16px;padding:24px;text-align:center;"><div style="font-size:32px;margin-bottom:8px;">&#10060;</div><h2 style="color:#b91c1c;margin:0 0 8px;">Dokumen Tidak Ditemukan</h2><p style="color:#475569;font-size:14px;">Nomor invoice <strong>${invoiceNumber}</strong> tidak terdaftar pada sistem Baraya Teknologi.</p></div></body></html>`);
+      }
+      const expectedSig = computeInvoiceTteSignature(inv, inv.license.licenseKey);
+      const isValid = Boolean(sig && sig.trim().toUpperCase() === expectedSig);
+      const signerName = await getSystemSetting('invoice_signer_name', 'Finance Department');
+      const signerRole = await getSystemSetting('invoice_signer_role', 'PT Baraya Teknologi Indonesia');
+      const schoolLabel = (inv.schoolName || inv.license.schoolName || 'Instansi Lembaga').split('|')[0].trim();
+      const paidInfo = inv.paidAt ? `${formatIndonesianDate(inv.paidAt.toISOString().slice(0, 10))}` : '-';
+
+      return reply.type('text/html').send(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verifikasi TTE ${inv.invoiceNumber}</title></head><body style="font-family:Inter,system-ui,sans-serif;background:#f1f5f9;padding:20px;display:flex;justify-content:center;"><div style="max-width:500px;width:100%;background:#fff;border:1px solid ${isValid ? '#a7f3d0' : '#fecaca'};border-radius:16px;padding:24px;box-shadow:0 10px 25px rgba(0,0,0,0.06);"><div style="text-align:center;margin-bottom:18px;"><div style="display:inline-block;padding:6px 14px;border-radius:999px;font-size:12px;font-weight:700;background:${isValid ? '#d1fae5' : '#fee2e2'};color:${isValid ? '#065f46' : '#991b1b'};">${isValid ? '&#10003; DOKUMEN ELEKTRONIK VALID &amp; ASLI' : '&#9888; TANDA TANGAN TIDAK COCOK'}</div><h2 style="margin:10px 0 4px;color:#0f172a;font-size:18px;">Verifikasi Tanda Tangan Elektronik</h2><p style="margin:0;color:#64748b;font-size:12px;">PT Baraya Teknologi Indonesia &bull; UU ITE No. 11/2008</p></div><div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;font-size:13px;line-height:1.8;color:#334155;"><div><strong>No. Invoice:</strong> ${inv.invoiceNumber}</div><div><strong>Lembaga:</strong> ${schoolLabel}</div><div><strong>Paket Layanan:</strong> ${inv.planTitle}</div><div><strong>Total Nominal:</strong> Rp ${inv.amount.toLocaleString('id-ID')}</div><div><strong>Status:</strong> ${inv.status === 'paid' ? 'LUNAS' : inv.status.toUpperCase()} ${inv.paidAt ? `(${paidInfo})` : ''}</div><div><strong>Penandatangan:</strong> ${signerName} (${signerRole})</div><div><strong>Hash HMAC-SHA256:</strong> <code>${expectedSig}</code></div></div><div style="text-align:center;margin-top:16px;"><a href="/api/license/print-invoice/${encodeURIComponent(inv.invoiceNumber)}" style="display:inline-block;padding:10px 18px;background:#1e40af;color:#fff;text-decoration:none;border-radius:10px;font-size:13px;font-weight:600;">Lihat Dokumen Invoice</a></div></div></body></html>`);
+    } catch (err: any) {
+      return reply.status(500).type('text/html').send('<h1>Error 500: Gagal memverifikasi dokumen</h1>');
     }
   });
 

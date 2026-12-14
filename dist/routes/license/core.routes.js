@@ -97,18 +97,18 @@ const registerCoreLicenseRoutes = (fastify) => {
             // Verify License renewal or key generation (Guard Lock: 2-Tier Isolation)
             const resolvedSlug = (requested_slug || tenant_identifier || '').trim().toLowerCase() || null;
             let existingLicense = null;
-            // 1. Jika ada identitas tenant (resolvedSlug), cari lisensi milik tenant tersebut
+            // 1. Jika ada identitas tenant (resolvedSlug), cari lisensi milik tenant tersebut (prioritaskan yang aktif utama)
             if (resolvedSlug) {
                 const tenantLic = await helpers_1.prisma.license.findFirst({
                     where: {
-                        requestedSlug: resolvedSlug,
-                        productId: prodId,
                         OR: [
-                            { hostLicenseKey: { not: null } },
-                            { nodeType: { notIn: ['SERVER_SAAS', 'SERVER_ONPREMISE'] } }
-                        ]
+                            { requestedSlug: resolvedSlug },
+                            { tenantIdentifier: resolvedSlug }
+                        ],
+                        productId: prodId,
+                        nodeType: { notIn: ['SERVER_SAAS', 'SERVER_ONPREMISE'] }
                     },
-                    orderBy: { createdAt: 'desc' }
+                    orderBy: [{ isActive: 'desc' }, { createdAt: 'asc' }]
                 });
                 if (tenantLic) {
                     existingLicense = tenantLic;
@@ -364,6 +364,11 @@ const registerCoreLicenseRoutes = (fastify) => {
                 return reply.status(400).send({ success: false, message: err.message });
             }
             if (tx) {
+                const gatewayFinalAmount = Number(tx.amount) || basePrice;
+                const gatewayAdminFee = Math.max(0, gatewayFinalAmount - basePrice);
+                const storedSchoolName = resolvedSlug && !resolvedSchoolName.includes('|')
+                    ? `${resolvedSchoolName} | ${resolvedSlug}`
+                    : resolvedSchoolName;
                 let licenseId = '';
                 if (existingLicense) {
                     licenseId = existingLicense.id;
@@ -371,7 +376,7 @@ const registerCoreLicenseRoutes = (fastify) => {
                 else {
                     const { license } = await (0, billing_service_1.createLicenseAndSubscription)(newKey, {
                         productId: prodId,
-                        schoolName: resolvedSchoolName,
+                        schoolName: storedSchoolName,
                         deviceLimit: limit,
                         isUnlimited: isUnlimited,
                         expiresAt: expiresStr,
@@ -390,27 +395,31 @@ const registerCoreLicenseRoutes = (fastify) => {
                 await (0, billing_service_1.createInvoice)({
                     invoiceNumber,
                     licenseId,
-                    schoolName: resolvedSchoolName,
+                    schoolName: storedSchoolName,
                     productId: prodId,
                     planTitle: plan.name,
-                    amount: tx.amount || basePrice,
+                    amount: gatewayFinalAmount,
+                    subtotalAmount: basePrice,
+                    totalAmount: gatewayFinalAmount,
                     status: 'unpaid',
                     paymentMethod: resolvedPaymentMethod,
                     paymentInstructions: {
                         instructions: tx.instructions || [],
                         pay_code: tx.pay_code || '',
                         qr_url: tx.qr_url || '',
-                        reference: tx.reference || ''
+                        reference: tx.reference || '',
+                        base_price: basePrice,
+                        admin_fee: gatewayAdminFee
                     },
                     expiredTime: String(tx.expired_time),
                     planId: plan.id
                 });
                 const isBundledPlanTripay = (include_vpn || (plan && (plan.id?.includes('PAKET_LENGKAP') || (plan.name || '').includes('Lengkap')))) ? true : false;
                 const isRenewalTripay = Boolean(existingLicense);
-                (0, billing_service_1.sendBothWaNotifications)(targetPhone || '', resolvedSchoolName, resolvedSlug, prodId, plan.name, newKey, invoiceNumber, tx.amount || basePrice, resolvedPaymentMethod, 'unpaid', tx.pay_code, tx.qr_url, isRenewalTripay, null, isBundledPlanTripay).catch(e => console.error('[WA Tripay License Notify Error]', e.message));
+                (0, billing_service_1.sendBothWaNotifications)(targetPhone || '', storedSchoolName, resolvedSlug, prodId, plan.name, newKey, invoiceNumber, gatewayFinalAmount, resolvedPaymentMethod, 'unpaid', tx.pay_code, tx.qr_url, isRenewalTripay, null, isBundledPlanTripay).catch(e => console.error('[WA Tripay License Notify Error]', e.message));
                 if (targetPhone) {
                     // Daftarkan sesi konfirmasi pembayaran WA bot
-                    (0, wa_bot_service_1.registerPaymentConfirmSession)(targetPhone, invoiceNumber, newKey, resolvedSchoolName, prodId);
+                    (0, wa_bot_service_1.registerPaymentConfirmSession)(targetPhone, invoiceNumber, newKey, storedSchoolName, prodId);
                 }
                 return reply.send({
                     success: true,
@@ -418,7 +427,10 @@ const registerCoreLicenseRoutes = (fastify) => {
                     data: {
                         license_key: newKey,
                         invoice_number: invoiceNumber,
-                        amount: tx.amount || basePrice,
+                        base_amount: basePrice,
+                        admin_fee: gatewayAdminFee,
+                        amount: gatewayFinalAmount,
+                        total_amount: gatewayFinalAmount,
                         payment_method: resolvedPaymentMethod,
                         payment_reference: tx.reference,
                         qr_url: tx.qr_url || null,
@@ -440,7 +452,7 @@ const registerCoreLicenseRoutes = (fastify) => {
     // 1b. Multi-Product Checkout Endpoint (Digital Software + Hardware Peripherals + Services)
     fastify.post('/api/public/checkout-multi', async (request, reply) => {
         try {
-            const { school_name, tenant_id, items, payment_method = 'QRIS', shipping_address, phone_number, wa_number, whatsapp } = request.body;
+            const { school_name, tenant_id, tenant_slug, host_license_key, items, payment_method = 'QRIS', shipping_address, phone_number, wa_number, whatsapp } = request.body;
             const targetPhone = (0, helpers_1.formatWA)(phone_number || wa_number || whatsapp || '');
             const resolvedSchoolName = (school_name || tenant_id || 'Sekolah').trim();
             if (!items || !Array.isArray(items) || items.length === 0) {
@@ -504,30 +516,87 @@ const registerCoreLicenseRoutes = (fastify) => {
                 prodPrefix = 'HW';
             }
             const newKey = `${prodPrefix}-${crypto_1.default.randomBytes(6).toString('hex').toUpperCase()}`;
-            // Hitung masa aktif lisensi
+            // Hitung masa aktif lisensi (perhitungkan qty pada checkout multi-item)
+            const primaryQty = Math.max(1, Number(primarySoftwareItem.qty) || 1);
             let expiryDateStr = '2099-12-31';
             if (primaryPlanObj?.billingPeriod === 'MONTH') {
                 const d = new Date();
-                d.setDate(d.getDate() + 30);
+                d.setDate(d.getDate() + 30 * primaryQty);
                 expiryDateStr = d.toISOString().slice(0, 10);
             }
             else if (primaryPlanObj?.billingPeriod === 'YEAR') {
                 const d = new Date();
-                d.setDate(d.getDate() + 365);
+                d.setDate(d.getDate() + 365 * primaryQty);
                 expiryDateStr = d.toISOString().slice(0, 10);
             }
-            const { license } = await (0, billing_service_1.createLicenseAndSubscription)(newKey, {
-                productId: targetProdId,
-                schoolName: resolvedSchoolName,
-                deviceLimit: primaryPlanObj?.deviceLimit ?? 9999,
-                isUnlimited: (primaryPlanObj?.deviceLimit === 0 || primaryPlanObj?.deviceLimit === 9999) ? 1 : 0,
-                expiresAt: expiryDateStr,
-                status: 'pending',
-                isActive: 0,
-                planId: primarySoftwareItem.planId,
-                includeVpn: 0,
-                operatorPhone: targetPhone || null
-            });
+            const rawTenantId = String(tenant_id || '').trim();
+            const isUuidTenantId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawTenantId);
+            const resolvedSlug = (tenant_slug ||
+                (!isUuidTenantId ? rawTenantId : '') ||
+                (resolvedSchoolName.includes('|') ? resolvedSchoolName.split('|')[1] : ''))
+                .trim()
+                .toLowerCase() || null;
+            const storedSchoolName = resolvedSlug && !resolvedSchoolName.includes('|')
+                ? `${resolvedSchoolName}|${resolvedSlug}`
+                : resolvedSchoolName;
+            let resolvedHostKey = String(host_license_key || '').trim() || null;
+            // Reuse lisensi tenant aktif yang sudah ada (cegah orphan license_key saat pembelian add-on modul)
+            let existingTenantLicense = null;
+            if (resolvedSlug) {
+                existingTenantLicense = await helpers_1.prisma.license.findFirst({
+                    where: {
+                        OR: [
+                            { requestedSlug: resolvedSlug },
+                            { tenantIdentifier: resolvedSlug }
+                        ],
+                        productId: targetProdId,
+                        nodeType: { notIn: ['SERVER_SAAS', 'SERVER_ONPREMISE'] }
+                    },
+                    orderBy: [{ isActive: 'desc' }, { createdAt: 'asc' }]
+                });
+            }
+            if (!resolvedHostKey && existingTenantLicense?.hostLicenseKey) {
+                resolvedHostKey = existingTenantLicense.hostLicenseKey;
+            }
+            else if (!resolvedHostKey && resolvedSlug) {
+                const hostLookupLic = await helpers_1.prisma.license.findFirst({
+                    where: {
+                        OR: [{ requestedSlug: resolvedSlug }, { tenantIdentifier: resolvedSlug }],
+                        hostLicenseKey: { not: null }
+                    },
+                    select: { hostLicenseKey: true }
+                });
+                resolvedHostKey = hostLookupLic?.hostLicenseKey || null;
+            }
+            let license;
+            if (existingTenantLicense) {
+                license = existingTenantLicense;
+                // Jika host_license_key dikirim dan lisensi lama belum terikat host, ikat ke host pengirim
+                if (resolvedHostKey && !existingTenantLicense.hostLicenseKey) {
+                    license = await helpers_1.prisma.license.update({
+                        where: { id: existingTenantLicense.id },
+                        data: { hostLicenseKey: resolvedHostKey }
+                    });
+                }
+            }
+            else {
+                const created = await (0, billing_service_1.createLicenseAndSubscription)(newKey, {
+                    productId: targetProdId,
+                    schoolName: storedSchoolName,
+                    deviceLimit: primaryPlanObj?.deviceLimit ?? 9999,
+                    isUnlimited: (primaryPlanObj?.deviceLimit === 0 || primaryPlanObj?.deviceLimit === 9999) ? 1 : 0,
+                    expiresAt: expiryDateStr,
+                    status: 'pending',
+                    isActive: 0,
+                    planId: primarySoftwareItem.planId,
+                    requestedSlug: resolvedSlug,
+                    tenantIdentifier: resolvedSlug,
+                    hostLicenseKey: resolvedHostKey,
+                    includeVpn: 0,
+                    operatorPhone: targetPhone || null
+                });
+                license = created.license;
+            }
             const tripayConfig = await (0, tripay_resolver_1.getTripayConfigByProductId)(targetProdId);
             const TRIPAY_API_KEY = tripayConfig.apiKey;
             const TRIPAY_PRIVATE_KEY = tripayConfig.privateKey;
@@ -568,17 +637,19 @@ const registerCoreLicenseRoutes = (fastify) => {
                 return reply.status(400).send({ success: false, message: err.message });
             }
             if (tx) {
+                const gatewayFinalAmount = Number(tx.amount) || totalAmount;
+                const gatewayAdminFee = Math.max(0, gatewayFinalAmount - totalAmount);
                 const invoice = await (0, billing_service_1.createInvoice)({
                     invoiceNumber,
                     licenseId: license.id,
-                    schoolName: resolvedSchoolName,
+                    schoolName: storedSchoolName,
                     productId: targetProdId,
                     planTitle: lineItems.length === 1 ? primarySoftwareItem.name : `${primarySoftwareItem.name} + ${lineItems.length - 1} item lainnya`,
-                    amount: totalAmount,
+                    amount: gatewayFinalAmount,
                     itemsJson: lineItems,
                     subtotalAmount,
                     shippingCost,
-                    totalAmount,
+                    totalAmount: gatewayFinalAmount,
                     shippingAddress: shipping_address || null,
                     fulfillmentStatus,
                     status: 'unpaid',
@@ -587,7 +658,9 @@ const registerCoreLicenseRoutes = (fastify) => {
                         instructions: tx.instructions || [],
                         pay_code: tx.pay_code || '',
                         qr_url: tx.qr_url || '',
-                        reference: tx.reference || ''
+                        reference: tx.reference || '',
+                        base_price: totalAmount,
+                        admin_fee: gatewayAdminFee
                     },
                     expiredTime: String(tx.expired_time),
                     planId: primarySoftwareItem.planId
@@ -601,11 +674,15 @@ const registerCoreLicenseRoutes = (fastify) => {
                         items: lineItems,
                         subtotal: subtotalAmount,
                         shipping_cost: shippingCost,
-                        total_amount: totalAmount,
+                        base_amount: totalAmount,
+                        admin_fee: gatewayAdminFee,
+                        amount: gatewayFinalAmount,
+                        total_amount: gatewayFinalAmount,
                         payment_method,
                         payment_reference: tx.reference,
                         qr_url: tx.qr_url || null,
                         pay_code: tx.pay_code || null,
+                        pay_url: tx.checkout_url || null,
                         payment_instructions: tx.instructions || [],
                         expired_time: tx.expired_time,
                         fulfillment_status: fulfillmentStatus
@@ -815,29 +892,47 @@ const registerCoreLicenseRoutes = (fastify) => {
             if (!license) {
                 return (0, format_1.sendError)(reply, 404, 'Lisensi tidak ditemukan.');
             }
-            // 2-Tier: Kumpulkan ID lisensi host + lisensi tenant anak yang terikat ke host ini
-            const childWhere = {
-                hostLicenseKey: license.licenseKey
-            };
-            if (tenantSlug) {
-                childWhere.OR = [
-                    { requestedSlug: tenantSlug },
-                    { tenantIdentifier: tenantSlug },
-                    { schoolName: { contains: '|' + tenantSlug } }
-                ];
-            }
+            // 2-Tier: Kumpulkan ID lisensi host + lisensi tenant anak yang terikat ke host ini (termasuk lisensi addon tenant dengan hostLicenseKey null)
+            const childWhere = tenantSlug
+                ? {
+                    AND: [
+                        {
+                            OR: [
+                                { hostLicenseKey: license.licenseKey },
+                                { hostLicenseKey: null }
+                            ]
+                        },
+                        {
+                            OR: [
+                                { requestedSlug: tenantSlug },
+                                { tenantIdentifier: tenantSlug },
+                                { schoolName: { contains: '|' + tenantSlug, mode: 'insensitive' } },
+                                { schoolName: { contains: '| ' + tenantSlug, mode: 'insensitive' } }
+                            ]
+                        }
+                    ]
+                }
+                : {
+                    hostLicenseKey: license.licenseKey
+                };
             const childLicenses = await helpers_1.prisma.license.findMany({
                 where: childWhere,
                 select: { id: true }
             });
             const childIds = childLicenses.map(c => c.id);
-            const subWhere = tenantSlug
+            const isDirectTenantLicense = Boolean(tenantSlug &&
+                (String(license.requestedSlug || '').trim().toLowerCase() === tenantSlug ||
+                    String(license.tenantIdentifier || '').trim().toLowerCase() === tenantSlug));
+            const subWhere = tenantSlug && !isDirectTenantLicense
                 ? {
                     OR: [
                         ...(childIds.length > 0 ? [{ licenseId: { in: childIds } }] : []),
                         {
                             licenseId: license.id,
-                            schoolName: { contains: '|' + tenantSlug, mode: 'insensitive' }
+                            OR: [
+                                { schoolName: { contains: '|' + tenantSlug, mode: 'insensitive' } },
+                                { schoolName: { contains: '| ' + tenantSlug, mode: 'insensitive' } }
+                            ]
                         }
                     ]
                 }
@@ -894,7 +989,10 @@ const registerCoreLicenseRoutes = (fastify) => {
                 select: { id: true }
             });
             const childInvIds = childInvLicenses.map(c => c.id);
-            const invWhere = tenantSlug
+            const isDirectTenantInvLicense = Boolean(tenantSlug &&
+                (String(license.requestedSlug || '').trim().toLowerCase() === tenantSlug ||
+                    String(license.tenantIdentifier || '').trim().toLowerCase() === tenantSlug));
+            const invWhere = tenantSlug && !isDirectTenantInvLicense
                 ? {
                     OR: [
                         ...(childInvIds.length > 0 ? [{ licenseId: { in: childInvIds } }] : []),

@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Portal WiFi Hotspot - Daftar &amp; Beli QRIS</title>
+  <style>
+    :root { --brand: #1d4ed8; }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      font-size: 14px;
+      background: linear-gradient(160deg, #eff6ff 0%, #dbeafe 100%);
+      color: #0f172a;
+      padding: 16px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .container { width: 100%; max-width: 440px; margin-top: 12px; }
+    .header { text-align: center; margin-bottom: 14px; }
+    .brand-logo {
+      max-height: 48px;
+      max-width: 180px;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto 8px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 7px 16px;
+      border-radius: 999px;
+      background: var(--brand);
+      color: #fff;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .tagline {
+      margin: 6px 0 0;
+      font-size: 12px;
+      color: #475569;
+      font-weight: 500;
+    }
+    .card {
+      background: #fff;
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+      border: 1px solid rgba(59, 130, 246, 0.15);
+      margin-bottom: 14px;
+    }
+    h1, h2, h3 { margin: 0 0 8px; color: var(--brand); }
+    h1 { font-size: 20px; }
+    h2 { font-size: 16px; }
+    .sub { margin: 0 0 16px; font-size: 13px; color: #475569; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab {
+      flex: 1;
+      height: 38px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #f8fafc;
+      color: #334155;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--brand);
+      color: #fff;
+      border-color: var(--brand);
+    }
+    .field-wrap { margin-bottom: 12px; }
+    .label { display: block; margin-bottom: 5px; font-size: 12px; font-weight: 600; color: #334155; }
+    .input {
+      width: 100%;
+      height: 42px;
+      padding: 0 12px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+    }
+    .input:focus { border-color: var(--brand); }
+    .btn {
+      width: 100%;
+      height: 44px;
+      border: none;
+      border-radius: 10px;
+      background: var(--brand);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-green { background: #16a34a; }
+    .btn-outline {
+      background: #fff;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+      height: 36px;
+      font-size: 13px;
+    }
+    .alert {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      display: none;
+    }
+    .alert.err { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; display: block; }
+    .alert.ok { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; display: block; }
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 13px;
+    }
+    .badge { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .badge-on { background: #dcfce7; color: #166534; }
+    .badge-off { background: #fee2e2; color: #991b1b; }
+    .pkg {
+      border: 1.5px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .pkg-name { font-weight: 700; color: #0f172a; }
+    .pkg-desc { font-size: 12px; color: #64748b; margin-top: 2px; }
+    .pkg-price { font-weight: 800; color: var(--brand); font-size: 14px; white-space: nowrap; }
+    .btn-buy {
+      padding: 8px 14px;
+      border: none;
+      border-radius: 8px;
+      background: var(--brand);
+      color: #fff;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .qris-box { text-align: center; }
+    .qris-img {
+      width: 220px;
+      max-width: 100%;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 8px;
+      background: #fff;
+      margin: 10px auto;
+      display: block;
+    }
+    .support-foot {
+      text-align: center;
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 4px;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <img id="brandLogo" class="brand-logo hidden" src="" alt="Logo" />
+      <div class="pill" id="brandPill">Portal WiFi Hotspot</div>
+      <p class="tagline hidden" id="brandTagline"></p>
+    </div>
+
+    <div id="alertBox" class="alert"></div>
+
+    <!-- AUTH VIEW -->
+    <div id="authView" class="card">
+      <h1>Akun Hotspot</h1>
+      <p class="sub">Daftar atau masuk untuk membeli paket WiFi via QRIS.</p>
+      <div class="tabs">
+        <button type="button" id="tabLogin" class="tab active" onclick="switchAuth('login')">Masuk</button>
+        <button type="button" id="tabReg" class="tab" onclick="switchAuth('register')">Daftar Baru</button>
+      </div>
+
+      <form id="loginForm" onsubmit="submitLogin(event)">
+        <div class="field-wrap">
+          <label class="label">No. HP / WhatsApp</label>
+          <input class="input" id="loginUser" type="tel" placeholder="contoh: 081234567890" required />
+        </div>
+        <div class="field-wrap">
+          <label class="label">Password</label>
+          <input class="input" id="loginPass" type="password" placeholder="Masukkan password" required />
+        </div>
+        <button type="submit" class="btn">Masuk ke Akun</button>
+      </form>
+
+      <form id="regForm" class="hidden" onsubmit="submitRegister(event)">
+        <div class="field-wrap">
+          <label class="label">No. HP / WhatsApp (untuk Username Login)</label>
+          <input class="input" id="regPhone" type="tel" placeholder="contoh: 081234567890" required />
+        </div>
+        <div class="field-wrap">
+          <label class="label">Nama Lengkap</label>
+          <input class="input" id="regName" placeholder="Nama lengkap" required />
+        </div>
+        <div class="field-wrap">
+          <label class="label">Password</label>
+          <input class="input" id="regPass" type="password" placeholder="Minimal 4 karakter" required />
+        </div>
+        <button type="submit" class="btn">Daftar Akun</button>
+      </form>
+    </div>
+
+    <!-- DASHBOARD VIEW -->
+    <div id="dashView" class="hidden">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <h2 id="dashUser" style="margin:0;">Halo, Member</h2>
+          <button type="button" class="btn btn-outline" style="width:auto;padding:0 12px;" onclick="logoutPortal()">Keluar</button>
+        </div>
+        <div class="status-row">
+          <span>Status Paket</span>
+          <span id="dashBadge" class="badge badge-off">BELUM AKTIF</span>
+        </div>
+        <div class="status-row">
+          <span>Berlaku Hingga</span>
+          <strong id="dashExp">-</strong>
+        </div>
+        <div id="connectWrap" class="hidden" style="margin-top:12px;">
+          <button type="button" class="btn btn-green" onclick="connectMikrotikNow()">Hubungkan WiFi Sekarang</button>
+        </div>
+      </div>
+
+      <!-- ACTIVE VOUCHERS SELECTOR CARD -->
+      <div id="voucherCard" class="card hidden">
+        <h2>Pilih Kode Akses WiFi</h2>
+        <p class="sub">Pilih salah satu kode voucher aktif di bawah ini untuk login ke WiFi.</p>
+        <div id="voucherList"></div>
+      </div>
+
+      <!-- QRIS PAYMENT CARD -->
+      <div id="qrisCard" class="card qris-box hidden">
+        <h2>Scan QRIS untuk Membayar</h2>
+        <p class="sub" id="qrisInfo">Menunggu pembayaran...</p>
+        <img id="qrisImg" class="qris-img" src="" alt="QRIS" />
+        <p style="font-size:12px;color:#64748b;">Status otomatis diperbarui setiap 3 detik setelah Anda membayar.</p>
+        <button type="button" class="btn btn-outline" onclick="cancelQrisView()">Tutup / Pilih Paket Lain</button>
+      </div>
+
+      <!-- PACKAGES CARD -->
+      <div class="card">
+        <h2>Pilih Paket WiFi</h2>
+        <p class="sub">Pembayaran otomatis via QRIS (DANA, OVO, GoPay, ShopeePay, M-Banking).</p>
+        <div id="pkgList">Memuat paket...</div>
+      </div>
+
+      <!-- HISTORY CARD -->
+      <div class="card">
+        <h2>Riwayat Pembelian</h2>
+        <div id="orderHistory" style="font-size:13px;color:#64748b;">Belum ada transaksi.</div>
+      </div>
+    </div>
+
+    <div class="support-foot hidden" id="supportFoot"></div>
+  </div>
+
+  <!-- Hidden MikroTik Login Form -->
+  <form id="mtLoginForm" method="post" action="" class="hidden">
+    <input type="hidden" name="username" id="mtUser" />
+    <input type="hidden" name="password" id="mtPass" />
+    <input type="hidden" name="dst" id="mtDst" />
+    <input type="hidden" name="popup" value="true" />
+  </form>
+
+  <script>
+    var TOKEN_KEY = "absenta_hotspot_token";
+    var MT_KEY = "absenta_hotspot_mt_params";
+    var pollTimer = null;
+    var activeCreds = null;
+
+    function getTenantSlug() {
+      var m = window.location.pathname.match(/^\/h\/([^/?#]+)/i);
+      if (m && m[1]) return decodeURIComponent(m[1]).toLowerCase();
+      var qs = new URLSearchParams(window.location.search);
+      return (qs.get("tenant") || "default").toLowerCase();
+    }
+    var TENANT_SLUG = getTenantSlug();
+
+    (function captureMikrotikParams() {
+      var qs = new URLSearchParams(window.location.search);
+      var linkLogin = qs.get("link_login_only");
+      if (linkLogin) {
+        sessionStorage.setItem(MT_KEY, JSON.stringify({
+          linkLoginOnly: linkLogin,
+          linkOrig: qs.get("link_orig") || "http://detectportal.firefox.com/success.txt"
+        }));
+      }
+    })();
+
+    function getMtParams() {
+      try { return JSON.parse(sessionStorage.getItem(MT_KEY) || "null"); } catch { return null; }
+    }
+
+    function showAlert(msg, type) {
+      var el = document.getElementById("alertBox");
+      if (!msg) { el.className = "alert"; el.textContent = ""; return; }
+      el.className = "alert " + (type === "ok" ? "ok" : "err");
+      el.textContent = msg;
+    }
+
+    function switchAuth(mode) {
+      showAlert("");
+      document.getElementById("tabLogin").classList.toggle("active", mode === "login");
+      document.getElementById("tabReg").classList.toggle("active", mode === "register");
+      document.getElementById("loginForm").classList.toggle("hidden", mode !== "login");
+      document.getElementById("regForm").classList.toggle("hidden", mode !== "register");
+    }
+
+    async function api(path, opts) {
+      var token = localStorage.getItem(TOKEN_KEY);
+      var headers = Object.assign({ "Content-Type": "application/json" }, (opts && opts.headers) || {});
+      if (token) headers["Authorization"] = "Bearer " + token;
+      var res = await fetch(path, Object.assign({}, opts, { headers: headers }));
+      var data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || "Terjadi kesalahan.");
+      return data;
+    }
+
+    async function loadBranding() {
+      try {
+        var res = await api("/api/hotspot/config?tenant=" + encodeURIComponent(TENANT_SLUG));
+        var t = res.tenant;
+        if (!t) return;
+        if (t.primaryColor) document.documentElement.style.setProperty("--brand", t.primaryColor);
+        document.getElementById("brandPill").textContent = t.brandName;
+        document.title = t.brandName + " - Portal WiFi";
+        if (t.tagline) {
+          var tg = document.getElementById("brandTagline");
+          tg.textContent = t.tagline;
+          tg.classList.remove("hidden");
+        }
+        if (t.logoUrl) {
+          var lg = document.getElementById("brandLogo");
+          lg.src = t.logoUrl;
+          lg.classList.remove("hidden");
+        }
+        if (t.supportPhone) {
+          var sf = document.getElementById("supportFoot");
+          sf.textContent = "Bantuan Admin / CS: " + t.supportPhone;
+          sf.classList.remove("hidden");
+        }
+      } catch (e) {}
+    }
+
+    async function submitLogin(e) {
+      e.preventDefault();
+      showAlert("");
+      try {
+        var res = await api("/api/hotspot/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            username: document.getElementById("loginUser").value,
+            password: document.getElementById("loginPass").value
+          })
+        });
+        localStorage.setItem(TOKEN_KEY, res.token);
+        await loadDashboard();
+      } catch (err) {
+        showAlert(err.message, "err");
+      }
+    }
+
+    async function submitRegister(e) {
+      e.preventDefault();
+      showAlert("");
+      try {
+        var phoneVal = document.getElementById("regPhone").value;
+        var res = await api("/api/hotspot/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            tenant: TENANT_SLUG,
+            fullName: document.getElementById("regName").value,
+            username: phoneVal,
+            phone: phoneVal,
+            password: document.getElementById("regPass").value
+          })
+        });
+        localStorage.setItem(TOKEN_KEY, res.token);
+        showAlert("Akun berhasil dibuat! Silakan pilih paket WiFi.", "ok");
+        await loadDashboard();
+      } catch (err) {
+        showAlert(err.message, "err");
+      }
+    }
+
+    function logoutPortal() {
+      if (pollTimer) clearInterval(pollTimer);
+      localStorage.removeItem(TOKEN_KEY);
+      activeCreds = null;
+      document.getElementById("dashView").classList.add("hidden");
+      document.getElementById("authView").classList.remove("hidden");
+      showAlert("");
+    }
+
+    async function loadDashboard() {
+      var token = localStorage.getItem(TOKEN_KEY);
+      if (!token) return;
+
+      try {
+        var me = await api("/api/hotspot/me");
+        document.getElementById("authView").classList.add("hidden");
+        document.getElementById("dashView").classList.remove("hidden");
+        document.getElementById("dashUser").textContent = "Halo, " + me.member.username;
+
+        var isOn = me.member.status === "active";
+        var badge = document.getElementById("dashBadge");
+        badge.textContent = isOn ? "AKTIF" : "BELUM AKTIF";
+        badge.className = "badge " + (isOn ? "badge-on" : "badge-off");
+        document.getElementById("dashExp").textContent = me.member.expiresAt
+          ? new Date(me.member.expiresAt).toLocaleString("id-ID")
+          : "-";
+
+        var mt = getMtParams();
+        var vouchers = (me.activeVouchers || []).map(function (v) {
+          return {
+            username: v.voucherCode,
+            password: v.voucherCode,
+            label: v.voucherCode,
+            packageName: v.packageName,
+            sharedUsers: v.sharedUsers || 1,
+            expiresAt: v.expiresAt
+          };
+        });
+        window.__ACTIVE_VOUCHERS__ = vouchers;
+
+        var vCard = document.getElementById("voucherCard");
+        if (vouchers.length) {
+          vCard.classList.remove("hidden");
+          if (!activeCreds || !vouchers.some(function (v) { return v.username === activeCreds.username; })) {
+            activeCreds = { username: vouchers[0].username, password: vouchers[0].password };
+          }
+          renderVouchers(vouchers, mt);
+          document.getElementById("connectWrap").classList.toggle("hidden", !mt);
+        } else {
+          vCard.classList.add("hidden");
+          activeCreds = null;
+          document.getElementById("connectWrap").classList.add("hidden");
+        }
+
+        renderOrders(me.orders || []);
+        await loadPackages();
+      } catch (err) {
+        logoutPortal();
+      }
+    }
+
+    async function loadPackages() {
+      var res = await api("/api/hotspot/packages?tenant=" + encodeURIComponent(TENANT_SLUG));
+      var list = document.getElementById("pkgList");
+      if (!res.data || !res.data.length) {
+        list.innerHTML = '<div style="color:#64748b;font-size:13px;">Belum ada paket tersedia untuk lokasi ini.</div>';
+        return;
+      }
+      list.innerHTML = res.data.map(function (p) {
+        var cleanDesc = String(p.description || '')
+          .replace(/\b\d+\s*(mbps|kbps)\s*,?\s*/gi, '')
+          .replace(/\(\s*,?\s*/g, '(')
+          .replace(/,\s*\)/g, ')')
+          .replace(/\(\s*\)/g, '')
+          .trim();
+        return '<div class="pkg">' +
+          '<div><div class="pkg-name">' + p.name + '</div><div class="pkg-desc">' + cleanDesc + '</div></div>' +
+          '<div style="text-align:right;">' +
+            '<div class="pkg-price">Rp ' + Number(p.price).toLocaleString("id-ID") + '</div>' +
+            '<div style="font-size:10px;color:#64748b;margin-bottom:4px;">+ biaya admin QRIS</div>' +
+            '<button type="button" class="btn-buy" onclick="buyPackage(\'' + p.id + '\')">Beli QRIS</button>' +
+          '</div>' +
+        '</div>';
+      }).join("");
+    }
+
+    function renderVouchers(vouchers, mt) {
+      var el = document.getElementById("voucherList");
+      el.innerHTML = vouchers.map(function (v, idx) {
+        var isSel = activeCreds && activeCreds.username === v.username;
+        var expStr = v.expiresAt ? new Date(v.expiresAt).toLocaleString("id-ID") : "-";
+        return '<div class="pkg" style="display:block;cursor:pointer;' + (isSel ? 'border:1.5px solid var(--brand);background:#eff6ff;' : '') + '" onclick="selectVoucher(' + idx + ')">' +
+          '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
+            '<div>' +
+              '<div style="display:flex;align-items:center;gap:8px;">' +
+                '<input type="radio" name="selVoucher" style="width:18px;height:18px;accent-color:var(--brand);" ' + (isSel ? 'checked' : '') + ' />' +
+                '<strong style="font-size:16px;letter-spacing:0.8px;color:var(--brand);">' + v.label + '</strong>' +
+              '</div>' +
+              '<div class="pkg-desc" style="margin-top:4px;padding-left:26px;">' + v.packageName + ' • Maks ' + v.sharedUsers + ' perangkat<br>Berlaku s/d ' + expStr + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;gap:8px;margin-top:10px;">' +
+            '<button type="button" class="btn-buy" style="flex:1;height:40px;background:#475569;font-size:13px;border-radius:8px;" onclick="event.stopPropagation();copyVoucherCode(\'' + v.label + '\')">Salin Kode</button>' +
+            (mt ? '<button type="button" class="btn-buy" style="flex:1.4;height:40px;background:#16a34a;font-size:13px;border-radius:8px;" onclick="event.stopPropagation();selectAndConnect(' + idx + ')">Pakai Login</button>' : '') +
+          '</div>' +
+        '</div>';
+      }).join("");
+    }
+
+    function selectVoucher(idx) {
+      var v = (window.__ACTIVE_VOUCHERS__ || [])[idx];
+      if (!v) return;
+      activeCreds = { username: v.username, password: v.password };
+      renderVouchers(window.__ACTIVE_VOUCHERS__, getMtParams());
+    }
+
+    function selectAndConnect(idx) {
+      selectVoucher(idx);
+      connectMikrotikNow();
+    }
+
+    function copyVoucherCode(code) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(function () {
+          showAlert("Kode voucher " + code + " disalin.", "ok");
+        }).catch(function () {});
+      }
+    }
+
+    function renderOrders(orders) {
+      var el = document.getElementById("orderHistory");
+      if (!orders.length) { el.textContent = "Belum ada transaksi."; return; }
+      window.__LAST_ORDERS__ = orders;
+      el.innerHTML = orders.map(function (o, idx) {
+        var notExpired = !o.expiredAt || new Date(o.expiredAt) > new Date();
+        var displayStatus = (o.status === "UNPAID" && !notExpired) ? "EXPIRED" : o.status;
+        var canResume = o.status === "UNPAID" && o.qrUrl && notExpired;
+        var actionBtn = canResume
+          ? '<button type="button" class="btn-buy" style="margin-top:6px;padding:5px 10px;font-size:11px;" onclick="resumeQris(' + idx + ')">Lanjutkan Bayar</button>'
+          : '';
+        var voucherInfo = (o.status === "PAID" && o.voucherCode)
+          ? '<br><span style="font-size:11px;color:#1d4ed8;font-weight:700;">Kode: ' + o.voucherCode + '</span>'
+          : '';
+        return '<div class="status-row">' +
+          '<div><strong>' + o.packageName + '</strong>' + voucherInfo + '<br><span style="font-size:11px;color:#64748b;">' + o.merchantRef + '</span></div>' +
+          '<div style="text-align:right;">' +
+            '<strong>Rp ' + Number(o.amount).toLocaleString("id-ID") + '</strong><br>' +
+            '<span class="badge ' + (displayStatus === 'PAID' ? 'badge-on' : 'badge-off') + '">' + displayStatus + '</span>' +
+            (actionBtn ? '<br>' + actionBtn : '') +
+          '</div>' +
+        '</div>';
+      }).join("");
+    }
+
+    function resumeQris(idx) {
+      var ord = (window.__LAST_ORDERS__ || [])[idx];
+      if (!ord || !ord.qrUrl) return;
+      showAlert("");
+      document.getElementById("qrisCard").classList.remove("hidden");
+      document.getElementById("qrisInfo").textContent = ord.packageName + " • Total Bayar Rp " + Number(ord.amount).toLocaleString("id-ID") + " • " + ord.merchantRef;
+      document.getElementById("qrisImg").src = ord.qrUrl;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      startPolling(ord.merchantRef);
+    }
+
+    async function buyPackage(packageId) {
+      showAlert("");
+      try {
+        var res = await api("/api/hotspot/orders", {
+          method: "POST",
+          body: JSON.stringify({ packageId: packageId, tenant: TENANT_SLUG })
+        });
+        var ord = res.order;
+        document.getElementById("qrisCard").classList.remove("hidden");
+        var feeNote = ord.feeAmount > 0
+          ? " (Paket Rp " + Number(ord.baseAmount).toLocaleString("id-ID") + " + Biaya QRIS Rp " + Number(ord.feeAmount).toLocaleString("id-ID") + ")"
+          : "";
+        document.getElementById("qrisInfo").textContent = ord.packageName + " • Total Bayar Rp " + Number(ord.amount).toLocaleString("id-ID") + feeNote + " • " + ord.merchantRef;
+        document.getElementById("qrisImg").src = ord.qrUrl || "";
+        startPolling(ord.merchantRef);
+      } catch (err) {
+        showAlert(err.message, "err");
+      }
+    }
+
+    function startPolling(merchantRef) {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(async function () {
+        try {
+          var res = await api("/api/hotspot/orders/" + encodeURIComponent(merchantRef));
+          if (res.order.status === "PAID") {
+            clearInterval(pollTimer);
+            document.getElementById("qrisCard").classList.add("hidden");
+            showAlert("Pembayaran QRIS berhasil! Paket WiFi Anda sudah aktif.", "ok");
+            if (res.radiusCredentials) activeCreds = res.radiusCredentials;
+            await loadDashboard();
+            if (getMtParams() && activeCreds) {
+              setTimeout(connectMikrotikNow, 800);
+            }
+          } else if (res.order.status === "EXPIRED" || res.order.status === "FAILED") {
+            clearInterval(pollTimer);
+            document.getElementById("qrisCard").classList.add("hidden");
+            showAlert("Transaksi " + res.order.status + ". Silakan buat order baru.", "err");
+          }
+        } catch (e) {}
+      }, 3000);
+    }
+
+    function cancelQrisView() {
+      if (pollTimer) clearInterval(pollTimer);
+      document.getElementById("qrisCard").classList.add("hidden");
+    }
+
+    function connectMikrotikNow() {
+      var mt = getMtParams();
+      if (!mt || !activeCreds) return;
+      // Arahkan dst ke halaman status lokal MikroTik (mis. http://tjkt.local/status) agar tidak mendarat di detectportal/success.txt
+      var localStatusUrl = mt.linkLoginOnly.replace(/\/login(\?.*)?$/i, "/status");
+      var dstUrl = (!mt.linkOrig || /detectportal|generate_204|hotspot-detect|connecttest|ncsi/i.test(mt.linkOrig))
+        ? localStatusUrl
+        : mt.linkOrig;
+      // Gunakan navigasi GET ke halaman login MikroTik agar tidak memicu peringatan Chrome "form POST HTTPS->HTTP tidak aman"
+      var sep = mt.linkLoginOnly.indexOf("?") >= 0 ? "&" : "?";
+      var targetUrl = mt.linkLoginOnly + sep +
+        "username=" + encodeURIComponent(activeCreds.username) +
+        "&password=" + encodeURIComponent(activeCreds.password) +
+        "&dst=" + encodeURIComponent(dstUrl) +
+        "&autologin=1";
+      window.location.href = targetUrl;
+    }
+
+    loadBranding();
+    if (localStorage.getItem(TOKEN_KEY)) {
+      loadDashboard();
+    }
+  </script>
+</body>
+</html>

@@ -44,10 +44,22 @@ export interface InvoiceTemplateData {
   productDesc: string;
   planDuration: string;
   capacityStr: string;
+  qtyLabel?: string;
   planPrice: string;
   adminFee?: string | null;
   totalPrice: string;
   verifyHash: string;
+  servicePeriod?: string | null;
+  paidAtStr?: string | null;
+  gatewayRef?: string | null;
+  isPkp?: boolean;
+  ppnLabel?: string;
+  ppnAmount?: string;
+  discountAmount?: string | null;
+  verifyUrl?: string;
+  signerName?: string;
+  signerRole?: string;
+  signedAtStr?: string;
   items?: InvoiceTemplateItem[] | null;
 }
 
@@ -66,10 +78,22 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
     productDesc,
     planDuration,
     capacityStr,
+    qtyLabel = '1 Tenant',
     planPrice,
     adminFee,
     totalPrice,
     verifyHash,
+    servicePeriod,
+    paidAtStr,
+    gatewayRef,
+    isPkp = false,
+    ppnLabel = 'PPN (11%)',
+    ppnAmount = 'Rp 0',
+    discountAmount = null,
+    verifyUrl,
+    signerName = 'Finance Department',
+    signerRole = 'PT Baraya Teknologi Indonesia',
+    signedAtStr,
     items
   } = data;
 
@@ -357,33 +381,34 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
       color: var(--text-muted);
       text-transform: uppercase;
       letter-spacing: 0.5px;
-      margin-bottom: 45px;
+      margin-bottom: 52px;
     }
     .sig-stamp {
       position: relative;
       display: inline-block;
-      margin-bottom: -15px;
+      min-height: 28px;
+      margin-bottom: 8px;
     }
     .stamp-img {
       position: absolute;
-      width: 90px;
+      width: 74px;
       height: auto;
-      opacity: 0.75;
-      top: -38px;
-      left: -20px;
+      opacity: 0.42;
+      top: -34px;
+      left: -14px;
       pointer-events: none;
       z-index: 0;
     }
     .sig-cursive {
       font-family: 'Georgia', serif;
       font-style: italic;
-      font-size: 16px;
+      font-size: 15px;
       color: var(--primary);
       font-weight: 700;
       position: relative;
       z-index: 1;
       display: inline-block;
-      margin-left: 20px;
+      margin-left: 18px;
     }
     .sig-name {
       font-weight: 700;
@@ -439,7 +464,10 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
         <svg viewBox="0 0 24 24">
           <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>
         </svg>
-        <h1>BARAYA TEKNOLOGI</h1>
+        <div>
+          <h1>BARAYA TEKNOLOGI</h1>
+          <div style="font-size: 10.5px; color: rgba(255, 255, 255, 0.9); font-weight: 500; margin-top: 2px;">PT Baraya Teknologi Indonesia &bull; barayatekindo@gmail.com</div>
+        </div>
       </div>
       <div class="meta-box">
         <h2>INVOICE</h2>
@@ -453,7 +481,8 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
         <h3>Diterbitkan Untuk</h3>
         <p><strong>Lembaga:</strong> ${cleanSchoolName}</p>
         <p><strong>Kunci Lisensi:</strong> <code>${licenseKey}</code></p>
-        <p><strong>Tanggal Transaksi:</strong> ${dateStr}</p>
+        <p><strong>Tanggal Terbit:</strong> ${dateStr}</p>
+        ${servicePeriod ? `<p><strong>Periode Layanan:</strong> ${servicePeriod}</p>` : ''}
       </div>
       <div class="info-card" style="text-align: right;">
         <h3>Status Pembayaran</h3>
@@ -461,6 +490,8 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
           <span class="status-badge">${statusLabel}</span>
         </div>
         <p>Metode: <strong>${payMethodLabel}</strong></p>
+        ${paidAtStr ? `<p>Waktu Lunas: <strong>${paidAtStr}</strong></p>` : ''}
+        ${gatewayRef ? `<p>Ref. Gateway: <code>${gatewayRef}</code></p>` : ''}
         <p>Verifikasi: <strong>${isPaid ? 'Otomatis Sistem' : 'Menunggu Konfirmasi'}</strong></p>
       </div>
     </div>
@@ -497,7 +528,7 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
             </td>
             <td>${planDuration}</td>
             <td>${capacityStr}</td>
-            <td>1 Lisensi</td>
+            <td>${qtyLabel}</td>
             <td class="price-cell">${planPrice}</td>
           </tr>
           `}
@@ -523,14 +554,18 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
           <span class="t-value">${adminFee}</span>
         </div>
         ` : ''}
+        ${isPkp ? `
         <div class="totals-row">
-          <span class="t-label">PPN (0%)</span>
-          <span class="t-value">Rp 0</span>
+          <span class="t-label">${ppnLabel}</span>
+          <span class="t-value">${ppnAmount}</span>
         </div>
+        ` : ''}
+        ${discountAmount && discountAmount !== 'Rp 0' ? `
         <div class="totals-row">
           <span class="t-label">Diskon</span>
-          <span class="t-value" style="color: var(--success);">- Rp 0</span>
+          <span class="t-value" style="color: var(--success);">- ${discountAmount}</span>
         </div>
+        ` : ''}
         <div class="totals-row grand">
           <span class="t-label">TOTAL</span>
           <span class="t-value">${totalPrice}</span>
@@ -542,30 +577,38 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
     <hr class="section-divider">
     <div class="signatures">
       <div class="sig-box">
-        <div class="sig-label">Penerima Layanan (Lembaga)</div>
+        <div class="sig-label" style="margin-bottom: 56px;">Penerima Layanan (Lembaga)</div>
         <div class="sig-name">${cleanSchoolName}</div>
         <div class="sig-role">Pimpinan / Bendahara Lembaga</div>
       </div>
-      <div class="sig-box" style="text-align: center;">
-        <div class="sig-label" style="text-align: center;">Petugas Keuangan (Vendor)</div>
-        <div class="sig-stamp">
-          <img src="${stampSrc}" class="stamp-img" alt="Stempel BTI">
-          <span class="sig-cursive">Baraya Tech</span>
+      <div class="sig-box" style="text-align: left; max-width: 320px;">
+        <div class="sig-label" style="margin-bottom: 10px;">Ditandatangani Secara Elektronik (TTE)</div>
+        <div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-subtle); position: relative; overflow: hidden;">
+          <img src="${stampSrc}" alt="Stempel BTI" style="position: absolute; right: -6px; bottom: -8px; width: 54px; height: auto; opacity: 0.16; pointer-events: none;" />
+          <img
+            src="https://api.qrserver.com/v1/create-qr-code/?size=96x96&data=${encodeURIComponent(verifyUrl || `https://api.absenta.id/api/license/print-invoice/${invoiceNumber}`)}"
+            alt="QR Tanda Tangan Elektronik"
+            style="width: 64px; height: 64px; border-radius: 6px; border: 1px solid var(--border); padding: 3px; background: #fff; flex-shrink: 0;"
+          />
+          <div style="min-width: 0; position: relative; z-index: 1;">
+            <div style="font-size: 9.5px; font-weight: 700; color: var(--success); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 2px;">&#10003; TTE Terverifikasi</div>
+            <div class="sig-name" style="font-size: 12.5px; margin-bottom: 1px;">${signerName}</div>
+            <div class="sig-role" style="font-size: 10px; line-height: 1.3;">${signerRole}</div>
+            <div style="font-size: 9px; font-family: monospace; color: var(--text-muted); margin-top: 3px;">ID: ${verifyHash}${signedAtStr ? ` &bull; ${signedAtStr}` : ''}</div>
+          </div>
         </div>
-        <div class="sig-name" style="text-align: center;">Finance Department</div>
-        <div class="sig-role" style="text-align: center;">Baraya Teknologi</div>
       </div>
     </div>
 
     <!-- ── Footer ── -->
     <div class="invoice-footer">
       <div class="footer-left">
-        Invoice Elektronik &mdash; Diterbitkan oleh <strong>Baraya Teknologi</strong><br>
-        Dokumen ini sah tanpa tanda tangan basah sesuai UU ITE No. 11 Tahun 2008.<br>
+        Invoice Elektronik &mdash; Diterbitkan oleh <strong>PT Baraya Teknologi Indonesia</strong><br>
+        Dokumen ini sah tanpa tanda tangan basah sesuai UU ITE No. 11 Tahun 2008. Pindai QR TTE untuk verifikasi keaslian.<br>
         Hubungi: barayatekindo@gmail.com | https://absenta.id
       </div>
       <div class="footer-verify">
-        Kode Verifikasi<br>
+        Kode Verifikasi SHA-256<br>
         <span class="verify-code">${verifyHash}</span>
       </div>
     </div>
