@@ -696,4 +696,87 @@ export function registerTenantEntitlementRoutes(fastify: FastifyInstance) {
       });
     }
   });
+
+  /**
+   * 5. POST /api/license/tenant/revoke
+   * Menonaktifkan lisensi & routing domain tenant ketika tenant dihapus dari Absenta,
+   * lalu memicu triggerCaddySync() agar subdomain/custom domain tidak lagi di-route oleh Caddy.
+   */
+  fastify.post('/api/license/tenant/revoke', async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = (request.body || {}) as {
+      server_license_key?: string;
+      target_slug?: string;
+    };
+
+    const serverKey = body.server_license_key?.trim();
+    const targetSlug = body.target_slug?.trim().toLowerCase();
+
+    if (!serverKey || !targetSlug) {
+      return reply.status(400).send({
+        success: false,
+        message: 'server_license_key dan target_slug wajib disertakan.'
+      });
+    }
+
+    try {
+      const hostLicense = await prisma.license.findUnique({
+        where: { licenseKey: serverKey }
+      });
+
+      if (!hostLicense) {
+        return reply.status(401).send({
+          success: false,
+          message: 'Server License Key tidak valid atau tidak terdaftar pada Server Lisensi.'
+        });
+      }
+
+      if ((hostLicense.requestedSlug || '').toLowerCase() === targetSlug) {
+        return reply.status(400).send({
+          success: false,
+          message: 'Tidak dapat mencabut lisensi host server utama.'
+        });
+      }
+
+      const updated = await prisma.license.updateMany({
+        where: {
+          licenseKey: { not: serverKey },
+          OR: [
+            { requestedSlug: targetSlug },
+            { tenantIdentifier: targetSlug }
+          ]
+        },
+        data: {
+          isActive: 0,
+          status: 'revoked',
+          entitlementStatus: 'REVOKED',
+          customDomain: null
+        }
+      });
+
+      let caddySynced = false;
+      if (updated.count > 0) {
+        try {
+          await triggerCaddySync();
+          caddySynced = true;
+        } catch (caddyErr: any) {
+          console.warn('[TenantRevoke] Notice syncing Caddy:', caddyErr.message);
+        }
+      }
+
+      return reply.send({
+        success: true,
+        revoked_count: updated.count,
+        caddy_synced: caddySynced,
+        message: updated.count > 0
+          ? `Berhasil mencabut ${updated.count} lisensi & domain untuk tenant "${targetSlug}".`
+          : `Tidak ada lisensi aktif yang ditemukan untuk tenant "${targetSlug}".`
+      });
+    } catch (err: any) {
+      console.error('[Tenant Entitlements Revoke Error]', err.message);
+      return reply.status(500).send({
+        success: false,
+        message: 'Gagal mencabut lisensi tenant: ' + err.message
+      });
+    }
+  });
 }
