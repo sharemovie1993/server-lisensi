@@ -652,12 +652,20 @@ export async function auditAndRepairWireguardConfig(): Promise<AuditRepairResult
     validBlocks.push(reconstructedBlock);
   }
 
+  // Pastikan header wg0.conf menyertakan IP gateway sekunder 10.0.2.1/24 untuk subnet Easy Tunnel
+  let repairedHeader = header;
+  if (/^Address\s*=/im.test(repairedHeader) && !repairedHeader.includes('10.0.2.1')) {
+    repairedHeader = repairedHeader.replace(/^(Address\s*=\s*[^\r\n]+)/im, '$1, 10.0.2.1/24');
+    repairsApplied.push('Menambahkan gateway sekunder 10.0.2.1/24 ke header Address wg0.conf.');
+  }
+
   // Tulis ulang wg0.conf yang bersih
-  const newConf = header.trim() + '\n\n' + validBlocks.join('\n') + '\n';
+  const newConf = repairedHeader.trim() + '\n\n' + validBlocks.join('\n') + '\n';
   fs.writeFileSync(WG_CONF_PATH, newConf, 'utf8');
 
   // Sinkronisasikan ke runtime kernel
   try {
+    execSync(`sudo ip addr add 10.0.2.1/24 dev ${WG_INTERFACE} 2>/dev/null || true`, { stdio: 'pipe' });
     execSync(`sudo wg syncconf ${WG_INTERFACE} <(sudo wg-quick strip ${WG_INTERFACE})`, {
       shell: '/bin/bash',
       stdio: 'pipe'

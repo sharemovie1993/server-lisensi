@@ -36,7 +36,9 @@ process.on('unhandledRejection', (reason) => {
 function initVpnFirewall(): void {
   console.log('[FIREWALL] Mengonfigurasi aturan isolasi 3-Zona pada interface wg0...');
   try {
-    // 0. Izinkan ICMP Ping ke Gateway (10.0.0.1) untuk kebutuhan diagnosa dan health check seluruh client VPN
+    // Pastikan gateway sekunder 10.0.2.1/24 (subnet Easy Tunnel 10.0.2.x) selalu aktif di wg0
+    exec('sudo ip addr add 10.0.2.1/24 dev wg0 2>/dev/null || true');
+    // 0. Izinkan ICMP Ping ke Gateway (10.0.0.1 & 10.0.2.1) untuk kebutuhan diagnosa dan health check seluruh client VPN
     exec('sudo iptables -C INPUT -i wg0 -p icmp -j ACCEPT 2>/dev/null || sudo iptables -I INPUT 1 -i wg0 -p icmp -j ACCEPT');
     // 1. Izinkan Laptop Admin/Deployer (10.0.0.2/29) di urutan teratas (-I FORWARD 1)
     exec('sudo iptables -C FORWARD -i wg0 -o wg0 -s 10.0.0.2/29 -j ACCEPT 2>/dev/null || sudo iptables -I FORWARD 1 -i wg0 -o wg0 -s 10.0.0.2/29 -j ACCEPT');
