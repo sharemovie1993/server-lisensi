@@ -4,8 +4,8 @@
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
-$VPS_IP     = "103.196.155.87"
-$VPS_USER   = "asepsuryadi"
+$VPS_IP     = "38.47.191.153"
+$VPS_USER   = "root"
 $VPS_PEM    = Join-Path $PSScriptRoot "ls-key.pem"
 if (-not (Test-Path $VPS_PEM)) {
     $VPS_PEM = Join-Path $PSScriptRoot "..\deployer\ls-key.pem"
