@@ -2567,7 +2567,7 @@ const plans = [
   },
   {
     "id": "WEBS-CUSTOM-SCH-TAHUNAN",
-    "productId": "web-sekolah",
+    "productId": "cakola",
     "name": "Web Sekolah Integrated Custom (.sch.id + Hosting + SSL) - Tahunan",
     "type": "SOFTWARE_SUBSCRIPTION",
     "priceMonthly": 0,
@@ -2576,13 +2576,14 @@ const plans = [
     "billingPeriod": "YEAR",
     "isActive": true,
     "moduleId": "WEB_SEKOLAH",
-    "serviceCode": "WEB_SEKOLAH_CUSTOM",
+    "serviceCode": "WEB_SEKOLAH",
     "featuresJson": [
+      "Terintegrasi Penuh dengan Platform Absenta (Single Sign-On & Live Data)",
       "Termasuk Registrasi / Perpanjangan Domain Resmi .sch.id (1 Tahun)",
       "Managed Cloud Hosting NVMe + Bandwidth Unlimited + SSL Wildcard",
       "Pendampingan Pemberkasan Domain PANDI (Surat Kepsek & Verifikasi)",
       "CMS Web Sekolah + Editor Berita & Sambutan Rich-Text",
-      "Integrasi Penuh Data Akademik Real-Time (KOSP, Jadwal, Jurusan, BKK/TEFA, PPID)",
+      "Integrasi Live Data Akademik (KOSP, Jadwal, Jurusan, BKK/TEFA, PPID, Denah)",
       "Backup Harian Otomatis & Support Teknis Prioritas 1 Tahun"
     ]
   },
