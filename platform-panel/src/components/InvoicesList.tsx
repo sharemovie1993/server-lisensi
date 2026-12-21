@@ -540,6 +540,34 @@ export default function InvoicesList() {
                   if (payInfo) {
                     return (
                       <div className="space-y-3 text-left">
+                        {payInfo.checkout_url && (
+                          <div className="p-3 bg-indigo-950/40 rounded-lg border border-indigo-500/30 space-y-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300 block">
+                              Link Pembayaran Payment Gateway (Tripay)
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <a
+                                href={payInfo.checkout_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                              >
+                                Buka Halaman Pembayaran
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(payInfo.checkout_url);
+                                  alert('Link pembayaran berhasil disalin!');
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                              >
+                                Salin Link Bayar
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
                         {payInfo.qr_url ? (
                           <div className="text-center py-2 bg-slate-950 rounded-lg border border-slate-850">
                             <span className="text-[10px] text-slate-500 block mb-1">SCAN QR CODE</span>
@@ -969,9 +997,17 @@ export default function InvoicesList() {
                       </option>
                     ))}
                 </select>
-                {!newMarkAsPaid && newPaymentMethod.toLowerCase() !== 'manual' && (
+                {!newMarkAsPaid && newPaymentMethod.toLowerCase() !== 'manual' ? (
                   <p className="mt-1 text-[11px] text-amber-300">
-                    Transaksi VA/QRIS akan langsung dibuat di Tripay ({gatewayMode || 'Gateway Aktif'}) dan otomatis lunas via webhook saat dibayar.
+                    Transaksi VA/QRIS akan langsung dibuat di Tripay ({gatewayMode || 'Gateway Aktif'}), menghasilkan Link Pembayaran &amp; VA/QR, dan otomatis lunas via webhook saat dibayar.
+                  </p>
+                ) : paymentChannels.length > 0 ? (
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    Pilih channel VA/QRIS pada dropdown di atas agar invoice langsung terintegrasi dengan Payment Gateway Tripay.
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Channel Payment Gateway Tripay untuk lini produk ini belum tersedia/belum dikonfigurasi.
                   </p>
                 )}
               </div>
