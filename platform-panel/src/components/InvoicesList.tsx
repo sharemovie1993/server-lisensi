@@ -104,7 +104,33 @@ export default function InvoicesList() {
     }
   };
 
-  const filteredModalPlans = plans.filter((p) => (p.productId || p.product_id) === newProductId);
+  const matchesModalProduct = (p: any, prodId: string) => {
+    const pid = p.productId || p.product_id;
+    if (prodId === 'web-sekolah') {
+      return (
+        pid === 'web-sekolah' ||
+        p.moduleId === 'WEB_SEKOLAH' ||
+        p.module_id === 'WEB_SEKOLAH' ||
+        p.serviceCode === 'WEB_SEKOLAH' ||
+        p.service_code === 'WEB_SEKOLAH'
+      );
+    }
+    return pid === prodId;
+  };
+
+  const resolvePreferredCycle = (
+    p: any,
+    fallbackCycle: 'MONTHLY' | 'YEARLY' | 'ONETIME'
+  ): 'MONTHLY' | 'YEARLY' | 'ONETIME' => {
+    const bp = String(p?.billingPeriod || p?.billing_period || '').toUpperCase();
+    if (bp === 'YEAR' || (!p?.priceMonthly && Number(p?.priceYearly || 0) > 0)) return 'YEARLY';
+    if (bp === 'ONETIME' || (!p?.priceMonthly && !p?.priceYearly && Number(p?.priceOnetime || 0) > 0)) {
+      return 'ONETIME';
+    }
+    return fallbackCycle;
+  };
+
+  const filteredModalPlans = plans.filter((p) => matchesModalProduct(p, newProductId));
 
   const applyPlanAmount = (planObj: any, cycle: 'MONTHLY' | 'YEARLY' | 'ONETIME') => {
     if (!planObj) return;
@@ -869,10 +895,14 @@ export default function InvoicesList() {
                     onChange={(e) => {
                       const prodId = e.target.value;
                       setNewProductId(prodId);
-                      const matching = plans.filter((p) => (p.productId || p.product_id) === prodId);
+                      const matching = plans.filter((p) => matchesModalProduct(p, prodId));
                       const first = matching[0];
                       setNewPlanId(first?.id || '');
-                      if (first) applyPlanAmount(first, newBillingCycle);
+                      if (first) {
+                        const targetCycle = resolvePreferredCycle(first, newBillingCycle);
+                        setNewBillingCycle(targetCycle);
+                        applyPlanAmount(first, targetCycle);
+                      }
                     }}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
                   >
@@ -909,7 +939,11 @@ export default function InvoicesList() {
                     const pid = e.target.value;
                     setNewPlanId(pid);
                     const pObj = filteredModalPlans.find((p) => p.id === pid);
-                    if (pObj) applyPlanAmount(pObj, newBillingCycle);
+                    if (pObj) {
+                      const targetCycle = resolvePreferredCycle(pObj, newBillingCycle);
+                      setNewBillingCycle(targetCycle);
+                      applyPlanAmount(pObj, targetCycle);
+                    }
                   }}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
                 >
