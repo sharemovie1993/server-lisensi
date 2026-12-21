@@ -1,0 +1,166 @@
+export interface InvoiceBrandingConfig {
+  brandName?: string;
+  legalName?: string;
+  tagline?: string;
+  email?: string;
+  website?: string;
+  primaryColor?: string;
+  accentColor?: string;
+  logoUrl?: string;
+  signerName?: string;
+  signerRole?: string;
+  paymentGatewayNote?: string;
+  footerNote?: string;
+  defaultProductDesc?: string;
+}
+
+export interface ResolvedInvoiceBranding {
+  isCustomBrand: boolean;
+  brandName: string;
+  legalName: string;
+  tagline: string;
+  email: string;
+  website: string;
+  primaryColor: string;
+  accentColor: string;
+  logoUrl: string | null;
+  signerName: string;
+  signerRole: string;
+  paymentGatewayNote: string | null;
+  footerNote: string | null;
+  defaultProductDesc: string | null;
+}
+
+export const DEFAULT_INVOICE_BRANDING: ResolvedInvoiceBranding = {
+  isCustomBrand: false,
+  brandName: 'BARAYA TEKNOLOGI',
+  legalName: 'PT Baraya Teknologi Indonesia',
+  tagline: 'PT Baraya Teknologi Indonesia',
+  email: 'barayatekindo@gmail.com',
+  website: 'https://absenta.id',
+  primaryColor: '#1e40af',
+  accentColor: '#0ea5e9',
+  logoUrl: null,
+  signerName: 'Finance Department',
+  signerRole: 'PT Baraya Teknologi Indonesia',
+  paymentGatewayNote: null,
+  footerNote: null,
+  defaultProductDesc: null,
+};
+
+export const EDUHOSTA_BRANDING_PRESET: InvoiceBrandingConfig = {
+  brandName: 'EDUHOSTA',
+  legalName: 'EduHosta Cloud Services',
+  tagline: 'Managed School Web Hosting & Cloud Portal',
+  email: 'billing@eduhosta.id',
+  website: 'https://eduhosta.id',
+  primaryColor: '#0f766e',
+  accentColor: '#14b8a6',
+  signerName: 'Billing & Finance Department',
+  signerRole: 'EduHosta Cloud Services',
+  paymentGatewayNote: 'Pembayaran resmi diproses melalui Payment Gateway TriPay (PT Trijaya Digital Grup).',
+  defaultProductDesc:
+    'Layanan Managed Cloud Web Hosting untuk website resmi sekolah, termasuk sertifikat SSL/HTTPS, backup otomatis, optimasi performa, integrasi portal, dan pemeliharaan server.',
+};
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function cleanText(val: unknown, maxLen = 240): string | undefined {
+  if (typeof val !== 'string') return undefined;
+  const trimmed = val.trim();
+  if (!trimmed) return undefined;
+  return trimmed.slice(0, maxLen);
+}
+
+function cleanColor(val: unknown): string | undefined {
+  if (typeof val !== 'string') return undefined;
+  const trimmed = val.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed : undefined;
+}
+
+export function parseBrandingJson(raw: unknown): InvoiceBrandingConfig | null {
+  if (!raw) return null;
+  let obj: any = raw;
+  if (typeof raw === 'string') {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  return sanitizeBrandingPayload(obj);
+}
+
+export function sanitizeBrandingPayload(raw: unknown): InvoiceBrandingConfig | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const src = raw as Record<string, unknown>;
+  const cleaned: InvoiceBrandingConfig = {
+    brandName: cleanText(src.brandName, 80),
+    legalName: cleanText(src.legalName, 120),
+    tagline: cleanText(src.tagline, 160),
+    email: cleanText(src.email, 120),
+    website: cleanText(src.website, 160),
+    primaryColor: cleanColor(src.primaryColor),
+    accentColor: cleanColor(src.accentColor),
+    logoUrl: cleanText(src.logoUrl, 300),
+    signerName: cleanText(src.signerName, 100),
+    signerRole: cleanText(src.signerRole, 120),
+    paymentGatewayNote: cleanText(src.paymentGatewayNote, 240),
+    footerNote: cleanText(src.footerNote, 240),
+    defaultProductDesc: cleanText(src.defaultProductDesc, 400),
+  };
+
+  // Strip undefined keys
+  const result: InvoiceBrandingConfig = {};
+  for (const [k, v] of Object.entries(cleaned)) {
+    if (v !== undefined) {
+      (result as any)[k] = v;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : null;
+}
+
+export function resolveInvoiceBranding(
+  productBrandingRaw?: unknown,
+  systemFallbacks?: {
+    signerName?: string;
+    signerRole?: string;
+  }
+): ResolvedInvoiceBranding {
+  const custom = parseBrandingJson(productBrandingRaw);
+  const fallbackSignerName = cleanText(systemFallbacks?.signerName, 100) || DEFAULT_INVOICE_BRANDING.signerName;
+  const fallbackSignerRole = cleanText(systemFallbacks?.signerRole, 120) || DEFAULT_INVOICE_BRANDING.signerRole;
+
+  if (!custom) {
+    return {
+      ...DEFAULT_INVOICE_BRANDING,
+      signerName: fallbackSignerName,
+      signerRole: fallbackSignerRole,
+    };
+  }
+
+  const brandName = custom.brandName || DEFAULT_INVOICE_BRANDING.brandName;
+  const legalName = custom.legalName || custom.brandName || DEFAULT_INVOICE_BRANDING.legalName;
+  const isCustomBrand = Boolean(
+    custom.brandName &&
+      custom.brandName.toUpperCase() !== DEFAULT_INVOICE_BRANDING.brandName.toUpperCase()
+  );
+
+  return {
+    isCustomBrand,
+    brandName,
+    legalName,
+    tagline: custom.tagline || legalName,
+    email: custom.email || DEFAULT_INVOICE_BRANDING.email,
+    website: custom.website || DEFAULT_INVOICE_BRANDING.website,
+    primaryColor: custom.primaryColor || DEFAULT_INVOICE_BRANDING.primaryColor,
+    accentColor: custom.accentColor || custom.primaryColor || DEFAULT_INVOICE_BRANDING.accentColor,
+    logoUrl: custom.logoUrl || null,
+    signerName: custom.signerName || fallbackSignerName,
+    signerRole: custom.signerRole || (isCustomBrand ? legalName : fallbackSignerRole),
+    paymentGatewayNote: custom.paymentGatewayNote || null,
+    footerNote: custom.footerNote || null,
+    defaultProductDesc: custom.defaultProductDesc || null,
+  };
+}

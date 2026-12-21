@@ -1,8 +1,25 @@
+export interface ProductBranding {
+  brandName?: string;
+  legalName?: string;
+  tagline?: string;
+  email?: string;
+  website?: string;
+  primaryColor?: string;
+  accentColor?: string;
+  logoUrl?: string;
+  signerName?: string;
+  signerRole?: string;
+  paymentGatewayNote?: string;
+  footerNote?: string;
+  defaultProductDesc?: string;
+}
+
 export interface Product {
   id: string;
   name: string;
   prefix: string;
   paymentMode?: 'PRODUCTION' | 'SANDBOX' | string;
+  brandingJson?: ProductBranding | null;
   createdAt?: string;
 }
 

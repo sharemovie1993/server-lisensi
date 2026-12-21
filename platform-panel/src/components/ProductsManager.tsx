@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import apiClient from '../api/apiClient';
 import { useQueryClient } from '@tanstack/react-query';
 import { useProducts } from '../hooks/useProducts';
+import type { ProductBranding } from '../types/product';
 import { 
   Layers, 
   Plus, 
@@ -18,8 +19,45 @@ import {
   ChevronDown,
   ShieldCheck,
   FlaskConical,
-  RefreshCw
+  RefreshCw,
+  Palette,
+  Sparkles,
+  RotateCcw,
+  Upload
 } from 'lucide-react';
+
+const EDUHOSTA_PRESET: ProductBranding = {
+  brandName: 'EDUHOSTA',
+  legalName: 'EduHosta Cloud Services',
+  tagline: 'Managed School Web Hosting & Cloud Portal',
+  email: 'billing@eduhosta.id',
+  website: 'https://eduhosta.id',
+  primaryColor: '#0f766e',
+  accentColor: '#14b8a6',
+  logoUrl: '',
+  signerName: 'Billing & Finance Department',
+  signerRole: 'EduHosta Cloud Services',
+  paymentGatewayNote: 'Pembayaran resmi diproses melalui Payment Gateway TriPay (PT Trijaya Digital Grup).',
+  footerNote: '',
+  defaultProductDesc:
+    'Layanan Managed Cloud Web Hosting untuk website resmi sekolah, termasuk sertifikat SSL/HTTPS, backup otomatis, optimasi performa, integrasi portal, dan pemeliharaan server.',
+};
+
+const EMPTY_BRANDING: ProductBranding = {
+  brandName: '',
+  legalName: '',
+  tagline: '',
+  email: '',
+  website: '',
+  primaryColor: '#1e40af',
+  accentColor: '#0ea5e9',
+  logoUrl: '',
+  signerName: '',
+  signerRole: '',
+  paymentGatewayNote: '',
+  footerNote: '',
+  defaultProductDesc: '',
+};
 
 export default function ProductsManager() {
   const queryClient = useQueryClient();
@@ -40,6 +78,9 @@ export default function ProductsManager() {
   const [productName, setProductName] = useState('');
   const [productPrefix, setProductPrefix] = useState('');
   const [productPaymentMode, setProductPaymentMode] = useState<'PRODUCTION' | 'SANDBOX'>('SANDBOX');
+  const [useCustomBranding, setUseCustomBranding] = useState(false);
+  const [branding, setBranding] = useState<ProductBranding>({ ...EMPTY_BRANDING });
+  const [isUploadingBrandLogo, setIsUploadingBrandLogo] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   // Plan Form states
@@ -115,6 +156,60 @@ export default function ProductsManager() {
     }
   };
 
+  // Upload handler for brand stamp/logo
+  const handleBrandLogoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Ukuran file maksimal 5MB');
+      return;
+    }
+    setIsUploadingBrandLogo(true);
+    try {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const base64Data = reader.result as string;
+          const res = await apiClient.post('/api/admin/upload-product-image', {
+            fileName: file.name,
+            base64Data
+          });
+          if (res.data?.success && res.data?.imageUrl) {
+            setBranding(prev => ({ ...prev, logoUrl: res.data.imageUrl }));
+          } else {
+            alert(res.data?.message || 'Gagal mengunggah logo brand');
+          }
+        } catch (err: any) {
+          alert(err.response?.data?.message || 'Gagal mengunggah logo brand');
+        } finally {
+          setIsUploadingBrandLogo(false);
+        }
+      };
+      reader.onerror = () => {
+        alert('Gagal membaca file logo');
+        setIsUploadingBrandLogo(false);
+      };
+      reader.readAsDataURL(file);
+    } catch {
+      setIsUploadingBrandLogo(false);
+    }
+  };
+
+  const handleApplyEduHostaPreset = () => {
+    setUseCustomBranding(true);
+    setBranding({ ...EDUHOSTA_PRESET });
+    if (!isEditingProduct) {
+      if (!productId.trim()) setProductId('eduhosta-web');
+      if (!productName.trim()) setProductName('Managed School Web Hosting');
+      if (!productPrefix.trim()) setProductPrefix('EDH');
+    }
+  };
+
+  const handleResetBranding = () => {
+    setUseCustomBranding(false);
+    setBranding({ ...EMPTY_BRANDING });
+  };
+
   // Product Actions
   const handleOpenNewProduct = () => {
     setIsEditingProduct(false);
@@ -122,6 +217,8 @@ export default function ProductsManager() {
     setProductName('');
     setProductPrefix('');
     setProductPaymentMode('SANDBOX');
+    setUseCustomBranding(false);
+    setBranding({ ...EMPTY_BRANDING });
     setView('product-form');
   };
 
@@ -131,6 +228,14 @@ export default function ProductsManager() {
     setProductName(prod.name);
     setProductPrefix(prod.prefix);
     setProductPaymentMode((prod.paymentMode as any) || 'SANDBOX');
+    const existingBranding = prod.brandingJson && typeof prod.brandingJson === 'object' ? prod.brandingJson : null;
+    if (existingBranding && Object.keys(existingBranding).length > 0) {
+      setUseCustomBranding(true);
+      setBranding({ ...EMPTY_BRANDING, ...existingBranding });
+    } else {
+      setUseCustomBranding(false);
+      setBranding({ ...EMPTY_BRANDING });
+    }
     setView('product-form');
   };
 
@@ -160,19 +265,23 @@ export default function ProductsManager() {
     e.preventDefault();
     if (!productId.trim() || !productName.trim() || !productPrefix.trim()) return;
 
+    const brandingPayload = useCustomBranding ? branding : null;
+
     try {
       if (isEditingProduct) {
         await apiClient.put(`/api/admin/products/${productId}`, {
           name: productName,
           prefix: productPrefix,
-          paymentMode: productPaymentMode
+          paymentMode: productPaymentMode,
+          brandingJson: brandingPayload
         });
       } else {
         await apiClient.post('/api/admin/products', {
           id: productId,
           name: productName,
           prefix: productPrefix,
-          paymentMode: productPaymentMode
+          paymentMode: productPaymentMode,
+          brandingJson: brandingPayload
         });
       }
       setView('list');
@@ -342,7 +451,21 @@ export default function ProductsManager() {
                 >
                   <div className="flex justify-between items-start">
                     <div>
-                      <div className="font-bold text-xs text-white">{p.name}</div>
+                      <div className="font-bold text-xs text-white flex items-center gap-1.5 flex-wrap">
+                        <span>{p.name}</span>
+                        {p.brandingJson?.brandName && (
+                          <span
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-slate-900 border border-slate-700 text-slate-200"
+                            title={`Persona Invoice: ${p.brandingJson.brandName}`}
+                          >
+                            <span
+                              className="w-1.5 h-1.5 rounded-full"
+                              style={{ backgroundColor: p.brandingJson.primaryColor || '#0f766e' }}
+                            />
+                            {p.brandingJson.brandName}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[10px] text-slate-500 font-mono mt-0.5">ID: {p.id} | Prefix: {p.prefix}</div>
                     </div>
                     <div className="flex items-center gap-1">
@@ -494,7 +617,7 @@ export default function ProductsManager() {
 
       {/* ── PRODUCT FORM VIEW ── */}
       {view === 'product-form' && (
-        <div className="max-w-xl mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-6">
+        <div className="max-w-2xl mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-6">
           <div className="flex justify-between items-center border-b border-slate-800 pb-4">
             <h2 className="text-base font-bold text-white uppercase tracking-wider">
               {isEditingProduct ? 'Edit Produk' : 'Tambah Produk Baru'}
@@ -577,6 +700,225 @@ export default function ProductsManager() {
                   </div>
                 </button>
               </div>
+            </div>
+
+            {/* ── MULTI-BRAND INVOICE PERSONA ── */}
+            <div className="pt-4 border-t border-slate-800 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                    <Palette className="w-4 h-4 text-teal-400" />
+                    Persona &amp; Branding Invoice (Multi-Brand)
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Opsional. Jika nonaktif, invoice memakai identitas default <strong>Baraya Teknologi</strong>.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleApplyEduHostaPreset}
+                    className="px-3 py-1.5 bg-teal-600/20 hover:bg-teal-600/30 border border-teal-500/40 text-teal-300 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Preset EduHosta
+                  </button>
+                  {useCustomBranding && (
+                    <button
+                      type="button"
+                      onClick={handleResetBranding}
+                      className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[11px] font-bold flex items-center gap-1 transition"
+                      title="Kembalikan ke Default Baraya Teknologi"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Default
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 cursor-pointer select-none bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2.5">
+                <input
+                  type="checkbox"
+                  checked={useCustomBranding}
+                  onChange={(e) => setUseCustomBranding(e.target.checked)}
+                  className="w-4 h-4 rounded accent-teal-500"
+                />
+                <span className="text-xs font-semibold text-slate-200">
+                  Gunakan persona brand invoice khusus untuk produk ini
+                </span>
+              </label>
+
+              {useCustomBranding && (
+                <div className="space-y-4 bg-slate-950/60 border border-slate-800 rounded-xl p-4">
+                  {/* Live Header Mini Preview */}
+                  <div
+                    className="rounded-xl p-4 text-white flex items-center justify-between shadow-md"
+                    style={{
+                      background: `linear-gradient(135deg, ${branding.primaryColor || '#0f766e'} 0%, ${branding.accentColor || '#14b8a6'} 100%)`
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-black tracking-wide truncate">
+                        {branding.brandName || 'NAMA BRAND'}
+                      </div>
+                      <div className="text-[10px] text-white/90 truncate mt-0.5">
+                        {[branding.tagline || branding.legalName || 'Tagline Layanan', branding.email || 'billing@domain.id'].filter(Boolean).join(' • ')}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 ml-3">
+                      <div className="text-xs font-extrabold">INVOICE</div>
+                      <div className="text-[10px] font-mono text-white/80">INV-{productPrefix || 'EDH'}-0001</div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Nama Brand (Header)</label>
+                      <input
+                        type="text"
+                        placeholder="misal: EDUHOSTA"
+                        value={branding.brandName || ''}
+                        onChange={(e) => setBranding(prev => ({ ...prev, brandName: e.target.value }))}
+                        className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Nama Entitas / Legal</label>
+                      <input
+                        type="text"
+                        placeholder="misal: EduHosta Cloud Services"
+                        value={branding.legalName || ''}
+                        onChange={(e) => setBranding(prev => ({ ...prev, legalName: e.target.value }))}
+                        className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Tagline Kop Invoice</label>
+                      <input
+                        type="text"
+                        placeholder="misal: Managed School Web Hosting & Cloud Portal"
+                        value={branding.tagline || ''}
+                        onChange={(e) => setBranding(prev => ({ ...prev, tagline: e.target.value }))}
+                        className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Email Billing</label>
+                      <input
+                        type="email"
+                        placeholder="billing@eduhosta.id"
+                        value={branding.email || ''}
+                        onChange={(e) => setBranding(prev => ({ ...prev, email: e.target.value }))}
+                        className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Website</label>
+                      <input
+                        type="text"
+                        placeholder="https://eduhosta.id"
+                        value={branding.website || ''}
+                        onChange={(e) => setBranding(prev => ({ ...prev, website: e.target.value }))}
+                        className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Warna Utama (Hex)</label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={branding.primaryColor || '#0f766e'}
+                          onChange={(e) => setBranding(prev => ({ ...prev, primaryColor: e.target.value }))}
+                          className="w-10 h-10 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer p-1"
+                        />
+                        <input
+                          type="text"
+                          value={branding.primaryColor || ''}
+                          onChange={(e) => setBranding(prev => ({ ...prev, primaryColor: e.target.value }))}
+                          placeholder="#0f766e"
+                          className="flex-1 h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white font-mono text-xs focus:border-teal-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Warna Aksen (Hex)</label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={branding.accentColor || '#14b8a6'}
+                          onChange={(e) => setBranding(prev => ({ ...prev, accentColor: e.target.value }))}
+                          className="w-10 h-10 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer p-1"
+                        />
+                        <input
+                          type="text"
+                          value={branding.accentColor || ''}
+                          onChange={(e) => setBranding(prev => ({ ...prev, accentColor: e.target.value }))}
+                          placeholder="#14b8a6"
+                          className="flex-1 h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white font-mono text-xs focus:border-teal-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Penandatangan TTE</label>
+                      <input
+                        type="text"
+                        placeholder="Billing & Finance Department"
+                        value={branding.signerName || ''}
+                        onChange={(e) => setBranding(prev => ({ ...prev, signerName: e.target.value }))}
+                        className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Jabatan / Divisi TTE</label>
+                      <input
+                        type="text"
+                        placeholder="EduHosta Cloud Services"
+                        value={branding.signerRole || ''}
+                        onChange={(e) => setBranding(prev => ({ ...prev, signerRole: e.target.value }))}
+                        className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Logo / Stempel Digital (Opsional)</label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="URL gambar logo/stempel PNG (kosongkan jika tanpa stempel)"
+                          value={branding.logoUrl || ''}
+                          onChange={(e) => setBranding(prev => ({ ...prev, logoUrl: e.target.value }))}
+                          className="flex-1 h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
+                        />
+                        <label className="h-10 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                          <Upload className="w-3.5 h-3.5" />
+                          {isUploadingBrandLogo ? 'Upload...' : 'Upload'}
+                          <input type="file" accept="image/*" onChange={handleBrandLogoFileChange} className="hidden" />
+                        </label>
+                      </div>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Catatan Payment Gateway (SPJ)</label>
+                      <input
+                        type="text"
+                        placeholder="Pembayaran resmi diproses melalui Payment Gateway TriPay (PT Trijaya Digital Grup)."
+                        value={branding.paymentGatewayNote || ''}
+                        onChange={(e) => setBranding(prev => ({ ...prev, paymentGatewayNote: e.target.value }))}
+                        className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Deskripsi Layanan Default (Tabel Item Invoice)</label>
+                      <textarea
+                        rows={2}
+                        placeholder="Layanan Managed Cloud Web Hosting untuk website resmi sekolah..."
+                        value={branding.defaultProductDesc || ''}
+                        onChange={(e) => setBranding(prev => ({ ...prev, defaultProductDesc: e.target.value }))}
+                        className="w-full p-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">

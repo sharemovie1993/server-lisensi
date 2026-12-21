@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import fs from 'fs';
 import path from 'path';
 import type { InvoiceTemplateData } from './invoice-template';
+import { DEFAULT_INVOICE_BRANDING, type ResolvedInvoiceBranding } from './invoice-branding';
 
 function getBtiStampBuffer(): Buffer | null {
   const possiblePaths = [
@@ -18,6 +19,28 @@ function getBtiStampBuffer(): Buffer | null {
     } catch {}
   }
   return null;
+}
+
+function getBrandStampBuffer(brand: ResolvedInvoiceBranding): Buffer | null {
+  if (brand.logoUrl) {
+    // Support local uploaded logo under /uploads/products/...
+    const match = brand.logoUrl.match(/\/uploads\/products\/([a-zA-Z0-9._-]+)$/);
+    if (match) {
+      const candidatePaths = [
+        path.join(__dirname, '../../public/uploads/products', match[1]),
+        path.join(process.cwd(), 'public/uploads/products', match[1]),
+      ];
+      for (const p of candidatePaths) {
+        try {
+          if (fs.existsSync(p)) return fs.readFileSync(p);
+        } catch {}
+      }
+    }
+    return null;
+  }
+  // Never leak BTI stamp onto custom brand invoices
+  if (brand.isCustomBrand) return null;
+  return getBtiStampBuffer();
 }
 
 export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffer> {
@@ -48,11 +71,16 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
     ppnAmount = 'Rp 0',
     discountAmount = null,
     verifyUrl,
-    signerName = 'Finance Department',
-    signerRole = 'PT Baraya Teknologi Indonesia',
+    signerName,
+    signerRole,
     signedAtStr,
     items,
+    branding,
   } = data;
+
+  const activeBrand: ResolvedInvoiceBranding = branding || DEFAULT_INVOICE_BRANDING;
+  const resolvedSignerName = signerName || activeBrand.signerName;
+  const resolvedSignerRole = signerRole || activeBrand.signerRole;
 
   const cleanSchoolName =
     rawSchoolName && rawSchoolName.includes('|')
@@ -66,7 +94,7 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
     margin: 1,
     color: { dark: '#0f172a', light: '#ffffff' },
   });
-  const stampBuffer = getBtiStampBuffer();
+  const stampBuffer = getBrandStampBuffer(activeBrand);
 
   return new Promise<Buffer>((resolve, reject) => {
     const doc = new PDFDocument({
@@ -74,9 +102,9 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
       margin: 36,
       info: {
         Title: `Invoice ${invoiceNumber} - ${cleanSchoolName}`,
-        Author: 'PT Baraya Teknologi Indonesia',
-        Subject: `Invoice Resmi SaaS ${invoiceNumber}`,
-        Keywords: `Absenta,Cakola,Baraya Teknologi,${invoiceNumber},${verifyHash}`,
+        Author: activeBrand.legalName,
+        Subject: `Invoice Resmi ${activeBrand.brandName} ${invoiceNumber}`,
+        Keywords: `${activeBrand.brandName},${activeBrand.legalName},${invoiceNumber},${verifyHash}`,
       },
     });
 
@@ -105,19 +133,20 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
     // ── 1. Header Band ──
     const headerY = margin;
     const headerH = 66;
-    doc.roundedRect(margin, headerY, contentW, headerH, 10).fill('#1e40af');
+    doc.roundedRect(margin, headerY, contentW, headerH, 10).fill(activeBrand.primaryColor);
 
     doc
       .font('Helvetica-Bold')
       .fontSize(17)
       .fillColor('#ffffff')
-      .text('BARAYA TEKNOLOGI', margin + 20, headerY + 15);
+      .text(activeBrand.brandName, margin + 20, headerY + 15);
 
+    const pdfSubtitle = [activeBrand.tagline, activeBrand.email, activeBrand.website].filter(Boolean).join('  •  ');
     doc
       .font('Helvetica')
       .fontSize(8.5)
-      .fillColor('#dbeafe')
-      .text('PT Baraya Teknologi Indonesia  •  barayatekindo@gmail.com  •  https://absenta.id', margin + 20, headerY + 38);
+      .fillColor('#e2e8f0')
+      .text(pdfSubtitle, margin + 20, headerY + 38, { width: contentW - 150 });
 
     doc
       .font('Helvetica-Bold')
@@ -270,12 +299,13 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
     const boxX = margin + contentW - boxW;
 
     doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#334155').text('Catatan Pembayaran', margin, totalsY);
+    const gatewayLine = activeBrand.paymentGatewayNote ? `\n${activeBrand.paymentGatewayNote}` : '';
     doc
       .font('Helvetica')
       .fontSize(8)
       .fillColor('#475569')
       .text(
-        `Metode: ${payMethodLabel} ${isPaid ? '(Terverifikasi)' : '(Menunggu Konfirmasi)'}\n\nDokumen ini sah dan diterbitkan secara elektronik sebagai bukti transaksi pembayaran resmi untuk pelaporan SPJ Bantuan Operasional Lembaga. Tidak memerlukan tanda tangan basah.`,
+        `Metode: ${payMethodLabel} ${isPaid ? '(Terverifikasi)' : '(Menunggu Konfirmasi)'}${gatewayLine}\n\nDokumen ini sah dan diterbitkan secara elektronik sebagai bukti transaksi pembayaran resmi untuk pelaporan SPJ Bantuan Operasional Lembaga. Tidak memerlukan tanda tangan basah.`,
         margin,
         totalsY + 13,
         { width: notesW }
@@ -306,7 +336,7 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
       }
       if (tr.grand) {
         doc.moveTo(boxX, y).lineTo(boxX + boxW, y).lineWidth(1).strokeColor('#cbd5e1').stroke();
-        doc.font('Helvetica-Bold').fontSize(10).fillColor('#1e40af');
+        doc.font('Helvetica-Bold').fontSize(10).fillColor(activeBrand.primaryColor);
         doc.text(tr.label, boxX + 12, y + 6);
         doc.text(tr.value, boxX + 12, y + 6, { width: boxW - 24, align: 'right' });
       } else {
@@ -352,8 +382,8 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
     const txtX = tteX + 70;
     const txtW = tteW - 78;
     doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#059669').text('✓ TTE TERVERIFIKASI', txtX, cardY + 9, { width: txtW });
-    doc.font('Helvetica-Bold').fontSize(9).fillColor('#0f172a').text(signerName, txtX, cardY + 21, { width: txtW });
-    doc.font('Helvetica').fontSize(7.5).fillColor('#64748b').text(signerRole, txtX, cardY + 33, { width: txtW });
+    doc.font('Helvetica-Bold').fontSize(9).fillColor('#0f172a').text(resolvedSignerName, txtX, cardY + 21, { width: txtW });
+    doc.font('Helvetica').fontSize(7.5).fillColor('#64748b').text(resolvedSignerRole, txtX, cardY + 33, { width: txtW });
     doc
       .font('Courier')
       .fontSize(7)
@@ -368,7 +398,7 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
       .fontSize(7.5)
       .fillColor('#64748b')
       .text(
-        'Invoice Elektronik — PT Baraya Teknologi Indonesia (UU ITE No. 11 Tahun 2008).\nAuditor/Bendahara wajib memindai QR TTE untuk memverifikasi keabsahan nominal di api.absenta.id.',
+        `Invoice Elektronik — ${activeBrand.legalName} (UU ITE No. 11 Tahun 2008).\n${activeBrand.footerNote || `Auditor/Bendahara dapat memindai QR TTE untuk memverifikasi keabsahan dokumen (${activeBrand.website}).`}`,
         margin,
         footerY,
         { width: contentW * 0.68 }

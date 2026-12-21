@@ -1,6 +1,8 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../license/helpers';
 import { verifyAdmin } from './middleware';
+import { sanitizeBrandingPayload } from '../../utils/invoice-branding';
 
 export const registerProductRoutes = (fastify: FastifyInstance) => {
   // GET /api/admin/products (List all products)
@@ -22,12 +24,25 @@ export const registerProductRoutes = (fastify: FastifyInstance) => {
   fastify.post('/api/admin/products', async (request: FastifyRequest, reply: FastifyReply) => {
     await verifyAdmin(request, reply);
     if (reply.sent) return;
-    const { id, name, prefix, paymentMode } = request.body as { id: string; name: string; prefix: string; paymentMode?: string };
+    const { id, name, prefix, paymentMode, brandingJson } = request.body as {
+      id: string;
+      name: string;
+      prefix: string;
+      paymentMode?: string;
+      brandingJson?: unknown;
+    };
     if (!id || !name || !prefix) return reply.status(400).send({ success: false, message: 'ID, Nama, dan Prefix produk wajib diisi.' });
     try {
       const mode = (paymentMode || 'SANDBOX').toUpperCase() === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX';
+      const cleanedBranding = sanitizeBrandingPayload(brandingJson);
       const newProduct = await prisma.product.create({
-        data: { id: id.trim(), name: name.trim(), prefix: prefix.trim().toUpperCase(), paymentMode: mode }
+        data: {
+          id: id.trim(),
+          name: name.trim(),
+          prefix: prefix.trim().toUpperCase(),
+          paymentMode: mode,
+          brandingJson: cleanedBranding ? (cleanedBranding as unknown as Prisma.InputJsonValue) : Prisma.JsonNull
+        }
       });
       return reply.send({ success: true, data: newProduct });
     } catch (err: any) {
@@ -40,13 +55,24 @@ export const registerProductRoutes = (fastify: FastifyInstance) => {
     await verifyAdmin(request, reply);
     if (reply.sent) return;
     const { id } = request.params as { id: string };
-    const { name, prefix, paymentMode } = request.body as { name?: string; prefix?: string; paymentMode?: string };
+    const { name, prefix, paymentMode, brandingJson } = request.body as {
+      name?: string;
+      prefix?: string;
+      paymentMode?: string;
+      brandingJson?: unknown;
+    };
     try {
       const updateData: any = {};
       if (name !== undefined) updateData.name = name.trim();
       if (prefix !== undefined) updateData.prefix = prefix.trim().toUpperCase();
       if (paymentMode !== undefined) {
         updateData.paymentMode = paymentMode.toUpperCase() === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX';
+      }
+      if (brandingJson !== undefined) {
+        const cleanedBranding = sanitizeBrandingPayload(brandingJson);
+        updateData.brandingJson = cleanedBranding
+          ? (cleanedBranding as unknown as Prisma.InputJsonValue)
+          : Prisma.JsonNull;
       }
       const updated = await prisma.product.update({
         where: { id },

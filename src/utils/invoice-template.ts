@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { DEFAULT_INVOICE_BRANDING, type ResolvedInvoiceBranding } from './invoice-branding';
 
 let cachedStampBase64: string | null = null;
 function getBtiStampBase64(): string {
@@ -61,6 +62,7 @@ export interface InvoiceTemplateData {
   signerRole?: string;
   signedAtStr?: string;
   items?: InvoiceTemplateItem[] | null;
+  branding?: ResolvedInvoiceBranding;
 }
 
 export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
@@ -91,16 +93,25 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
     ppnAmount = 'Rp 0',
     discountAmount = null,
     verifyUrl,
-    signerName = 'Finance Department',
-    signerRole = 'PT Baraya Teknologi Indonesia',
+    signerName,
+    signerRole,
     signedAtStr,
-    items
+    items,
+    branding
   } = data;
+
+  const activeBrand: ResolvedInvoiceBranding = branding || DEFAULT_INVOICE_BRANDING;
+  const resolvedSignerName = signerName || activeBrand.signerName;
+  const resolvedSignerRole = signerRole || activeBrand.signerRole;
 
   const cleanSchoolName = rawSchoolName && rawSchoolName.includes('|')
     ? rawSchoolName.split('|')[0].trim()
     : (rawSchoolName || 'Instansi Lembaga');
-  const stampSrc = getBtiStampBase64();
+  const stampSrc = activeBrand.logoUrl
+    ? activeBrand.logoUrl
+    : (activeBrand.isCustomBrand ? null : getBtiStampBase64());
+  const headerSubtitleParts = [activeBrand.tagline, activeBrand.email].filter(Boolean);
+  const headerSubtitle = headerSubtitleParts.join(' &bull; ');
 
   const statusColor = isPaid 
     ? 'var(--success)' 
@@ -123,10 +134,10 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --primary: #1e40af;
-      --primary-light: #3b82f6;
+      --primary: ${activeBrand.primaryColor};
+      --primary-light: ${activeBrand.accentColor};
       --primary-lighter: #dbeafe;
-      --accent: #0ea5e9;
+      --accent: ${activeBrand.accentColor};
       --success: #059669;
       --success-bg: #d1fae5;
       --warning: #d97706;
@@ -465,8 +476,8 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
           <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>
         </svg>
         <div>
-          <h1>BARAYA TEKNOLOGI</h1>
-          <div style="font-size: 10.5px; color: rgba(255, 255, 255, 0.9); font-weight: 500; margin-top: 2px;">PT Baraya Teknologi Indonesia &bull; barayatekindo@gmail.com</div>
+          <h1>${activeBrand.brandName}</h1>
+          <div style="font-size: 10.5px; color: rgba(255, 255, 255, 0.9); font-weight: 500; margin-top: 2px;">${headerSubtitle}</div>
         </div>
       </div>
       <div class="meta-box">
@@ -540,7 +551,7 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
     <div class="totals-section">
       <div class="payment-notes">
         <strong>Catatan Pembayaran</strong><br>
-        Metode: ${payMethodLabel} ${isPaid ? '(Terverifikasi)' : '(Menunggu Konfirmasi)'}<br><br>
+        Metode: ${payMethodLabel} ${isPaid ? '(Terverifikasi)' : '(Menunggu Konfirmasi)'}${activeBrand.paymentGatewayNote ? `<br>${activeBrand.paymentGatewayNote}` : ''}<br><br>
         <em>Dokumen ini sah dan diterbitkan secara elektronik sebagai bukti transaksi pembayaran resmi untuk pelaporan SPJ Bantuan Operasional Lembaga. Tidak memerlukan tanda tangan basah.</em>
       </div>
       <div class="totals-box">
@@ -584,7 +595,7 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
       <div class="sig-box" style="text-align: left; max-width: 320px;">
         <div class="sig-label" style="margin-bottom: 10px;">Ditandatangani Secara Elektronik (TTE)</div>
         <div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-subtle); position: relative; overflow: hidden;">
-          <img src="${stampSrc}" alt="Stempel BTI" style="position: absolute; right: -6px; bottom: -8px; width: 54px; height: auto; opacity: 0.16; pointer-events: none;" />
+          ${stampSrc ? `<img src="${stampSrc}" alt="Stempel ${activeBrand.brandName}" style="position: absolute; right: -6px; bottom: -8px; width: 54px; height: auto; opacity: 0.16; pointer-events: none;" />` : ''}
           <img
             src="https://api.qrserver.com/v1/create-qr-code/?size=96x96&data=${encodeURIComponent(verifyUrl || `https://api.absenta.id/api/license/print-invoice/${invoiceNumber}`)}"
             alt="QR Tanda Tangan Elektronik"
@@ -592,8 +603,8 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
           />
           <div style="min-width: 0; position: relative; z-index: 1;">
             <div style="font-size: 9.5px; font-weight: 700; color: var(--success); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 2px;">&#10003; TTE Terverifikasi</div>
-            <div class="sig-name" style="font-size: 12.5px; margin-bottom: 1px;">${signerName}</div>
-            <div class="sig-role" style="font-size: 10px; line-height: 1.3;">${signerRole}</div>
+            <div class="sig-name" style="font-size: 12.5px; margin-bottom: 1px;">${resolvedSignerName}</div>
+            <div class="sig-role" style="font-size: 10px; line-height: 1.3;">${resolvedSignerRole}</div>
             <div style="font-size: 9px; font-family: monospace; color: var(--text-muted); margin-top: 3px;">ID: ${verifyHash}${signedAtStr ? ` &bull; ${signedAtStr}` : ''}</div>
           </div>
         </div>
@@ -603,9 +614,9 @@ export function renderInvoiceTemplate(data: InvoiceTemplateData): string {
     <!-- ── Footer ── -->
     <div class="invoice-footer">
       <div class="footer-left">
-        Invoice Elektronik &mdash; Diterbitkan oleh <strong>PT Baraya Teknologi Indonesia</strong><br>
-        Dokumen ini sah tanpa tanda tangan basah sesuai UU ITE No. 11 Tahun 2008. Pindai QR TTE untuk verifikasi keaslian.<br>
-        Hubungi: barayatekindo@gmail.com | https://absenta.id
+        Invoice Elektronik &mdash; Diterbitkan oleh <strong>${activeBrand.legalName}</strong><br>
+        ${activeBrand.footerNote || 'Dokumen ini sah tanpa tanda tangan basah sesuai UU ITE No. 11 Tahun 2008. Pindai QR TTE untuk verifikasi keaslian.'}<br>
+        Hubungi: ${activeBrand.email} | ${activeBrand.website}
       </div>
       <div class="footer-verify">
         Kode Verifikasi SHA-256<br>

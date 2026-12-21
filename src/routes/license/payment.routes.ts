@@ -4,6 +4,7 @@ import { prisma, normalizeProductId, sendLicenseWhatsAppNotification, getSystemS
 import { httpPost } from '../../utils/http';
 import { renderInvoiceTemplate, formatIndonesianDate } from '../../utils/invoice-template';
 import { renderInvoicePdf } from '../../utils/invoice-pdf';
+import { resolveInvoiceBranding } from '../../utils/invoice-branding';
 import { triggerCaddySync } from '../../services/caddy.service';
 import { logLicenseActivity } from '../../utils/logger';
 import { getTripayConfigByProductId, getAllTripayPrivateKeys } from '../../services/tripay-resolver';
@@ -733,12 +734,27 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
 
       const product = await prisma.product.findUnique({ where: { id: inv.productId } });
       const productName = product ? product.name : 'Aplikasi Premium';
-      
-      let productDesc = 'Sistem terintegrasi dan berkinerja tinggi skala SaaS Enterprise.';
+
+      const sysSignerName = await getSystemSetting('invoice_signer_name', 'Finance Department');
+      const sysSignerRole = await getSystemSetting('invoice_signer_role', 'PT Baraya Teknologi Indonesia');
+      const branding = resolveInvoiceBranding((product as any)?.brandingJson, {
+        signerName: sysSignerName,
+        signerRole: sysSignerRole,
+      });
+
+      let productDesc = branding.defaultProductDesc || 'Sistem terintegrasi dan berkinerja tinggi skala SaaS Enterprise.';
       const cleanProdId = inv.productId.toLowerCase().replace('platform-', '');
       const titleUpper = planTitle.toUpperCase();
+      const isWebHostProduct =
+        cleanProdId.includes('eduhosta') ||
+        cleanProdId.includes('webhost') ||
+        cleanProdId.includes('hosting') ||
+        titleUpper.includes('WEB HOST') ||
+        titleUpper.includes('HOSTING');
 
-      if (titleUpper.includes('HUBUNGAN INDUSTRI') || titleUpper.includes('HUBIN')) {
+      if (branding.defaultProductDesc && (isWebHostProduct || branding.isCustomBrand)) {
+        productDesc = branding.defaultProductDesc;
+      } else if (titleUpper.includes('HUBUNGAN INDUSTRI') || titleUpper.includes('HUBIN')) {
         productDesc = 'Layanan manajemen hubungan industri, praktek kerja lapangan (PKL), penempatan & monitoring siswa magang, serta jurnal digital PKL.';
       } else if (titleUpper.includes('SARANA PRASARANA') || titleUpper.includes('SARPRAS') || titleUpper.includes('SARANA & PRASARANA')) {
         productDesc = 'Layanan manajemen aset sekolah, sarana prasarana, inventarisasi barang, pelaporan kerusakan, dan log pemeliharaan.';
@@ -754,6 +770,8 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         productDesc = 'Layanan sistem ujian online (CBT) native dengan bank soal terpusat, anti-split-screen, proctor live, & auto-grading ke rapor.';
       } else if (cleanProdId === 'vps-server' || titleUpper.includes('VPS')) {
         productDesc = 'Layanan infrastruktur VPS Cloud Managed berkinerja tinggi dengan IPv4 dedicated, NVMe SSD, & monitoring 24/7.';
+      } else if (isWebHostProduct) {
+        productDesc = 'Layanan Managed Cloud Web Hosting untuk website resmi sekolah, termasuk sertifikat SSL/HTTPS, backup otomatis, optimasi performa, integrasi portal, dan pemeliharaan server.';
       } else if (cleanProdId === 'cakola' || cleanProdId === 'absenta' || titleUpper.includes('ABSENSI') || titleUpper.includes('ATTENDANCE')) {
         productDesc = `Layanan sistem absensi digital ${productName} berbasis scan wajah/kartu dan real-time notification.`;
       } else {
@@ -783,9 +801,11 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         }
       }
 
-      // Format: Platform {productName} — Modul {moduleId} (kecuali VPS langsung nama produknya)
+      // Format: Platform {productName} — Modul {moduleId} (kecuali VPS / Web Host / Custom Brand langsung nama produknya)
       const isVpsProduct = cleanProdId === 'vps-server' || displayModuleId === 'VPS_COMPUTE';
-      const displayProductName = isVpsProduct ? productName : `${productName} — Modul ${displayModuleId}`;
+      const displayProductName = (isVpsProduct || isWebHostProduct || branding.isCustomBrand)
+        ? productName
+        : `${productName} — Modul ${displayModuleId}`;
 
       // Kapasitas Dinamis: prioritas utama dari paket di invoice (inv.plan.deviceLimit), fallback ke lisensi induk
       const isAbsenta = normalizeProductId(inv.productId) === 'cakola';
@@ -795,7 +815,9 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
       const isUnlimited = rawLimit === 0 || rawLimit === 9999;
 
       let capacityStr = 'Standar';
-      if (isAbsenta || isVps) {
+      if (isWebHostProduct) {
+        capacityStr = isUnlimited ? 'Cloud SSD & Unlimited Bandwidth' : `Maks. ${rawLimit.toLocaleString('id-ID')} Portal/Domain`;
+      } else if (isAbsenta || isVps) {
         const unitCap = displayModuleId === 'KOPERASI' ? 'Anggota' : 'Pengguna';
         capacityStr = isUnlimited ? `Unlimited ${unitCap}` : `Maks. ${rawLimit.toLocaleString('id-ID')} ${unitCap}`;
       } else {
@@ -864,8 +886,6 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
       const isPkpSetting = await getSystemSetting('is_pkp', '0');
       const ppnRateSetting = await getSystemSetting('ppn_rate', '11');
       const isPkp = isPkpSetting === '1' || isPkpSetting === 'true';
-      const signerName = await getSystemSetting('invoice_signer_name', 'Finance Department');
-      const signerRole = await getSystemSetting('invoice_signer_role', 'PT Baraya Teknologi Indonesia');
       const signedAtStr = paidAtStr || `${dateStr}`;
 
       const invoicePayload = {
@@ -882,21 +902,22 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         productDesc,
         planDuration,
         capacityStr,
-        qtyLabel,
+        qtyLabel: isWebHostProduct ? `${totalQty} Portal Web` : qtyLabel,
         planPrice,
         adminFee,
         totalPrice,
         verifyHash,
         verifyUrl,
-        signerName,
-        signerRole,
+        signerName: branding.signerName,
+        signerRole: branding.signerRole,
         signedAtStr,
         servicePeriod,
         paidAtStr,
         gatewayRef,
         isPkp,
         ppnLabel: `PPN (${ppnRateSetting}%)`,
-        ppnAmount: 'Rp 0'
+        ppnAmount: 'Rp 0',
+        branding
       };
 
       const reqFormat = String((request.query as any)?.format || '').toLowerCase();
@@ -926,16 +947,21 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         include: { license: true }
       });
       if (!inv) {
-        return reply.status(404).type('text/html').send(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verifikasi Invoice</title></head><body style="font-family:Inter,sans-serif;background:#f8fafc;padding:24px;display:flex;justify-content:center;"><div style="max-width:460px;width:100%;background:#fff;border:1px solid #fecaca;border-radius:16px;padding:24px;text-align:center;"><div style="font-size:32px;margin-bottom:8px;">&#10060;</div><h2 style="color:#b91c1c;margin:0 0 8px;">Dokumen Tidak Ditemukan</h2><p style="color:#475569;font-size:14px;">Nomor invoice <strong>${invoiceNumber}</strong> tidak terdaftar pada sistem Baraya Teknologi.</p></div></body></html>`);
+        return reply.status(404).type('text/html').send(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verifikasi Invoice</title></head><body style="font-family:Inter,sans-serif;background:#f8fafc;padding:24px;display:flex;justify-content:center;"><div style="max-width:460px;width:100%;background:#fff;border:1px solid #fecaca;border-radius:16px;padding:24px;text-align:center;"><div style="font-size:32px;margin-bottom:8px;">&#10060;</div><h2 style="color:#b91c1c;margin:0 0 8px;">Dokumen Tidak Ditemukan</h2><p style="color:#475569;font-size:14px;">Nomor invoice <strong>${invoiceNumber}</strong> tidak terdaftar pada sistem verifikasi invoice.</p></div></body></html>`);
       }
       const expectedSig = computeInvoiceTteSignature(inv, inv.license.licenseKey);
       const isValid = Boolean(sig && sig.trim().toUpperCase() === expectedSig);
-      const signerName = await getSystemSetting('invoice_signer_name', 'Finance Department');
-      const signerRole = await getSystemSetting('invoice_signer_role', 'PT Baraya Teknologi Indonesia');
+      const product = await prisma.product.findUnique({ where: { id: inv.productId } });
+      const sysSignerName = await getSystemSetting('invoice_signer_name', 'Finance Department');
+      const sysSignerRole = await getSystemSetting('invoice_signer_role', 'PT Baraya Teknologi Indonesia');
+      const branding = resolveInvoiceBranding((product as any)?.brandingJson, {
+        signerName: sysSignerName,
+        signerRole: sysSignerRole,
+      });
       const schoolLabel = (inv.schoolName || inv.license.schoolName || 'Instansi Lembaga').split('|')[0].trim();
       const paidInfo = inv.paidAt ? `${formatIndonesianDate(inv.paidAt.toISOString().slice(0, 10))}` : '-';
 
-      return reply.type('text/html').send(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verifikasi TTE ${inv.invoiceNumber}</title></head><body style="font-family:Inter,system-ui,sans-serif;background:#f1f5f9;padding:20px;display:flex;justify-content:center;"><div style="max-width:500px;width:100%;background:#fff;border:1px solid ${isValid ? '#a7f3d0' : '#fecaca'};border-radius:16px;padding:24px;box-shadow:0 10px 25px rgba(0,0,0,0.06);"><div style="text-align:center;margin-bottom:18px;"><div style="display:inline-block;padding:6px 14px;border-radius:999px;font-size:12px;font-weight:700;background:${isValid ? '#d1fae5' : '#fee2e2'};color:${isValid ? '#065f46' : '#991b1b'};">${isValid ? '&#10003; DOKUMEN ELEKTRONIK VALID &amp; ASLI' : '&#9888; TANDA TANGAN TIDAK COCOK'}</div><h2 style="margin:10px 0 4px;color:#0f172a;font-size:18px;">Verifikasi Tanda Tangan Elektronik</h2><p style="margin:0;color:#64748b;font-size:12px;">PT Baraya Teknologi Indonesia &bull; UU ITE No. 11/2008</p></div><div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;font-size:13px;line-height:1.8;color:#334155;"><div><strong>No. Invoice:</strong> ${inv.invoiceNumber}</div><div><strong>Lembaga:</strong> ${schoolLabel}</div><div><strong>Paket Layanan:</strong> ${inv.planTitle}</div><div><strong>Total Nominal:</strong> Rp ${inv.amount.toLocaleString('id-ID')}</div><div><strong>Status:</strong> ${inv.status === 'paid' ? 'LUNAS' : inv.status.toUpperCase()} ${inv.paidAt ? `(${paidInfo})` : ''}</div><div><strong>Penandatangan:</strong> ${signerName} (${signerRole})</div><div><strong>Hash HMAC-SHA256:</strong> <code>${expectedSig}</code></div></div><div style="text-align:center;margin-top:16px;"><a href="/api/license/print-invoice/${encodeURIComponent(inv.invoiceNumber)}" style="display:inline-block;padding:10px 18px;background:#1e40af;color:#fff;text-decoration:none;border-radius:10px;font-size:13px;font-weight:600;">Lihat Dokumen Invoice</a></div></div></body></html>`);
+      return reply.type('text/html').send(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verifikasi TTE ${inv.invoiceNumber}</title></head><body style="font-family:Inter,system-ui,sans-serif;background:#f1f5f9;padding:20px;display:flex;justify-content:center;"><div style="max-width:500px;width:100%;background:#fff;border:1px solid ${isValid ? '#a7f3d0' : '#fecaca'};border-radius:16px;padding:24px;box-shadow:0 10px 25px rgba(0,0,0,0.06);"><div style="text-align:center;margin-bottom:18px;"><div style="display:inline-block;padding:6px 14px;border-radius:999px;font-size:12px;font-weight:700;background:${isValid ? '#d1fae5' : '#fee2e2'};color:${isValid ? '#065f46' : '#991b1b'};">${isValid ? '&#10003; DOKUMEN ELEKTRONIK VALID &amp; ASLI' : '&#9888; TANDA TANGAN TIDAK COCOK'}</div><h2 style="margin:10px 0 4px;color:#0f172a;font-size:18px;">Verifikasi Tanda Tangan Elektronik</h2><p style="margin:0;color:#64748b;font-size:12px;">${branding.legalName} &bull; UU ITE No. 11/2008</p></div><div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;font-size:13px;line-height:1.8;color:#334155;"><div><strong>Penerbit:</strong> ${branding.brandName} (${branding.legalName})</div><div><strong>No. Invoice:</strong> ${inv.invoiceNumber}</div><div><strong>Lembaga:</strong> ${schoolLabel}</div><div><strong>Paket Layanan:</strong> ${inv.planTitle}</div><div><strong>Total Nominal:</strong> Rp ${inv.amount.toLocaleString('id-ID')}</div><div><strong>Status:</strong> ${inv.status === 'paid' ? 'LUNAS' : inv.status.toUpperCase()} ${inv.paidAt ? `(${paidInfo})` : ''}</div><div><strong>Penandatangan:</strong> ${branding.signerName} (${branding.signerRole})</div><div><strong>Hash HMAC-SHA256:</strong> <code>${expectedSig}</code></div></div><div style="text-align:center;margin-top:16px;"><a href="/api/license/print-invoice/${encodeURIComponent(inv.invoiceNumber)}" style="display:inline-block;padding:10px 18px;background:${branding.primaryColor};color:#fff;text-decoration:none;border-radius:10px;font-size:13px;font-weight:600;">Lihat Dokumen Invoice</a></div></div></body></html>`);
     } catch (err: any) {
       return reply.status(500).type('text/html').send('<h1>Error 500: Gagal memverifikasi dokumen</h1>');
     }
