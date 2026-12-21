@@ -65,6 +65,11 @@ const products = [
     "id": "vps-server",
     "name": "Layanan VPS Server",
     "prefix": "VPSV"
+  },
+  {
+    "id": "web-sekolah",
+    "name": "Web Sekolah Terintegrasi (Hosting + Domain)",
+    "prefix": "WEBS"
   }
 ];
 
@@ -2558,6 +2563,69 @@ const plans = [
       "Multi-Node Cluster & Load Balancer Ready",
       "Prioritas Support Teknis 24/7",
       "Backup Harian + Offsite Snapshot"
+    ]
+  },
+  {
+    "id": "WEBS-STARTER-TAHUNAN",
+    "productId": "web-sekolah",
+    "name": "Web Sekolah Integrated Starter (Hosting + Subdomain) - Tahunan",
+    "type": "SOFTWARE_SUBSCRIPTION",
+    "priceMonthly": 150000,
+    "priceYearly": 1500000,
+    "deviceLimit": 0,
+    "billingPeriod": "YEAR",
+    "isActive": true,
+    "moduleId": "WEB_SEKOLAH",
+    "serviceCode": "WEB_SEKOLAH_STARTER",
+    "featuresJson": [
+      "Managed Cloud Hosting NVMe SSD + SSL Gratis",
+      "Subdomain Resmi (sekolah.absenta.id) / Custom Domain Ready",
+      "CMS Web Sekolah Lengkap (Profil, Berita, Jurusan, Guru, Fasilitas)",
+      "Integrasi Live Data Absenta (Jadwal, Kalender KOSP, PPID, Denah Spasial)",
+      "Layanan Publik Terpadu (Buku Tamu PTSP, Cek Kelulusan, Verifikasi SKL)",
+      "Pembaruan Sistem & Maintenance Tahunan"
+    ]
+  },
+  {
+    "id": "WEBS-CUSTOM-SCH-TAHUNAN",
+    "productId": "web-sekolah",
+    "name": "Web Sekolah Integrated Custom (.sch.id + Hosting + SSL) - Tahunan",
+    "type": "SOFTWARE_SUBSCRIPTION",
+    "priceMonthly": 300000,
+    "priceYearly": 3500000,
+    "deviceLimit": 0,
+    "billingPeriod": "YEAR",
+    "isActive": true,
+    "moduleId": "WEB_SEKOLAH",
+    "serviceCode": "WEB_SEKOLAH_CUSTOM",
+    "featuresJson": [
+      "Termasuk Registrasi / Perpanjangan Domain Resmi .sch.id (1 Tahun)",
+      "Managed Cloud Hosting NVMe + Bandwidth Unlimited + SSL Wildcard",
+      "Pendampingan Pemberkasan Domain PANDI (Surat Kepsek & Verifikasi)",
+      "CMS Web Sekolah + Editor Berita & Sambutan Rich-Text",
+      "Integrasi Penuh Data Akademik Real-Time (KOSP, Jadwal, Jurusan, BKK/TEFA, PPID)",
+      "Backup Harian Otomatis & Support Teknis Prioritas 1 Tahun"
+    ]
+  },
+  {
+    "id": "WEBS-ENTERPRISE-TAHUNAN",
+    "productId": "web-sekolah",
+    "name": "Web Sekolah Integrated Dedicated (.sch.id + Multi-Subdomain) - Tahunan",
+    "type": "SOFTWARE_SUBSCRIPTION",
+    "priceMonthly": 450000,
+    "priceYearly": 5000000,
+    "deviceLimit": 0,
+    "billingPeriod": "YEAR",
+    "isActive": true,
+    "moduleId": "WEB_SEKOLAH",
+    "serviceCode": "WEB_SEKOLAH_ENTERPRISE",
+    "featuresJson": [
+      "Semua Fitur Paket Web Sekolah Integrated Custom (.sch.id)",
+      "Resource Cloud Dedicated NVMe High-Availability (Uptime 99.9%)",
+      "Termasuk Domain .sch.id + Routing Subdomain Layanan (PPDB / CBT / Rapor)",
+      "Custom Branding & Penyesuaian Tema Eksklusif Sekolah",
+      "Layanan Migrasi Konten Berita Awal & Proteksi CDN Cloudflare",
+      "Dedicated Technical Account Support 24/7"
     ]
   },
   {
