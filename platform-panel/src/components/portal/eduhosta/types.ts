@@ -10,6 +10,8 @@ export interface EduHostaBranding {
   npwp?: string | null;
   taxStatusNote?: string | null;
   suketUrl?: string | null;
+  isPkp?: boolean | null;
+  ppnRate?: number | null;
 }
 
 export interface EduHostaPlan {

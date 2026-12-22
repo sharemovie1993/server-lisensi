@@ -18,13 +18,7 @@ import {
 } from 'lucide-react';
 import EduHostaShell from './EduHostaShell';
 import { DEFAULT_EDUHOSTA_BRANDING, formatRupiah, type EduHostaBranding } from './types';
-
-interface PaymentChannel {
-  code: string;
-  name: string;
-  group: string;
-  icon_url?: string;
-}
+import { calculateChannelFee, type PaymentChannel } from './checkoutFee';
 
 interface PublicInvoiceData {
   invoiceNumber: string;
@@ -307,22 +301,37 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
 
                     {showMethodPicker && (
                       <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                          {channels.map((ch) => (
-                            <button
-                              key={ch.code}
-                              type="button"
-                              onClick={() => setSelectedMethod(ch.code)}
-                              className={`p-2.5 rounded-xl border text-left flex items-center gap-2 transition ${
-                                selectedMethod === ch.code
-                                  ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
-                                  : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
-                              }`}
-                            >
-                              {ch.icon_url && <img src={ch.icon_url} alt={ch.code} className="w-7 h-5 object-contain shrink-0" />}
-                              <span className="text-[11px] font-bold truncate">{ch.name}</span>
-                            </button>
-                          ))}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {channels.map((ch) => {
+                            const baseAmt = data.subtotalAmount || data.amount;
+                            const fee = calculateChannelFee(baseAmt, ch);
+                            const max = Number(ch.maximum_amount || 0);
+                            const min = Number(ch.minimum_amount || 0);
+                            const eligible = (min <= 0 || baseAmt >= min) && (max <= 0 || baseAmt <= max);
+                            return (
+                              <button
+                                key={ch.code}
+                                type="button"
+                                disabled={!eligible}
+                                onClick={() => setSelectedMethod(ch.code)}
+                                className={`p-2.5 rounded-xl border text-left flex items-center gap-2 transition ${
+                                  !eligible
+                                    ? 'bg-slate-50 border-slate-200 opacity-45 cursor-not-allowed'
+                                    : selectedMethod === ch.code
+                                    ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                                    : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                                }`}
+                              >
+                                {ch.icon_url && <img src={ch.icon_url} alt={ch.code} className="w-7 h-5 object-contain shrink-0" />}
+                                <div className="min-w-0">
+                                  <div className="text-[11px] font-bold truncate">{ch.name}</div>
+                                  <div className={`text-[10px] font-semibold ${!eligible ? 'text-rose-500' : fee.isFreeForCustomer ? 'text-emerald-600' : 'text-slate-500'}`}>
+                                    {!eligible ? `Maks ${formatRupiah(max)}` : fee.badgeText}
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })}
                         </div>
                         <button
                           type="button"

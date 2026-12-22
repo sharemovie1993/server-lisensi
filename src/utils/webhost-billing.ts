@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { prisma, getSystemSetting } from '../routes/license/helpers';
-import { computeInvoiceTteSignature, formatEduHostaItemTitle } from './invoice-branding';
+import { computeInvoiceTteSignature, formatEduHostaItemTitle, resolveInvoiceBranding } from './invoice-branding';
 import { getTripayConfigByProductId } from '../services/tripay-resolver';
 
 export interface CreateWebhostPaymentParams {
@@ -53,8 +53,16 @@ export async function createWebhostInvoiceAndPayment(params: CreateWebhostPaymen
   const expiredUnix = Math.floor(Date.now() / 1000) + 24 * 3600;
   const cleanSchoolName = (license.schoolName || member.schoolName || 'Instansi Sekolah').split('|')[0].trim();
 
+  const webProduct = await prisma.product.findUnique({ where: { id: 'web-sekolah' } });
+  const branding = resolveInvoiceBranding((webProduct as any)?.brandingJson);
+  const isPkp = branding.isPkp === true;
+  const ppnRate = typeof branding.ppnRate === 'number' ? branding.ppnRate : 11;
+  const subtotalAmount = Math.round(basePrice);
+  const ppnAmount = isPkp ? Math.round((subtotalAmount * ppnRate) / 100) : 0;
+  const amountBeforeGateway = subtotalAmount + ppnAmount;
+
   let paymentInstructions: any = null;
-  let finalAmount = Math.round(basePrice);
+  let finalAmount = amountBeforeGateway;
 
   if (paymentMethod.toLowerCase() === 'manual') {
     const bankName = await getSystemSetting('manual_bank_name', 'BCA');
@@ -132,8 +140,9 @@ export async function createWebhostInvoiceAndPayment(params: CreateWebhostPaymen
       pay_code: td.pay_code || null,
       qr_url: td.qr_url || null,
       checkout_url: td.checkout_url || null,
-      base_price: Math.round(basePrice),
-      admin_fee: Math.max(0, finalAmount - Math.round(basePrice)),
+      base_price: subtotalAmount,
+      ppn_amount: ppnAmount,
+      admin_fee: Math.max(0, finalAmount - amountBeforeGateway),
       instructions: td.instructions || []
     };
   }
@@ -147,7 +156,7 @@ export async function createWebhostInvoiceAndPayment(params: CreateWebhostPaymen
       planId: plan.id,
       planTitle,
       amount: finalAmount,
-      subtotalAmount: Math.round(basePrice),
+      subtotalAmount,
       totalAmount: finalAmount,
       status: 'unpaid',
       paymentMethod,
