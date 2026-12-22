@@ -71,9 +71,11 @@ export default function EduHostaPaymentModal({
     }
   }, [plans, selectedPlanId, initialPlanId]);
 
-  const fetchInvoiceDetail = async (invNo: string) => {
-    setLoadingDetail(true);
-    setError(null);
+  const fetchInvoiceDetail = async (invNo: string, silent = false) => {
+    if (!silent) {
+      setLoadingDetail(true);
+      setError(null);
+    }
     try {
       const res = await portalClient.get(`/api/portal/webhost-invoice/${encodeURIComponent(invNo)}`);
       if (res.data?.success && res.data?.data) {
@@ -82,15 +84,30 @@ export default function EduHostaPaymentModal({
         if (res.data.data.status === 'paid') {
           onSuccessRefresh();
         }
-      } else {
+      } else if (!silent) {
         setError(res.data?.message || 'Gagal memuat detail tagihan.');
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Gagal memuat detail tagihan.');
+      if (!silent) {
+        setError(err.response?.data?.message || 'Gagal memuat detail tagihan.');
+      }
     } finally {
-      setLoadingDetail(false);
+      if (!silent) setLoadingDetail(false);
     }
   };
+
+  // Silent auto-polling every 5s in Step 3 while awaiting payment
+  useEffect(() => {
+    if (step !== 3 || !invoiceDetail || invoiceDetail.status === 'paid' || invoiceDetail.status === 'cancelled') {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        fetchInvoiceDetail(invoiceDetail.invoiceNumber, true);
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [step, invoiceDetail?.invoiceNumber, invoiceDetail?.status]);
 
   useEffect(() => {
     if (existingInvoiceNumber) {

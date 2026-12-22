@@ -64,9 +64,11 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
   const [openGuideIdx, setOpenGuideIdx] = useState<number | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
 
-  const loadInvoice = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const loadInvoice = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const res = await axios.get(`/api/public/invoice-pay/${encodeURIComponent(invoiceNumber)}`);
       if (res.data?.success && res.data?.data) {
@@ -75,22 +77,35 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
         const b = inv.branding || DEFAULT_EDUHOSTA_BRANDING;
         document.title = `Pembayaran ${inv.invoiceNumber} — ${b.brandName}`;
         const hasGatewayPay = Boolean(inv.paymentInstructions?.pay_code || inv.paymentInstructions?.qr_url);
-        if (inv.status !== 'paid' && (inv.isExpired || !hasGatewayPay)) {
+        if (!silent && inv.status !== 'paid' && (inv.isExpired || !hasGatewayPay)) {
           setShowMethodPicker(true);
         }
-      } else {
+      } else if (!silent) {
         setError(res.data?.message || 'Invoice tidak ditemukan.');
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Invoice tidak ditemukan.');
+      if (!silent) {
+        setError(err.response?.data?.message || 'Invoice tidak ditemukan.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [invoiceNumber]);
 
   useEffect(() => {
     loadInvoice();
   }, [loadInvoice]);
+
+  // Silent auto-polling every 5s while awaiting payment (stops automatically once paid or expired)
+  useEffect(() => {
+    if (!data || data.status === 'paid' || data.status === 'cancelled' || data.isExpired) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        loadInvoice(true);
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [data?.status, data?.isExpired, loadInvoice]);
 
   useEffect(() => {
     if (!data || data.status === 'paid') return;
@@ -461,7 +476,7 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                 {!isPaid && (
                   <button
                     type="button"
-                    onClick={loadInvoice}
+                    onClick={() => loadInvoice(false)}
                     disabled={loading}
                     className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition"
                   >
