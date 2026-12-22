@@ -93,6 +93,7 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
     payCode,
     paymentName,
     expiredAtStr,
+    domain,
     branding,
   } = data;
 
@@ -179,7 +180,10 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
 
     doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#94a3b8').text('DITAGIHKAN KEPADA', margin, metaY);
     doc.font('Helvetica-Bold').fontSize(11.5).fillColor('#0f172a').text(cleanSchoolName, margin, metaY + 13, { width: halfW - 12 });
-    doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text(`ID Layanan: ${licenseKey}`, margin, doc.y + 4);
+    if (domain) {
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor(primary).text(`Domain: ${domain}`, margin, doc.y + 3);
+    }
+    doc.font('Helvetica').fontSize(8.2).fillColor('#64748b').text(`ID Layanan: ${licenseKey}`, margin, doc.y + 3);
 
     const rightMetaX = margin + halfW;
     doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#94a3b8').text('DETAIL TAGIHAN', rightMetaX, metaY, { width: halfW, align: 'right' });

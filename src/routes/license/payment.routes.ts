@@ -955,6 +955,7 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         payCode: parsedPayInstructions?.pay_code || null,
         paymentName: parsedPayInstructions?.payment_name || inv.paymentMethod,
         expiredAtStr,
+        domain: inv.license.customDomain || (inv.license.requestedSlug ? `${inv.license.requestedSlug}.absenta.id` : null),
         branding
       };
 

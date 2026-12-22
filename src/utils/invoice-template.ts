@@ -66,6 +66,7 @@ export interface InvoiceTemplateData {
   payCode?: string | null;
   paymentName?: string | null;
   expiredAtStr?: string | null;
+  domain?: string | null;
   branding?: ResolvedInvoiceBranding;
 }
 

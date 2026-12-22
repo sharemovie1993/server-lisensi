@@ -57,6 +57,7 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
     payCode,
     paymentName,
     expiredAtStr,
+    domain,
     branding,
   } = data;
 
@@ -188,6 +189,7 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
       <div class="meta-col">
         <h4>DITAGIHKAN KEPADA</h4>
         <div class="school">${cleanSchoolName}</div>
+        ${domain ? `<p style="color:${primary};font-weight:700;">Domain: ${domain}</p>` : ''}
         <p>ID Layanan: <code>${licenseKey}</code></p>
       </div>
       <div class="meta-col meta-right">
