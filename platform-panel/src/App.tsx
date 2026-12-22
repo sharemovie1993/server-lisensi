@@ -26,6 +26,7 @@ import SstpVpnManager from './components/SstpVpnManager';
 import WireguardManager from './components/WireguardManager';
 import HotspotManager from './components/HotspotManager';
 import PtnCatalogManager from './components/PtnCatalogManager';
+import SarprasCatalogManager from './components/SarprasCatalogManager';
 import ClientAccountsManager from './components/ClientAccountsManager';
 
 // Member Portal Components
@@ -61,7 +62,8 @@ import {
   Shield,
   ExternalLink,
   Wifi,
-  GraduationCap
+  GraduationCap,
+  Package
 } from 'lucide-react';
 
 const queryClient = new QueryClient();
@@ -87,6 +89,7 @@ const sidebarItems = [
   { id: 'contracts', label: 'Kontrak Sekolah', icon: FileText },
   { id: 'products', label: 'Produk & Plan', icon: Layers },
   { id: 'ptn-catalog', label: 'Katalog PTN/PTS', icon: GraduationCap },
+  { id: 'sarpras-catalog', label: 'Katalog Sarpras', icon: Package },
   { id: 'hotspot', label: 'Hotspot WiFi', icon: Wifi },
   { id: 'risk', label: 'Churn Risk', icon: AlertTriangle },
   { id: 'revenue', label: 'Proyeksi Pendapatan', icon: TrendingUp },
@@ -438,6 +441,7 @@ export default function App() {
             {activeTab === 'contracts' && <SchoolContractManager />}
             {activeTab === 'products' && <ProductsManager />}
             {activeTab === 'ptn-catalog' && <PtnCatalogManager />}
+            {activeTab === 'sarpras-catalog' && <SarprasCatalogManager />}
             {activeTab === 'hotspot' && <HotspotManager />}
             {activeTab === 'risk' && <RiskIntelligence />}
             {activeTab === 'revenue' && <RevenueAnalytics />}
