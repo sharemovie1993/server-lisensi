@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import {
   AlertCircle,
+  BookOpen,
   Building2,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Copy,
   CreditCard,
@@ -59,6 +61,7 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
   const [refreshingVa, setRefreshingVa] = useState(false);
   const [refreshMsg, setRefreshMsg] = useState<string | null>(null);
   const [showMethodPicker, setShowMethodPicker] = useState(false);
+  const [openGuideIdx, setOpenGuideIdx] = useState<number | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
 
   const loadInvoice = useCallback(async () => {
@@ -293,17 +296,37 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                       )}
 
                       {Array.isArray(payInfo.instructions) && payInfo.instructions.length > 0 && (
-                        <div className="space-y-2">
-                          {payInfo.instructions.slice(0, 2).map((grp: any, i: number) => (
-                            <div key={i} className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs">
-                              <div className="font-bold text-slate-800 mb-1.5">{grp.title}</div>
-                              <ol className="list-decimal list-inside space-y-1 text-slate-600">
-                                {(grp.steps || []).map((st: string, idx: number) => (
-                                  <li key={idx} dangerouslySetInnerHTML={{ __html: st }} />
-                                ))}
-                              </ol>
-                            </div>
-                          ))}
+                        <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-200 bg-white">
+                          <div className="px-3.5 py-2.5 bg-slate-50/80 flex items-center gap-2 text-[11px] font-bold text-slate-600">
+                            <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
+                            Panduan Pembayaran ({payInfo.instructions.length} kanal)
+                          </div>
+                          {payInfo.instructions.map((grp: any, i: number) => {
+                            const isOpen = openGuideIdx === i;
+                            return (
+                              <div key={i}>
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenGuideIdx(isOpen ? null : i)}
+                                  className="w-full px-3.5 py-2.5 flex items-center justify-between text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 transition"
+                                >
+                                  <span>{grp.title}</span>
+                                  <ChevronDown
+                                    className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-emerald-600' : ''}`}
+                                  />
+                                </button>
+                                {isOpen && (
+                                  <div className="px-4 pb-3.5 pt-1 bg-slate-50/40">
+                                    <ol className="list-decimal list-inside space-y-1 text-[11px] text-slate-600 leading-relaxed">
+                                      {(grp.steps || []).map((st: string, idx: number) => (
+                                        <li key={idx} dangerouslySetInnerHTML={{ __html: st }} />
+                                      ))}
+                                    </ol>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>

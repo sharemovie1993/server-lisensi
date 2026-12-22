@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Copy,
   Check,
@@ -6,6 +7,8 @@ import {
   CheckCircle2,
   ExternalLink,
   Share2,
+  ChevronDown,
+  BookOpen,
 } from 'lucide-react';
 import { formatRupiah, type EduHostaBranding } from './types';
 
@@ -37,6 +40,8 @@ export default function EduHostaInvoiceStep({
   onCopyCode,
   onRefreshStatus,
 }: EduHostaInvoiceStepProps) {
+  const [openGuideIdx, setOpenGuideIdx] = useState<number | null>(null);
+
   const payInfo = invoiceDetail.paymentInstructions || {};
   const basePrice = Number(payInfo.base_price || 0);
   const isPkp = typeof payInfo.is_pkp === 'boolean' ? payInfo.is_pkp : brand.isPkp === true;
@@ -44,20 +49,24 @@ export default function EduHostaInvoiceStep({
   const ppnAmount = Number(payInfo.ppn_amount || 0);
   const adminFee = Number(payInfo.admin_fee || 0);
   const hasBreakdown = basePrice > 0;
+  const instructionGroups: any[] = Array.isArray(payInfo.instructions) ? payInfo.instructions : [];
 
   return (
     <div className="space-y-4">
+      {/* Total & Breakdown Card */}
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-start justify-between gap-3">
           <div>
             <div className="text-[11px] text-slate-500 font-semibold">Total Pembayaran</div>
-            <div className="text-xl font-black text-slate-900">{formatRupiah(invoiceDetail.amount)}</div>
+            <div className="text-2xl font-black text-slate-900 tracking-tight mt-0.5">
+              {formatRupiah(invoiceDetail.amount)}
+            </div>
             <div className="text-[11px] text-slate-500 mt-0.5">
-              Metode: <strong>{payInfo.payment_name || invoiceDetail.paymentMethod}</strong>
+              Metode: <strong className="text-slate-700">{payInfo.payment_name || invoiceDetail.paymentMethod}</strong>
             </div>
           </div>
           <span
-            className={`px-3 py-1 rounded-full text-xs font-bold border ${
+            className={`px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 ${
               invoiceDetail.status === 'paid'
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 : 'bg-amber-50 text-amber-700 border-amber-200'
@@ -68,27 +77,27 @@ export default function EduHostaInvoiceStep({
         </div>
 
         {hasBreakdown && (
-          <div className="pt-2.5 border-t border-slate-200/80 space-y-1 text-[11px] text-slate-600">
-            <div className="flex justify-between">
-              <span>{isPkp ? 'Harga Layanan (DPP)' : 'Harga Layanan'}</span>
-              <span className="font-semibold text-slate-800">{formatRupiah(basePrice)}</span>
+          <div className="pt-2.5 border-t border-slate-200/80 grid grid-cols-3 gap-2 text-[11px]">
+            <div>
+              <div className="text-slate-400">{isPkp ? 'DPP Layanan' : 'Harga Layanan'}</div>
+              <div className="font-bold text-slate-800 mt-0.5">{formatRupiah(basePrice)}</div>
             </div>
-            <div className="flex justify-between">
-              <span>{isPkp ? `PPN (${ppnRate}%)` : 'Pajak (Non-PKP)'}</span>
-              <span className="font-semibold text-slate-800">{isPkp ? formatRupiah(ppnAmount) : 'Rp 0'}</span>
+            <div>
+              <div className="text-slate-400">{isPkp ? `PPN (${ppnRate}%)` : 'Pajak (Non-PKP)'}</div>
+              <div className="font-bold text-slate-800 mt-0.5">{isPkp ? formatRupiah(ppnAmount) : 'Rp 0'}</div>
             </div>
-            <div className="flex justify-between">
-              <span>Biaya Admin Gateway</span>
-              <span className={adminFee === 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-slate-800'}>
-                {adminFee === 0 ? 'Rp 0 (Ditanggung EduHosta)' : `+ ${formatRupiah(adminFee)}`}
-              </span>
+            <div>
+              <div className="text-slate-400">Admin Gateway</div>
+              <div className={`font-bold mt-0.5 ${adminFee === 0 ? 'text-emerald-700' : 'text-slate-800'}`}>
+                {adminFee === 0 ? 'Rp 0 (Gratis)' : `+ ${formatRupiah(adminFee)}`}
+              </div>
             </div>
           </div>
         )}
       </div>
 
       {invoiceDetail.status === 'paid' ? (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-center space-y-2">
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 text-center space-y-2">
           <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
           <div className="text-sm font-bold text-emerald-900">Pembayaran Terverifikasi Lunas!</div>
           <p className="text-xs text-emerald-800">
@@ -103,54 +112,76 @@ export default function EduHostaInvoiceStep({
               <img
                 src={payInfo.qr_url}
                 alt="QRIS Payment"
-                className="w-48 h-48 mx-auto rounded-lg border border-slate-200 p-2 bg-white"
+                className="w-44 h-44 mx-auto rounded-lg border border-slate-200 p-2 bg-white"
               />
             </div>
           )}
 
           {payInfo.pay_code && (
-            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 flex items-center justify-between gap-3">
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-4 py-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[11px] font-semibold text-emerald-800">Nomor Virtual Account / Kode Bayar</div>
-                <div className="text-base font-black font-mono text-slate-900 tracking-wider mt-0.5">
+                <div className="text-lg font-black font-mono text-slate-900 tracking-wider mt-0.5 select-all">
                   {payInfo.pay_code}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => onCopyCode(payInfo.pay_code)}
-                className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 text-xs font-bold flex items-center gap-1 hover:bg-emerald-50 transition"
+                className="px-3.5 py-2 rounded-xl bg-white border border-emerald-300 text-emerald-800 text-xs font-bold flex items-center gap-1.5 hover:bg-emerald-50 transition shrink-0"
               >
                 {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedCode ? 'Tersalin' : 'Salin'}
+                {copiedCode ? 'Tersalin' : 'Salin VA'}
               </button>
             </div>
           )}
 
-          {Array.isArray(payInfo.instructions) && payInfo.instructions.length > 0 && (
-            <div className="space-y-2">
-              {payInfo.instructions.slice(0, 2).map((grp: any, i: number) => (
-                <div key={i} className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs">
-                  <div className="font-bold text-slate-800 mb-1.5">{grp.title}</div>
-                  <ol className="list-decimal list-inside space-y-1 text-slate-600">
-                    {(grp.steps || []).map((st: string, idx: number) => (
-                      <li key={idx} dangerouslySetInnerHTML={{ __html: st }} />
-                    ))}
-                  </ol>
-                </div>
-              ))}
+          {/* Collapsible Payment Instructions Accordion (keeps modal clean & airy) */}
+          {instructionGroups.length > 0 && (
+            <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-200 bg-white">
+              <div className="px-3.5 py-2.5 bg-slate-50/80 flex items-center gap-2 text-[11px] font-bold text-slate-600">
+                <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
+                Panduan Pembayaran ({instructionGroups.length} kanal)
+              </div>
+              {instructionGroups.map((grp: any, i: number) => {
+                const isOpen = openGuideIdx === i;
+                return (
+                  <div key={i}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenGuideIdx(isOpen ? null : i)}
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 transition"
+                    >
+                      <span>{grp.title}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-emerald-600' : ''}`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="px-4 pb-3.5 pt-1 bg-slate-50/40">
+                        <ol className="list-decimal list-inside space-y-1 text-[11px] text-slate-600 leading-relaxed">
+                          {(grp.steps || []).map((st: string, idx: number) => (
+                            <li key={idx} dangerouslySetInnerHTML={{ __html: st }} />
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </>
       )}
 
+      {/* Action Buttons — Always visible without deep scrolling */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
         <div className="flex flex-wrap items-center gap-2">
           <a
             href={invoiceDetail.pdfUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition"
+            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-xs"
           >
             <Download className="w-3.5 h-3.5" />
             Unduh PDF
@@ -172,7 +203,7 @@ export default function EduHostaInvoiceStep({
                   `📄 *PDF Invoice SPJ:*\n${pdfUrl}`;
                 window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
               }}
-              className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-1.5 transition"
+              className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-xs"
             >
               <Share2 className="w-3.5 h-3.5" />
               Kirim ke Bendahara (WA)
@@ -183,10 +214,10 @@ export default function EduHostaInvoiceStep({
               href={payInfo.checkout_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold flex items-center gap-1.5 transition"
+              className="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold flex items-center gap-1 transition"
             >
-              Halaman TriPay
-              <ExternalLink className="w-3.5 h-3.5" />
+              TriPay
+              <ExternalLink className="w-3 h-3" />
             </a>
           )}
         </div>
@@ -194,7 +225,7 @@ export default function EduHostaInvoiceStep({
           <button
             type="button"
             onClick={onRefreshStatus}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition"
+            className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             Cek Status
