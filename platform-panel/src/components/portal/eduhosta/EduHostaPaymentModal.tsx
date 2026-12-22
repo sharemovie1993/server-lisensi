@@ -118,10 +118,12 @@ export default function EduHostaPaymentModal({
         const res = await axios.get('/api/license/payment-channels', {
           params: { product_id: 'web-sekolah' },
         });
-        const list: PaymentChannel[] = res.data?.data || [];
+        const rawList: PaymentChannel[] = res.data?.data || [];
+        // EduHosta uses 100% Payment Gateway (TriPay VA / QRIS) — hide direct company bank transfer
+        const list = rawList.filter((c) => c.code.toUpperCase() !== 'MANUAL');
         setChannels(list);
         if (list.length > 0) {
-          const preferred = list.find((c) => c.code === 'QRIS') || list.find((c) => c.code === 'BRIVA') || list[0];
+          const preferred = list.find((c) => c.code === 'BRIVA') || list.find((c) => c.code === 'MANDIRIVA') || list.find((c) => c.code === 'QRIS') || list[0];
           setSelectedMethod(preferred.code);
         }
       } catch {
@@ -182,9 +184,21 @@ export default function EduHostaPaymentModal({
   };
 
   const selectedPlan = plans.find((p) => p.id === selectedPlanId);
+  const hasYearly = (selectedPlan?.priceYearly || 0) > 0;
+  const hasMonthly = (selectedPlan?.priceMonthly || 0) > 0;
+
+  useEffect(() => {
+    if (!selectedPlan) return;
+    if (!hasMonthly && selectedPeriod === 'monthly') {
+      setSelectedPeriod('yearly');
+    } else if (!hasYearly && hasMonthly && selectedPeriod === 'yearly') {
+      setSelectedPeriod('monthly');
+    }
+  }, [selectedPlan, hasMonthly, hasYearly, selectedPeriod]);
+
   const estimatedPrice = selectedPlan
-    ? selectedPeriod === 'monthly'
-      ? selectedPlan.priceMonthly || selectedPlan.priceYearly || selectedPlan.priceOnetime
+    ? selectedPeriod === 'monthly' && hasMonthly
+      ? selectedPlan.priceMonthly
       : selectedPlan.priceYearly || selectedPlan.priceMonthly * 12 || selectedPlan.priceOnetime
     : 0;
 
@@ -437,41 +451,47 @@ export default function EduHostaPaymentModal({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">Periode Perpanjangan</label>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPeriod('yearly')}
-                        className={`p-3 rounded-xl border text-left transition ${
-                          selectedPeriod === 'yearly'
-                            ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
-                            : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                        }`}
-                      >
-                        <div className="text-xs font-bold">1 Tahun (Rekomendasi SPJ)</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          {formatRupiah(selectedPlan?.priceYearly || 0)}
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPeriod('monthly')}
-                        className={`p-3 rounded-xl border text-left transition ${
-                          selectedPeriod === 'monthly'
-                            ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
-                            : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                        }`}
-                      >
-                        <div className="text-xs font-bold">1 Bulan</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          {formatRupiah(selectedPlan?.priceMonthly || 0)}
-                        </div>
-                      </button>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {newOrderMode ? 'Periode Layanan' : 'Periode Perpanjangan'}
+                    </label>
+                    <div className={`grid gap-2.5 ${hasYearly && hasMonthly ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                      {hasYearly && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPeriod('yearly')}
+                          className={`p-3 rounded-xl border text-left transition ${
+                            selectedPeriod === 'yearly'
+                              ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                              : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="text-xs font-bold">1 Tahun (Rekomendasi SPJ)</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {formatRupiah(selectedPlan?.priceYearly || 0)}
+                          </div>
+                        </button>
+                      )}
+                      {hasMonthly && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPeriod('monthly')}
+                          className={`p-3 rounded-xl border text-left transition ${
+                            selectedPeriod === 'monthly'
+                              ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                              : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="text-xs font-bold">1 Bulan</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {formatRupiah(selectedPlan?.priceMonthly || 0)}
+                          </div>
+                        </button>
+                      )}
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">Metode Pembayaran (TriPay / Transfer)</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">Metode Pembayaran (Payment Gateway TriPay)</label>
                     {loadingChannels ? (
                       <div className="text-xs text-slate-500 flex items-center gap-2 py-2">
                         <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
