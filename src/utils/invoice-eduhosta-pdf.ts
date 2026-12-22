@@ -35,21 +35,27 @@ function loadSuketImageBuffer(brand: ResolvedInvoiceBranding): Buffer | null {
   return loaded.buffer;
 }
 
+function cleanItemTitle(productName: string, planTitle: string): string {
+  const p = (productName || '').trim();
+  const t = (planTitle || '').trim();
+  if (!t) return p;
+  if (!p) return t;
+  const pWord = p.split(/\s+/).slice(0, 2).join(' ').toLowerCase();
+  if (pWord && t.toLowerCase().includes(pWord)) {
+    return t;
+  }
+  return `${p} — ${t}`;
+}
+
 /**
- * Dedicated Cloud-Hosting Style PDF Invoice Generator for EduHosta / Custom Brand Persona.
- * Distinct structure from Baraya Teknologi PDF:
- * - Minimalist white header with left vertical emerald accent stripe + brand mark
- * - Rubber-stamp status box on top-right
- * - 3-column metadata strip with highlighted Total Pill
- * - Dark-emerald table header with 4 columns & soft green spec pill
- * - Single bottom electronic verification strip (QR + signer + hash)
+ * Clean, minimal Cloud-Hosting PDF Invoice for EduHosta / Custom Brand Persona.
+ * Airy whitespace, single total summary, clean 2-column metadata, and crisp verification footer.
  */
 export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promise<Buffer> {
   const {
     invoiceNumber,
     cleanSchoolName: rawSchoolName,
     dateStr,
-    statusLabel,
     isPaid,
     isExpired = false,
     payMethodLabel,
@@ -58,15 +64,13 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
     planTitle,
     productDesc,
     planDuration,
-    capacityStr,
-    qtyLabel = '1 Portal Web',
+    qtyLabel = '1 Portal',
     planPrice,
     adminFee,
     totalPrice,
     verifyHash,
     servicePeriod,
     paidAtStr,
-    gatewayRef,
     isPkp = false,
     ppnLabel = 'PPN (11%)',
     ppnAmount = 'Rp 0',
@@ -103,16 +107,17 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
   });
   const logoBuffer = loadBrandLogoBuffer(b);
   const suketImageBuffer = loadSuketImageBuffer(b);
+  const attachSuket = !isPkp && Boolean(suketImageBuffer);
 
   return new Promise<Buffer>((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
-      margin: 40,
+      margin: 44,
       info: {
-        Title: `Billing Statement ${invoiceNumber} - ${b.brandName}`,
+        Title: `Invoice ${invoiceNumber} - ${b.brandName}`,
         Author: b.legalName,
-        Subject: `Electronic Billing Statement ${invoiceNumber}`,
-        Keywords: `${b.brandName},${b.legalName},${invoiceNumber},${verifyHash}`,
+        Subject: `Electronic Invoice ${invoiceNumber}`,
+        Keywords: `${b.brandName},${invoiceNumber},${verifyHash}`,
       },
     });
 
@@ -122,98 +127,76 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
     doc.on('error', reject);
 
     const pageW = doc.page.width;
-    const margin = 40;
+    const margin = 44;
     const contentW = pageW - margin * 2;
 
-    // ── 1. Minimalist White Header with Left Accent Stripe ──
+    // ── 1. Clean Minimal Header ──
     const topY = margin;
-    doc.rect(margin, topY, 4, 48).fill(primary);
-
-    const markX = margin + 14;
     if (logoBuffer) {
       try {
-        doc.image(logoBuffer, markX, topY + 2, { width: 40, height: 40 });
+        doc.image(logoBuffer, margin, topY, { width: 38, height: 38 });
       } catch {
-        doc.roundedRect(markX, topY + 2, 40, 40, 8).fill(primary);
-        doc.font('Helvetica-Bold').fontSize(15).fillColor('#ffffff').text(b.brandName.slice(0, 2).toUpperCase(), markX, topY + 15, { width: 40, align: 'center' });
+        doc.roundedRect(margin, topY, 38, 38, 8).fill(primary);
+        doc.font('Helvetica-Bold').fontSize(14).fillColor('#ffffff').text(b.brandName.slice(0, 2).toUpperCase(), margin, topY + 12, { width: 38, align: 'center' });
       }
     } else {
-      doc.roundedRect(markX, topY + 2, 40, 40, 8).fill(primary);
-      doc.font('Helvetica-Bold').fontSize(15).fillColor('#ffffff').text(b.brandName.slice(0, 2).toUpperCase(), markX, topY + 15, { width: 40, align: 'center' });
+      doc.roundedRect(margin, topY, 38, 38, 8).fill(primary);
+      doc.font('Helvetica-Bold').fontSize(14).fillColor('#ffffff').text(b.brandName.slice(0, 2).toUpperCase(), margin, topY + 12, { width: 38, align: 'center' });
     }
 
-    const brandTextX = markX + 50;
-    doc.font('Helvetica-Bold').fontSize(17).fillColor('#0f172a').text(b.brandName, brandTextX, topY + 1);
-    doc.font('Helvetica').fontSize(8.5).fillColor('#475569').text(b.tagline, brandTextX, topY + 21);
-    doc.font('Helvetica').fontSize(7.8).fillColor('#64748b').text(`${b.legalName}  •  ${b.email}  •  ${b.website}`, brandTextX, topY + 34);
+    const brandX = margin + 48;
+    doc.font('Helvetica-Bold').fontSize(16).fillColor('#0f172a').text(b.brandName, brandX, topY + 2);
+    doc.font('Helvetica').fontSize(8.2).fillColor('#64748b').text(`${b.legalName}  •  ${b.email}  •  ${b.website}`, brandX, topY + 22);
 
-    // Top-right Doc Number & Rubber Stamp
-    doc.font('Helvetica-Bold').fontSize(7.5).fillColor(primary).text('BILLING STATEMENT / INVOICE', margin, topY + 1, { width: contentW, align: 'right' });
-    doc.font('Courier-Bold').fontSize(12.5).fillColor('#0f172a').text(invoiceNumber, margin, topY + 13, { width: contentW, align: 'right' });
+    // Top-right Invoice Number & Clean Status Pill
+    doc.font('Helvetica-Bold').fontSize(8).fillColor('#64748b').text('INVOICE', margin, topY + 1, { width: contentW, align: 'right' });
+    doc.font('Courier-Bold').fontSize(12).fillColor('#0f172a').text(invoiceNumber, margin, topY + 13, { width: contentW, align: 'right' });
 
-    const stampText = isPaid ? 'LUNAS / PAID' : isExpired ? 'EXPIRED' : 'UNPAID';
-    const stampColor = isPaid ? '#059669' : isExpired ? '#64748b' : '#d97706';
+    const stampText = isPaid ? 'LUNAS' : isExpired ? 'EXPIRED' : 'UNPAID';
+    const stampColor = isPaid ? '#047857' : isExpired ? '#64748b' : '#b45309';
     const stampBg = isPaid ? '#ecfdf5' : isExpired ? '#f1f5f9' : '#fffbeb';
-    const stampW = 92;
+    const stampW = 68;
     const stampX = margin + contentW - stampW;
-    doc.roundedRect(stampX, topY + 30, stampW, 18, 4).lineWidth(1.3).fillAndStroke(stampBg, stampColor);
-    doc.font('Helvetica-Bold').fontSize(8).fillColor(stampColor).text(stampText, stampX, topY + 35, { width: stampW, align: 'center' });
+    doc.roundedRect(stampX, topY + 29, stampW, 16, 8).fill(stampBg);
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor(stampColor).text(stampText, stampX, topY + 33, { width: stampW, align: 'center' });
 
-    // Heavy Slate Divider under Header
-    const headerBottomY = topY + 60;
-    doc.moveTo(margin, headerBottomY).lineTo(margin + contentW, headerBottomY).lineWidth(1.6).strokeColor('#0f172a').stroke();
+    const headerBottomY = topY + 56;
+    doc.moveTo(margin, headerBottomY).lineTo(margin + contentW, headerBottomY).lineWidth(1).strokeColor('#e2e8f0').stroke();
 
-    // ── 2. 3-Column Metadata Strip ──
-    const metaY = headerBottomY + 16;
-    const col1W = contentW * 0.37;
-    const col2W = contentW * 0.35;
-    const col3W = contentW * 0.28;
-    const col2X = margin + col1W + 8;
-    const col3X = margin + col1W + col2W + 12;
+    // ── 2. Clean 2-Column Metadata (No Duplicate Total Box) ──
+    const metaY = headerBottomY + 18;
+    const halfW = contentW / 2;
 
-    // Col 1: Bill To
-    doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#64748b').text('TAGIHAN KEPADA (BILL TO)', margin, metaY);
-    doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#0f172a').text(cleanSchoolName, margin, metaY + 13, { width: col1W - 8 });
-    doc.font('Helvetica').fontSize(8.2).fillColor('#475569').text(`ID Layanan: ${licenseKey}`, margin, doc.y + 3, { width: col1W - 8 });
-    doc.text(`Tanggal Terbit: ${dateStr}`, margin, doc.y + 2);
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#94a3b8').text('DITAGIHKAN KEPADA', margin, metaY);
+    doc.font('Helvetica-Bold').fontSize(11).fillColor('#0f172a').text(cleanSchoolName, margin, metaY + 13, { width: halfW - 12 });
+    doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text(`ID Layanan: ${licenseKey}`, margin, doc.y + 3);
 
-    // Col 2: Service & Payment Info
-    doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#64748b').text('DETAIL LAYANAN & BAYAR', col2X, metaY);
-    let c2Y = metaY + 13;
-    doc.font('Helvetica').fontSize(8.2).fillColor('#475569');
-    if (servicePeriod) {
-      doc.text(`Periode: ${servicePeriod}`, col2X, c2Y, { width: col2W - 8 });
-      c2Y = doc.y + 2;
-    }
-    doc.text(`Kanal Bayar: ${payMethodLabel}`, col2X, c2Y, { width: col2W - 8 });
-    c2Y = doc.y + 2;
-    if (paidAtStr) {
-      doc.text(`Lunas: ${paidAtStr}`, col2X, c2Y, { width: col2W - 8 });
-      c2Y = doc.y + 2;
-    }
-    if (gatewayRef) {
-      doc.text(`Ref: ${gatewayRef}`, col2X, c2Y, { width: col2W - 8 });
+    const rightMetaX = margin + halfW;
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#94a3b8').text('DETAIL TAGIHAN', rightMetaX, metaY, { width: halfW, align: 'right' });
+    let rmy = metaY + 13;
+    const metaRightLines = [
+      `Tanggal Terbit: ${dateStr}`,
+      servicePeriod ? `Periode: ${servicePeriod}` : null,
+      `Metode: ${paymentName || payMethodLabel}`,
+      paidAtStr ? `Lunas: ${paidAtStr}` : null,
+    ].filter(Boolean) as string[];
+
+    doc.font('Helvetica').fontSize(8.5).fillColor('#475569');
+    for (const line of metaRightLines) {
+      doc.text(line, rightMetaX, rmy, { width: halfW, align: 'right' });
+      rmy += 13;
     }
 
-    // Col 3: Highlighted Total Pill
-    const pillW = col3W - 12;
-    doc.roundedRect(col3X, metaY, pillW, 50, 8).lineWidth(1).fillAndStroke('#f0fdf4', '#bbf7d0');
-    doc.font('Helvetica-Bold').fontSize(7.5).fillColor(primary).text(isPaid ? 'TOTAL DIBAYAR' : 'TOTAL TAGIHAN', col3X + 8, metaY + 10, { width: pillW - 16, align: 'right' });
-    doc.font('Helvetica-Bold').fontSize(13.5).fillColor(darkEmerald).text(totalPrice, col3X + 8, metaY + 24, { width: pillW - 16, align: 'right' });
-
-    const metaBottomY = metaY + 66;
-    doc.moveTo(margin, metaBottomY).lineTo(margin + contentW, metaBottomY).lineWidth(0.7).strokeColor('#e2e8f0').stroke();
-
-    // ── 3. Cloud Hosting 4-Column Table (Dark Emerald Header) ──
-    const tableY = metaBottomY + 16;
-    const wDesc = contentW * 0.56;
-    const wPer = contentW * 0.16;
+    // ── 3. Clean 4-Column Items Table ──
+    const tableY = Math.max(doc.y, rmy) + 22;
+    const wDesc = contentW * 0.58;
+    const wPer = contentW * 0.14;
     const wQty = contentW * 0.12;
     const wAmt = contentW * 0.16;
 
-    doc.roundedRect(margin, tableY, contentW, 25, 5).fill(darkEmerald);
-    doc.font('Helvetica-Bold').fontSize(8).fillColor('#ffffff');
-    doc.text('LAYANAN & SPESIFIKASI', margin + 10, tableY + 8, { width: wDesc - 12 });
+    doc.roundedRect(margin, tableY, contentW, 24, 5).fill(darkEmerald);
+    doc.font('Helvetica-Bold').fontSize(7.8).fillColor('#ffffff');
+    doc.text('DESKRIPSI LAYANAN', margin + 10, tableY + 8, { width: wDesc - 12 });
     doc.text('PERIODE', margin + wDesc, tableY + 8, { width: wPer });
     doc.text('QTY', margin + wDesc + wPer, tableY + 8, { width: wQty });
     doc.text('JUMLAH', margin + wDesc + wPer + wQty, tableY + 8, { width: wAmt - 10, align: 'right' });
@@ -224,16 +207,14 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
         ? items.map((it) => ({
             title: it.name,
             desc: it.desc,
-            spec: it.capacity,
             dur: it.duration,
             qty: it.quantity,
             price: `Rp ${it.price.toLocaleString('id-ID')}`,
           }))
         : [
             {
-              title: `${productName} — ${planTitle}`,
+              title: cleanItemTitle(productName, planTitle),
               desc: productDesc,
-              spec: capacityStr,
               dur: planDuration,
               qty: qtyLabel,
               price: planPrice,
@@ -241,10 +222,8 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
           ];
 
     for (const row of rows) {
-      doc.font('Helvetica-Bold').fontSize(10).fillColor('#0f172a').text(row.title, margin + 10, curY, { width: wDesc - 18 });
-      doc.font('Helvetica').fontSize(8.2).fillColor('#64748b').text(row.desc, margin + 10, doc.y + 3, { width: wDesc - 18 });
-      const specY = doc.y + 4;
-      doc.font('Helvetica-Bold').fontSize(7.8).fillColor(primary).text(`[ ${row.spec} ]`, margin + 10, specY, { width: wDesc - 18 });
+      doc.font('Helvetica-Bold').fontSize(9.8).fillColor('#0f172a').text(row.title, margin + 10, curY, { width: wDesc - 18 });
+      doc.font('Helvetica').fontSize(8.2).fillColor('#64748b').text(row.desc, margin + 10, doc.y + 4, { width: wDesc - 18, lineGap: 1.5 });
       const rowBottom = doc.y;
 
       doc.font('Helvetica').fontSize(8.5).fillColor('#334155').text(row.dur, margin + wDesc, curY, { width: wPer - 4 });
@@ -254,132 +233,118 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
         align: 'right',
       });
 
-      curY = Math.max(rowBottom, curY + 30) + 12;
+      curY = Math.max(rowBottom, curY + 28) + 14;
       doc.moveTo(margin, curY).lineTo(margin + contentW, curY).lineWidth(0.7).strokeColor('#e2e8f0').stroke();
-      curY += 10;
+      curY += 12;
     }
 
-    // ── 4. Bottom Payment Info Box + Summary ──
+    // ── 4. Concise Payment Note (Left) + Single Clean Totals (Right) ──
     const sumY = curY + 6;
-    const leftBoxW = contentW * 0.54;
-    const rightBoxW = contentW * 0.42;
-    const rightBoxX = margin + contentW - rightBoxW;
+    const leftW = contentW * 0.54;
+    const rightW = contentW * 0.40;
+    const rightX = margin + contentW - rightW;
 
-    const taxLine =
+    let ly = sumY;
+    if (!isPaid && (payCode || paymentUrl)) {
+      doc.font('Helvetica-Bold').fontSize(8).fillColor('#0f172a').text('PEMBAYARAN ONLINE (PAYMENT GATEWAY)', margin, ly);
+      ly += 13;
+      if (payCode) {
+        doc.font('Helvetica').fontSize(8.2).fillColor('#475569').text(`${paymentName || payMethodLabel}:`, margin, ly);
+        ly += 11;
+        doc.font('Courier-Bold').fontSize(11.5).fillColor(darkEmerald).text(payCode, margin, ly);
+        ly += 15;
+        if (expiredAtStr) {
+          doc.font('Helvetica').fontSize(7.5).fillColor('#64748b').text(`Berlaku hingga ${expiredAtStr}`, margin, ly);
+          ly += 12;
+        }
+      }
+      if (paymentUrl) {
+        doc.font('Helvetica').fontSize(7.8).fillColor('#475569').text('Bayar / ganti bank VA kapan saja:', margin, ly);
+        ly += 10;
+        doc.font('Helvetica-Bold').fontSize(8).fillColor(primary).text(paymentUrl, margin, ly, { width: leftW });
+        ly = doc.y + 10;
+      }
+    }
+
+    // Concise 2-line Tax & SPJ Notice
+    const taxShort =
       b.taxStatusNote ||
       (isPkp
-        ? `Status Pajak: Pengusaha Kena Pajak (PKP) — Termasuk ${ppnLabel} (Faktur Pajak tersedia).`
-        : 'Status Pajak: Penyedia Non-PKP (tidak memungut PPN sesuai ketentuan UU PPN).');
-    const npwpLine = b.npwp ? `NPWP Penyedia: ${b.npwp}` : '';
-    const attachSuket = !isPkp && Boolean(suketImageBuffer);
-    const suketLine = attachSuket
-      ? 'Lampiran: Surat Keterangan PP 55/2022 (UMKM) terlampir pada Halaman 2.'
-      : !isPkp && b.suketUrl
-      ? `Lampiran Suket PP 55/2022: ${b.suketUrl}`
-      : '';
-    const gwLine = b.paymentGatewayNote ? `\n${b.paymentGatewayNote}` : '';
-    const unpaidVaLine = !isPaid && payCode
-      ? `Virtual Account (${paymentName || payMethodLabel}): ${payCode}${expiredAtStr ? ` (berlaku s/d ${expiredAtStr})` : ''}`
-      : '';
-    const unpaidLinkLine = !isPaid && paymentUrl
-      ? `Bayar / Perbarui VA Online: ${paymentUrl}`
-      : '';
-    const infoBoxH = !isPaid && (unpaidVaLine || unpaidLinkLine) ? 132 : (suketLine || npwpLine ? 112 : 94);
-
-    doc.roundedRect(margin, sumY, leftBoxW, infoBoxH, 8).lineWidth(0.8).fillAndStroke(!isPaid ? '#f0fdf4' : '#f8fafc', !isPaid ? '#86efac' : '#e2e8f0');
-    doc.font('Helvetica-Bold').fontSize(7.8).fillColor('#0f172a').text(
-      !isPaid ? 'INSTRUKSI PEMBAYARAN GATEWAY & PAJAK SPJ' : 'INFORMASI PEMBAYARAN & PAJAK SPJ',
-      margin + 12,
-      sumY + 10
+        ? `PKP — Termasuk ${ppnLabel}${b.npwp ? ` • NPWP ${b.npwp}` : ''}`
+        : `Non-PKP (Tanpa PPN)${b.npwp ? ` • NPWP ${b.npwp}` : ''}${attachSuket ? ' • Suket UMKM Hal. 2' : ''}`);
+    doc.font('Helvetica').fontSize(7.6).fillColor('#64748b').text(taxShort, margin, ly, { width: leftW });
+    doc.text(
+      `Pembayaran via TriPay (PT Trijaya Digital Grup). Sah untuk SPJ tanpa tanda tangan basah (UU ITE).`,
+      margin,
+      doc.y + 3,
+      { width: leftW }
     );
-    const infoLines = [
-      unpaidVaLine,
-      unpaidLinkLine,
-      `Status: ${statusLabel} via ${paymentName || payMethodLabel}.${gwLine}`,
-      [taxLine, npwpLine].filter(Boolean).join('  •  '),
-      suketLine,
-      `Dokumen tagihan elektronik sah untuk SPJ lembaga tanpa tanda tangan basah (UU ITE No. 11/2008).`,
-    ]
-      .filter(Boolean)
-      .join('\n');
-    doc
-      .font('Helvetica')
-      .fontSize(7.5)
-      .fillColor('#334155')
-      .text(infoLines, margin + 12, sumY + 23, { width: leftBoxW - 24, lineGap: 2 });
+    const leftBottomY = doc.y;
 
-    let ry = sumY + 4;
-    const addSummaryRow = (lbl: string, val: string, isGreen = false) => {
-      doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text(lbl, rightBoxX + 8, ry);
-      doc.font('Helvetica-Bold').fontSize(8.5).fillColor(isGreen ? '#059669' : '#0f172a').text(val, rightBoxX + 8, ry, {
-        width: rightBoxW - 16,
+    // Right Totals
+    let ry = sumY;
+    const addRow = (lbl: string, val: string, green = false) => {
+      doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text(lbl, rightX, ry);
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor(green ? '#059669' : '#0f172a').text(val, rightX, ry, {
+        width: rightW,
         align: 'right',
       });
-      ry += 18;
+      ry += 17;
     };
 
-    addSummaryRow(isPkp ? 'Subtotal (DPP)' : 'Subtotal Layanan', planPrice);
-    if (adminFee && adminFee !== 'Rp 0') addSummaryRow('Biaya Gateway / Admin', adminFee);
-    if (isPkp) addSummaryRow(ppnLabel, ppnAmount);
-    if (discountAmount && discountAmount !== 'Rp 0') addSummaryRow('Diskon', `- ${discountAmount}`, true);
+    addRow(isPkp ? 'Subtotal (DPP)' : 'Subtotal', planPrice);
+    if (adminFee && adminFee !== 'Rp 0') addRow('Biaya Gateway', adminFee);
+    if (isPkp) addRow(ppnLabel, ppnAmount);
+    if (discountAmount && discountAmount !== 'Rp 0') addRow('Diskon', `- ${discountAmount}`, true);
 
     ry += 4;
-    doc.roundedRect(rightBoxX, ry, rightBoxW, 28, 7).lineWidth(1).fillAndStroke('#ecfdf5', '#6ee7b7');
-    doc.font('Helvetica-Bold').fontSize(10.5).fillColor(darkEmerald).text('TOTAL', rightBoxX + 10, ry + 8);
-    doc.text(totalPrice, rightBoxX + 10, ry + 8, { width: rightBoxW - 20, align: 'right' });
+    doc.moveTo(rightX, ry).lineTo(rightX + rightW, ry).lineWidth(1).strokeColor('#cbd5e1').stroke();
+    ry += 10;
+    doc.font('Helvetica-Bold').fontSize(11).fillColor('#0f172a').text('TOTAL', rightX, ry);
+    doc.font('Helvetica-Bold').fontSize(12).fillColor(darkEmerald).text(totalPrice, rightX, ry - 1, {
+      width: rightW,
+      align: 'right',
+    });
 
-    // ── 5. Electronic Verification Strip (Single Clean Full-Width Bar) ──
-    const verY = Math.max(sumY + infoBoxH + 16, ry + 44);
-    doc.roundedRect(margin, verY, contentW, 66, 8).lineWidth(0.8).fillAndStroke('#ffffff', '#cbd5e1');
-    doc.image(qrBuffer, margin + 10, verY + 8, { width: 50, height: 50 });
+    // ── 5. Sleek Borderless Electronic Verification Footer ──
+    const verY = Math.max(leftBottomY, ry + 26) + 28;
+    doc.moveTo(margin, verY).lineTo(margin + contentW, verY).lineWidth(0.7).strokeColor('#e2e8f0').stroke();
 
-    const vTextX = margin + 70;
-    doc.font('Helvetica-Bold').fontSize(7.5).fillColor(primary).text('✓ VERIFIED ELECTRONIC BILLING STATEMENT', vTextX, verY + 12);
-    doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#0f172a').text(resolvedSignerName, vTextX, verY + 25);
+    const qrY = verY + 14;
+    doc.image(qrBuffer, margin, qrY, { width: 48, height: 48 });
+
+    const vTextX = margin + 58;
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor(primary).text('VERIFIED ELECTRONIC INVOICE', vTextX, qrY + 4);
+    doc.font('Helvetica-Bold').fontSize(9).fillColor('#0f172a').text(resolvedSignerName, vTextX, qrY + 16);
     doc.font('Helvetica').fontSize(8).fillColor('#64748b').text(
       `${resolvedSignerRole}${signedAtStr ? `  •  ${signedAtStr}` : ''}`,
       vTextX,
-      verY + 39
+      qrY + 29
     );
 
-    doc.font('Helvetica').fontSize(7.5).fillColor('#64748b').text('Signature Hash (HMAC-SHA256)', margin, verY + 14, { width: contentW - 14, align: 'right' });
-    doc.font('Courier-Bold').fontSize(9.5).fillColor('#0f172a').text(verifyHash, margin, verY + 26, { width: contentW - 14, align: 'right' });
-    doc.font('Helvetica').fontSize(7.2).fillColor('#64748b').text(`Verifikasi: ${b.website}`, margin, verY + 41, { width: contentW - 14, align: 'right' });
+    doc.font('Helvetica').fontSize(7.5).fillColor('#94a3b8').text('SHA-256 VERIFICATION', margin, qrY + 8, { width: contentW, align: 'right' });
+    doc.font('Courier-Bold').fontSize(9.5).fillColor('#0f172a').text(verifyHash, margin, qrY + 20, { width: contentW, align: 'right' });
+    doc.font('Helvetica').fontSize(7.5).fillColor('#64748b').text(`Scan QR • ${b.website}`, margin, qrY + 34, { width: contentW, align: 'right' });
 
-    // ── 6. Minimalist 1-Line Cloud Footer ──
-    const footY = doc.page.height - 54;
-    doc.moveTo(margin, footY - 8).lineTo(margin + contentW, footY - 8).lineWidth(0.5).strokeColor('#e2e8f0').stroke();
-    doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#475569').text(`${b.legalName} — ${b.tagline}`, margin, footY);
-    doc.font('Helvetica').fontSize(7.5).fillColor('#64748b').text(`${b.email}  •  ${b.website}`, margin, footY, { width: contentW, align: 'right' });
-
-    // ── 7. Optional Page 2: Attached Suket PP 55/2022 (UMKM) Image (Non-PKP mode) ──
+    // ── 6. Optional Page 2: Attached Suket PP 55/2022 (UMKM) Image (Non-PKP mode) ──
     if (attachSuket && suketImageBuffer) {
-      doc.addPage({ size: 'A4', margin: 40 });
-      doc.rect(margin, margin, 4, 34).fill(primary);
-      doc.font('Helvetica-Bold').fontSize(12).fillColor('#0f172a').text('LAMPIRAN INVOICE — SURAT KETERANGAN PP 55/2022 (UMKM)', margin + 14, margin + 2);
-      doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text(
-        `Lampiran resmi untuk Invoice ${invoiceNumber} • ${b.legalName}${b.npwp ? ` • NPWP: ${b.npwp}` : ''}`,
-        margin + 14,
-        margin + 19
+      doc.addPage({ size: 'A4', margin: 44 });
+      doc.font('Helvetica-Bold').fontSize(11).fillColor('#0f172a').text('LAMPIRAN INVOICE — SURAT KETERANGAN PP 55/2022 (UMKM)', margin, margin);
+      doc.font('Helvetica').fontSize(8.2).fillColor('#64748b').text(
+        `Invoice ${invoiceNumber} • ${b.legalName}${b.npwp ? ` • NPWP: ${b.npwp}` : ''}`,
+        margin,
+        margin + 16
       );
-      doc.moveTo(margin, margin + 42).lineTo(margin + contentW, margin + 42).lineWidth(1).strokeColor('#cbd5e1').stroke();
+      doc.moveTo(margin, margin + 32).lineTo(margin + contentW, margin + 32).lineWidth(0.8).strokeColor('#cbd5e1').stroke();
 
       try {
         const availW = contentW;
-        const availH = doc.page.height - margin * 2 - 70;
-        doc.image(suketImageBuffer, margin, margin + 54, {
+        const availH = doc.page.height - margin * 2 - 64;
+        doc.image(suketImageBuffer, margin, margin + 44, {
           fit: [availW, availH],
           align: 'center',
         });
       } catch {}
-
-      const p2FootY = doc.page.height - 44;
-      doc.font('Helvetica').fontSize(7.5).fillColor('#64748b').text(
-        `Halaman 2/2 — Lampiran Pajak SPJ (${invoiceNumber}) • ${b.legalName}`,
-        margin,
-        p2FootY,
-        { width: contentW, align: 'center' }
-      );
     }
 
     doc.end();
