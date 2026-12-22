@@ -351,10 +351,23 @@ export default function EduHostaDashboard({
       {/* Invoices Tab */}
       {activeTab === 'invoices' && (
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
-          <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-            <FileText className="w-4 h-4 text-emerald-600" />
-            Riwayat Tagihan &amp; Dokumen SPJ ({invoices.length})
-          </h3>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <FileText className="w-4 h-4 text-emerald-600" />
+              Riwayat Tagihan &amp; Dokumen SPJ ({invoices.length})
+            </h3>
+            {brand.suketUrl && (
+              <a
+                href={brand.suketUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold inline-flex items-center gap-1.5 self-start sm:self-center transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Unduh Suket PP 55/2022 (UMKM)
+              </a>
+            )}
+          </div>
 
           {invoices.length === 0 ? (
             <div className="text-center py-8 text-xs text-slate-500">

@@ -239,13 +239,17 @@ export const registerProductRoutes = (fastify: FastifyInstance) => {
         fs.mkdirSync(uploadsDir, { recursive: true });
       }
 
-      const match = base64Data.match(/^data:image\/([a-zA-Z0-9]+);base64,(.+)$/);
+      const matchImg = base64Data.match(/^data:image\/([a-zA-Z0-9]+);base64,(.+)$/);
+      const matchPdf = base64Data.match(/^data:application\/pdf;base64,(.+)$/);
       let ext = 'png';
       let rawData = base64Data;
 
-      if (match) {
-        ext = match[1] === 'jpeg' ? 'jpg' : match[1];
-        rawData = match[2];
+      if (matchImg) {
+        ext = matchImg[1] === 'jpeg' ? 'jpg' : matchImg[1];
+        rawData = matchImg[2];
+      } else if (matchPdf) {
+        ext = 'pdf';
+        rawData = matchPdf[1];
       }
 
       const safeName = (fileName || 'product_' + Date.now()).toLowerCase().replace(/[^a-z0-9_-]/g, '_') + '_' + Date.now() + '.' + ext;

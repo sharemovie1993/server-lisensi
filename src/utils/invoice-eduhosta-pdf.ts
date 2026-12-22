@@ -5,20 +5,34 @@ import path from 'path';
 import type { InvoiceTemplateData } from './invoice-template';
 import { DEFAULT_INVOICE_BRANDING, type ResolvedInvoiceBranding } from './invoice-branding';
 
-function loadBrandLogoBuffer(brand: ResolvedInvoiceBranding): Buffer | null {
-  if (!brand.logoUrl) return null;
-  const match = brand.logoUrl.match(/\/uploads\/products\/([a-zA-Z0-9._-]+)$/);
+function loadUploadedFileBuffer(urlStr: string | null): { buffer: Buffer; ext: string } | null {
+  if (!urlStr) return null;
+  const match = urlStr.match(/\/uploads\/products\/([a-zA-Z0-9._-]+)$/);
   if (!match) return null;
+  const filename = match[1];
+  const ext = path.extname(filename).toLowerCase();
   const candidates = [
-    path.join(__dirname, '../../public/uploads/products', match[1]),
-    path.join(process.cwd(), 'public/uploads/products', match[1]),
+    path.join(__dirname, '../../public/uploads/products', filename),
+    path.join(process.cwd(), 'public/uploads/products', filename),
   ];
   for (const p of candidates) {
     try {
-      if (fs.existsSync(p)) return fs.readFileSync(p);
+      if (fs.existsSync(p)) return { buffer: fs.readFileSync(p), ext };
     } catch {}
   }
   return null;
+}
+
+function loadBrandLogoBuffer(brand: ResolvedInvoiceBranding): Buffer | null {
+  const loaded = loadUploadedFileBuffer(brand.logoUrl);
+  if (!loaded || loaded.ext === '.pdf') return null;
+  return loaded.buffer;
+}
+
+function loadSuketImageBuffer(brand: ResolvedInvoiceBranding): Buffer | null {
+  const loaded = loadUploadedFileBuffer(brand.suketUrl);
+  if (!loaded || loaded.ext === '.pdf') return null;
+  return loaded.buffer;
 }
 
 /**
@@ -84,6 +98,7 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
     color: { dark: '#0f172a', light: '#ffffff' },
   });
   const logoBuffer = loadBrandLogoBuffer(b);
+  const suketImageBuffer = loadSuketImageBuffer(b);
 
   return new Promise<Buffer>((resolve, reject) => {
     const doc = new PDFDocument({
@@ -246,19 +261,31 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
     const rightBoxW = contentW * 0.42;
     const rightBoxX = margin + contentW - rightBoxW;
 
-    doc.roundedRect(margin, sumY, leftBoxW, 88, 8).lineWidth(0.8).fillAndStroke('#f8fafc', '#e2e8f0');
-    doc.font('Helvetica-Bold').fontSize(7.8).fillColor('#0f172a').text('INFORMASI PEMBAYARAN & SPJ', margin + 12, sumY + 11);
+    const taxLine = b.taxStatusNote || (!isPkp ? 'Status Pajak: Penyedia Non-PKP (tidak memungut PPN sesuai ketentuan UU PPN).' : 'Status Pajak: PKP.');
+    const npwpLine = b.npwp ? `NPWP Penyedia: ${b.npwp}` : '';
+    const suketLine = suketImageBuffer
+      ? 'Lampiran: Surat Keterangan PP 55/2022 (UMKM) terlampir pada Halaman 2.'
+      : b.suketUrl
+      ? `Lampiran Suket PP 55/2022: ${b.suketUrl}`
+      : '';
     const gwLine = b.paymentGatewayNote ? `\n${b.paymentGatewayNote}` : '';
+    const infoBoxH = suketLine || npwpLine ? 112 : 94;
+
+    doc.roundedRect(margin, sumY, leftBoxW, infoBoxH, 8).lineWidth(0.8).fillAndStroke('#f8fafc', '#e2e8f0');
+    doc.font('Helvetica-Bold').fontSize(7.8).fillColor('#0f172a').text('INFORMASI PEMBAYARAN & PAJAK SPJ', margin + 12, sumY + 10);
+    const infoLines = [
+      `Status: ${statusLabel} via ${payMethodLabel}.${gwLine}`,
+      [taxLine, npwpLine].filter(Boolean).join('  •  '),
+      suketLine,
+      `Dokumen tagihan elektronik sah untuk SPJ lembaga tanpa tanda tangan basah (UU ITE No. 11/2008).`,
+    ]
+      .filter(Boolean)
+      .join('\n');
     doc
       .font('Helvetica')
-      .fontSize(7.8)
+      .fontSize(7.6)
       .fillColor('#475569')
-      .text(
-        `Status: ${statusLabel} via ${payMethodLabel}.${gwLine}\n\nDokumen tagihan elektronik ini diterbitkan otomatis oleh ${b.legalName} dan sah untuk keperluan SPJ lembaga tanpa tanda tangan basah (UU ITE No. 11/2008).`,
-        margin + 12,
-        sumY + 24,
-        { width: leftBoxW - 24 }
-      );
+      .text(infoLines, margin + 12, sumY + 23, { width: leftBoxW - 24, lineGap: 2 });
 
     let ry = sumY + 4;
     const addSummaryRow = (lbl: string, val: string, isGreen = false) => {
@@ -281,7 +308,7 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
     doc.text(totalPrice, rightBoxX + 10, ry + 8, { width: rightBoxW - 20, align: 'right' });
 
     // ── 5. Electronic Verification Strip (Single Clean Full-Width Bar) ──
-    const verY = Math.max(sumY + 104, ry + 44);
+    const verY = Math.max(sumY + infoBoxH + 16, ry + 44);
     doc.roundedRect(margin, verY, contentW, 66, 8).lineWidth(0.8).fillAndStroke('#ffffff', '#cbd5e1');
     doc.image(qrBuffer, margin + 10, verY + 8, { width: 50, height: 50 });
 
@@ -303,6 +330,36 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
     doc.moveTo(margin, footY - 8).lineTo(margin + contentW, footY - 8).lineWidth(0.5).strokeColor('#e2e8f0').stroke();
     doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#475569').text(`${b.legalName} — ${b.tagline}`, margin, footY);
     doc.font('Helvetica').fontSize(7.5).fillColor('#64748b').text(`${b.email}  •  ${b.website}`, margin, footY, { width: contentW, align: 'right' });
+
+    // ── 7. Optional Page 2: Attached Suket PP 55/2022 (UMKM) Image ──
+    if (suketImageBuffer) {
+      doc.addPage({ size: 'A4', margin: 40 });
+      doc.rect(margin, margin, 4, 34).fill(primary);
+      doc.font('Helvetica-Bold').fontSize(12).fillColor('#0f172a').text('LAMPIRAN INVOICE — SURAT KETERANGAN PP 55/2022 (UMKM)', margin + 14, margin + 2);
+      doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text(
+        `Lampiran resmi untuk Invoice ${invoiceNumber} • ${b.legalName}${b.npwp ? ` • NPWP: ${b.npwp}` : ''}`,
+        margin + 14,
+        margin + 19
+      );
+      doc.moveTo(margin, margin + 42).lineTo(margin + contentW, margin + 42).lineWidth(1).strokeColor('#cbd5e1').stroke();
+
+      try {
+        const availW = contentW;
+        const availH = doc.page.height - margin * 2 - 70;
+        doc.image(suketImageBuffer, margin, margin + 54, {
+          fit: [availW, availH],
+          align: 'center',
+        });
+      } catch {}
+
+      const p2FootY = doc.page.height - 44;
+      doc.font('Helvetica').fontSize(7.5).fillColor('#64748b').text(
+        `Halaman 2/2 — Lampiran Pajak SPJ (${invoiceNumber}) • ${b.legalName}`,
+        margin,
+        p2FootY,
+        { width: contentW, align: 'center' }
+      );
+    }
 
     doc.end();
   });

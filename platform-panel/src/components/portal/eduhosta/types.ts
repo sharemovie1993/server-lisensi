@@ -7,6 +7,9 @@ export interface EduHostaBranding {
   primaryColor: string;
   accentColor: string;
   paymentGatewayNote?: string | null;
+  npwp?: string | null;
+  taxStatusNote?: string | null;
+  suketUrl?: string | null;
 }
 
 export interface EduHostaPlan {

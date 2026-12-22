@@ -15,6 +15,9 @@ export const EDUHOSTA_PRESET: ProductBranding = {
   signerName: 'Billing & Finance Department',
   signerRole: 'EduHosta Cloud Services',
   paymentGatewayNote: 'Pembayaran resmi diproses melalui Payment Gateway TriPay (PT Trijaya Digital Grup).',
+  taxStatusNote: 'Status Pajak: Penyedia Non-PKP (tidak memungut PPN sesuai ketentuan UU PPN).',
+  npwp: '',
+  suketUrl: '',
   footerNote: '',
   defaultProductDesc:
     'Layanan Managed Cloud Web Hosting untuk website resmi sekolah, termasuk sertifikat SSL/HTTPS, backup otomatis, optimasi performa, integrasi portal, dan pemeliharaan server.',
@@ -32,6 +35,9 @@ export const EMPTY_BRANDING: ProductBranding = {
   signerName: '',
   signerRole: '',
   paymentGatewayNote: '',
+  taxStatusNote: '',
+  npwp: '',
+  suketUrl: '',
   footerNote: '',
   defaultProductDesc: '',
 };
@@ -56,6 +62,45 @@ export default function ProductBrandingEditor({
   onResetBranding,
 }: ProductBrandingEditorProps) {
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [isUploadingSuket, setIsUploadingSuket] = useState(false);
+
+  const handleSuketFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Ukuran file maksimal 5MB');
+      return;
+    }
+    setIsUploadingSuket(true);
+    try {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const base64Data = reader.result as string;
+          const res = await apiClient.post('/api/admin/upload-product-image', {
+            fileName: file.name,
+            base64Data,
+          });
+          if (res.data?.success && res.data?.imageUrl) {
+            onChangeBranding((prev) => ({ ...prev, suketUrl: res.data.imageUrl }));
+          } else {
+            alert(res.data?.message || 'Gagal mengunggah file Suket');
+          }
+        } catch (err: any) {
+          alert(err.response?.data?.message || 'Gagal mengunggah file Suket');
+        } finally {
+          setIsUploadingSuket(false);
+        }
+      };
+      reader.onerror = () => {
+        alert('Gagal membaca file Suket');
+        setIsUploadingSuket(false);
+      };
+      reader.readAsDataURL(file);
+    } catch {
+      setIsUploadingSuket(false);
+    }
+  };
 
   const handleLogoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -299,6 +344,48 @@ export default function ProductBrandingEditor({
                 onChange={(e) => onChangeBranding((prev) => ({ ...prev, paymentGatewayNote: e.target.value }))}
                 className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
               />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">NPWP Penyedia (Opsional)</label>
+              <input
+                type="text"
+                placeholder="00.000.000.0-000.000"
+                value={branding.npwp || ''}
+                onChange={(e) => onChangeBranding((prev) => ({ ...prev, npwp: e.target.value }))}
+                className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white font-mono text-xs focus:border-teal-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Status Pajak (Non-PKP / PKP)</label>
+              <input
+                type="text"
+                placeholder="Status Pajak: Penyedia Non-PKP (tidak memungut PPN)."
+                value={branding.taxStatusNote || ''}
+                onChange={(e) => onChangeBranding((prev) => ({ ...prev, taxStatusNote: e.target.value }))}
+                className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">
+                Lampiran Suket PP 55/2022 UMKM (Upload PNG/JPG untuk Hal. 2 PDF Invoice, atau PDF)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  placeholder="URL file Suket PP 55/2022 (PNG/JPG otomatis masuk Halaman 2 PDF Invoice)"
+                  value={branding.suketUrl || ''}
+                  onChange={(e) => onChangeBranding((prev) => ({ ...prev, suketUrl: e.target.value }))}
+                  className="flex-1 h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
+                />
+                <label className="h-10 px-3 bg-teal-700 hover:bg-teal-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                  <Upload className="w-3.5 h-3.5" />
+                  {isUploadingSuket ? 'Upload...' : 'Upload Suket'}
+                  <input type="file" accept="image/*,.pdf,application/pdf" onChange={handleSuketFileChange} className="hidden" />
+                </label>
+              </div>
+              <p className="text-[10px] text-slate-500 mt-1">
+                Tip: Upload hasil screenshot/export <strong>PNG/JPG</strong> Suket PP 55/2022 agar otomatis tergabung menjadi <strong>Halaman 2</strong> di dalam file PDF Invoice SPJ.
+              </p>
             </div>
             <div className="sm:col-span-2">
               <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Deskripsi Layanan Default (Tabel Item Invoice)</label>

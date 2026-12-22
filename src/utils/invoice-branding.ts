@@ -23,6 +23,9 @@ export interface InvoiceBrandingConfig {
   paymentGatewayNote?: string;
   footerNote?: string;
   defaultProductDesc?: string;
+  npwp?: string;
+  taxStatusNote?: string;
+  suketUrl?: string;
 }
 
 export interface ResolvedInvoiceBranding {
@@ -40,6 +43,9 @@ export interface ResolvedInvoiceBranding {
   paymentGatewayNote: string | null;
   footerNote: string | null;
   defaultProductDesc: string | null;
+  npwp: string | null;
+  taxStatusNote: string | null;
+  suketUrl: string | null;
 }
 
 export const DEFAULT_INVOICE_BRANDING: ResolvedInvoiceBranding = {
@@ -57,6 +63,9 @@ export const DEFAULT_INVOICE_BRANDING: ResolvedInvoiceBranding = {
   paymentGatewayNote: null,
   footerNote: null,
   defaultProductDesc: null,
+  npwp: null,
+  taxStatusNote: null,
+  suketUrl: null,
 };
 
 export const EDUHOSTA_BRANDING_PRESET: InvoiceBrandingConfig = {
@@ -70,6 +79,7 @@ export const EDUHOSTA_BRANDING_PRESET: InvoiceBrandingConfig = {
   signerName: 'Billing & Finance Department',
   signerRole: 'EduHosta Cloud Services',
   paymentGatewayNote: 'Pembayaran resmi diproses melalui Payment Gateway TriPay (PT Trijaya Digital Grup).',
+  taxStatusNote: 'Status Pajak: Penyedia Non-PKP (tidak memungut PPN sesuai ketentuan UU PPN).',
   defaultProductDesc:
     'Layanan Managed Cloud Web Hosting untuk website resmi sekolah, termasuk sertifikat SSL/HTTPS, backup otomatis, optimasi performa, integrasi portal, dan pemeliharaan server.',
 };
@@ -120,6 +130,9 @@ export function sanitizeBrandingPayload(raw: unknown): InvoiceBrandingConfig | n
     paymentGatewayNote: cleanText(src.paymentGatewayNote, 240),
     footerNote: cleanText(src.footerNote, 240),
     defaultProductDesc: cleanText(src.defaultProductDesc, 400),
+    npwp: cleanText(src.npwp, 60),
+    taxStatusNote: cleanText(src.taxStatusNote, 240),
+    suketUrl: cleanText(src.suketUrl, 300),
   };
 
   // Strip undefined keys
@@ -173,5 +186,8 @@ export function resolveInvoiceBranding(
     paymentGatewayNote: custom.paymentGatewayNote || null,
     footerNote: custom.footerNote || null,
     defaultProductDesc: custom.defaultProductDesc || null,
+    npwp: custom.npwp || null,
+    taxStatusNote: custom.taxStatusNote || null,
+    suketUrl: custom.suketUrl || null,
   };
 }

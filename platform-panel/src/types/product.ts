@@ -12,6 +12,9 @@ export interface ProductBranding {
   paymentGatewayNote?: string;
   footerNote?: string;
   defaultProductDesc?: string;
+  npwp?: string;
+  taxStatusNote?: string;
+  suketUrl?: string;
 }
 
 export interface Product {

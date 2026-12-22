@@ -58,6 +58,8 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
 
   const resolvedSignerName = signerName || b.signerName;
   const resolvedSignerRole = signerRole || b.signerRole;
+  const taxStatusLine = b.taxStatusNote || (!isPkp ? 'Status Pajak: Penyedia Non-PKP (tidak memungut PPN sesuai ketentuan UU PPN).' : 'Status Pajak: PKP.');
+  const isSuketImage = Boolean(b.suketUrl && /\.(png|jpe?g|webp)$/i.test(b.suketUrl));
 
   return `<!DOCTYPE html>
 <html lang="id">
@@ -474,9 +476,11 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
     <!-- Summary & Payment Notice -->
     <div class="summary-grid">
       <div class="pay-info-box">
-        <div class="box-h">Informasi Pembayaran &amp; Keterangan SPJ</div>
+        <div class="box-h">Informasi Pembayaran &amp; Pajak SPJ</div>
         <p>Status: <strong>${statusLabel}</strong> via <strong>${payMethodLabel}</strong>.</p>
         ${b.paymentGatewayNote ? `<p style="margin-top:4px;">${b.paymentGatewayNote}</p>` : ''}
+        <p style="margin-top:6px;color:#065f46;font-weight:600;">${taxStatusLine}${b.npwp ? ` &bull; NPWP: ${b.npwp}` : ''}</p>
+        ${b.suketUrl ? `<p style="margin-top:4px;font-size:10.5px;">Lampiran Suket PP 55/2022: ${isSuketImage ? '<strong>Terlampir pada Halaman 2</strong>' : `<a href="${b.suketUrl}" target="_blank" style="color:${primary};font-weight:700;">Unduh Suket UMKM</a>`}</p>` : ''}
         <p style="margin-top:8px;font-size:10px;color:#64748b;">
           Dokumen tagihan elektronik ini diterbitkan otomatis oleh sistem billing ${b.legalName} dan sah digunakan sebagai bukti administrasi/SPJ lembaga tanpa tanda tangan basah (UU ITE No. 11/2008).
         </p>
@@ -519,6 +523,18 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
       <div><strong>${b.legalName}</strong> &bull; ${b.tagline}</div>
       <div>${b.email} &bull; ${b.website}</div>
     </div>
+
+    ${isSuketImage && b.suketUrl ? `
+    <div style="page-break-before: always; margin-top: 28px; padding-top: 18px; border-top: 2px dashed #cbd5e1;">
+      <div style="border-left: 4px solid ${primary}; padding-left: 12px; margin-bottom: 14px;">
+        <div style="font-size: 13px; font-weight: 800; color: #0f172a;">LAMPIRAN INVOICE — SURAT KETERANGAN PP 55/2022 (UMKM)</div>
+        <div style="font-size: 10.5px; color: #64748b;">Lampiran resmi untuk Invoice ${invoiceNumber} &bull; ${b.legalName}${b.npwp ? ` &bull; NPWP: ${b.npwp}` : ''}</div>
+      </div>
+      <div style="text-align: center; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; background: #fff;">
+        <img src="${b.suketUrl}" alt="Lampiran Suket PP 55/2022" style="max-width: 100%; max-height: 920px; object-fit: contain;" />
+      </div>
+    </div>
+    ` : ''}
   </div>
 </body>
 </html>`;
