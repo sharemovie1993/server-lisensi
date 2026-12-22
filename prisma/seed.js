@@ -69,7 +69,20 @@ const products = [
   {
     "id": "web-sekolah",
     "name": "Web Sekolah Terintegrasi (Hosting + Domain)",
-    "prefix": "WEBS"
+    "prefix": "WEBS",
+    "brandingJson": {
+      "brandName": "EDUHOSTA",
+      "legalName": "EduHosta Cloud Services",
+      "tagline": "Managed School Web Hosting & Cloud Portal",
+      "email": "billing@eduhosta.id",
+      "website": "https://eduhosta.id",
+      "primaryColor": "#0f766e",
+      "accentColor": "#14b8a6",
+      "signerName": "Billing & Finance Department",
+      "signerRole": "EduHosta Cloud Services",
+      "paymentGatewayNote": "Pembayaran resmi diproses melalui Payment Gateway TriPay (PT Trijaya Digital Grup).",
+      "defaultProductDesc": "Layanan Managed Cloud Web Hosting untuk website resmi sekolah, termasuk sertifikat SSL/HTTPS, backup otomatis, optimasi performa, integrasi portal, dan pemeliharaan server."
+    }
   }
 ];
 
@@ -2788,15 +2801,24 @@ const plans = [
 async function main() {
   console.log('🌱 Starting Master Database Seeding for Central License Server (Unified SSOT)...');
 
-  // 1. Seed Products (10 Products)
+  // 1. Seed Products
   console.log('\n📦 [1/5] Seeding Master Products...');
   for (const product of products) {
+    const existing = await prisma.product.findUnique({
+      where: { id: product.id },
+      select: { brandingJson: true }
+    });
+    const updatePayload = {
+      name: product.name,
+      prefix: product.prefix
+    };
+    // Backfill default brandingJson only if product defines one and DB does not have custom branding yet
+    if (product.brandingJson && !existing?.brandingJson) {
+      updatePayload.brandingJson = product.brandingJson;
+    }
     await prisma.product.upsert({
       where: { id: product.id },
-      update: {
-        name: product.name,
-        prefix: product.prefix
-      },
+      update: updatePayload,
       create: product
     });
     console.log(`  Upserted product: ${product.id}`);

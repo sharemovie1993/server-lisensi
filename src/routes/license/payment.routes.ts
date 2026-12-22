@@ -746,10 +746,12 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
       const cleanProdId = inv.productId.toLowerCase().replace('platform-', '');
       const titleUpper = planTitle.toUpperCase();
       const isWebHostProduct =
+        cleanProdId === 'web-sekolah' ||
         cleanProdId.includes('eduhosta') ||
         cleanProdId.includes('webhost') ||
         cleanProdId.includes('hosting') ||
         titleUpper.includes('WEB HOST') ||
+        titleUpper.includes('WEB SEKOLAH') ||
         titleUpper.includes('HOSTING');
 
       if (branding.defaultProductDesc && (isWebHostProduct || branding.isCustomBrand)) {
