@@ -3,7 +3,8 @@ import { DEFAULT_INVOICE_BRANDING } from './invoice-branding';
 
 function cleanItemTitle(productName: string, planTitle: string): string {
   const p = (productName || '').trim();
-  const t = (planTitle || '').trim();
+  let t = (planTitle || '').trim();
+  t = t.replace(/\s*-\s*Tahunan\s*\(1 Tahun\)/i, '').replace(/\s*-\s*Bulanan\s*\(1 Bulan\)/i, '').trim();
   if (!t) return p;
   if (!p) return t;
   const pWord = p.split(/\s+/).slice(0, 2).join(' ').toLowerCase();
@@ -11,6 +12,13 @@ function cleanItemTitle(productName: string, planTitle: string): string {
     return t;
   }
   return `${p} — ${t}`;
+}
+
+function cleanDurationLabel(dur: string): string {
+  const d = (dur || '').trim();
+  if (d === '365 Hari' || d === '366 Hari') return '1 Tahun';
+  if (d === '30 Hari') return '1 Bulan';
+  return d || '1 Tahun';
 }
 
 /**
@@ -60,7 +68,7 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
       ? rawSchoolName.split('|')[0].trim()
       : rawSchoolName || 'Instansi Sekolah';
 
-  const stampText = isPaid ? 'LUNAS' : isExpired ? 'EXPIRED' : 'UNPAID';
+  const stampText = isPaid ? 'LUNAS' : isExpired ? 'KEDALUWARSA' : 'BELUM BAYAR';
   const stampColor = isPaid ? '#047857' : isExpired ? '#64748b' : '#b45309';
   const stampBg = isPaid ? '#ecfdf5' : isExpired ? '#f1f5f9' : '#fffbeb';
 
@@ -185,9 +193,9 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
       <div class="meta-col meta-right">
         <h4>DETAIL TAGIHAN</h4>
         <p>Tanggal Terbit: <strong>${dateStr}</strong></p>
-        ${servicePeriod ? `<p>Periode: <strong>${servicePeriod}</strong></p>` : ''}
-        <p>Metode: <strong>${paymentName || payMethodLabel}</strong></p>
-        ${paidAtStr ? `<p>Lunas: <strong>${paidAtStr}</strong></p>` : ''}
+        ${servicePeriod ? `<p>Periode Layanan: <strong>${servicePeriod}</strong></p>` : ''}
+        ${isPaid ? `<p>Metode: <strong>${paymentName || payMethodLabel}</strong></p>` : ''}
+        ${paidAtStr ? `<p>Tanggal Lunas: <strong>${paidAtStr}</strong></p>` : ''}
       </div>
     </div>
 
@@ -217,7 +225,7 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
             <div class="svc-title">${cleanItemTitle(productName, planTitle)}</div>
             <div class="svc-desc">${productDesc}</div>
           </td>
-          <td>${planDuration}</td>
+          <td>${cleanDurationLabel(planDuration)}</td>
           <td>${qtyLabel}</td>
           <td class="col-price">${planPrice}</td>
         </tr>
@@ -254,15 +262,15 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
       <div class="v-left">
         <img src="https://api.qrserver.com/v1/create-qr-code/?size=96x96&data=${encodeURIComponent(qrTarget)}" alt="QR Verifikasi" class="v-qr" />
         <div>
-          <div class="v-tag">VERIFIED ELECTRONIC INVOICE</div>
+          <div class="v-tag">INVOICE ELEKTRONIK TERVERIFIKASI</div>
           <div class="v-name">${resolvedSignerName}</div>
           <div class="v-role">${resolvedSignerRole}${signedAtStr ? ` &bull; ${signedAtStr}` : ''}</div>
         </div>
       </div>
       <div class="v-right">
-        <div>SHA-256 VERIFICATION</div>
+        <div>KODE VERIFIKASI SHA-256</div>
         <div class="v-hash">${verifyHash}</div>
-        <div>Scan QR &bull; ${b.website}</div>
+        <div>Pindai QR untuk validasi &bull; ${b.website}</div>
       </div>
     </div>
 
