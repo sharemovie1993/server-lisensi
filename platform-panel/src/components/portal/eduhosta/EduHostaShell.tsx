@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ArrowRight, LogOut } from 'lucide-react';
 import type { EduHostaBranding } from './types';
 
@@ -19,6 +19,16 @@ export default function EduHostaShell({
   onLogout,
   children,
 }: EduHostaShellProps) {
+  useEffect(() => {
+    const link =
+      (document.getElementById('app-favicon') as HTMLLinkElement | null) ||
+      (document.querySelector("link[rel~='icon']") as HTMLLinkElement | null);
+    if (link) {
+      link.type = 'image/png';
+      link.href = '/eduhosta-favicon.png';
+    }
+  }, []);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans selection:bg-emerald-100 selection:text-emerald-900">
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-xs">

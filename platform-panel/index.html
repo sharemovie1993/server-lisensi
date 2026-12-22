@@ -2,9 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link id="app-favicon" rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>platform-panel</title>
+    <title>Absenta License Server</title>
+    <script>
+      (function () {
+        if (window.location.hostname.toLowerCase().indexOf('eduhosta') !== -1) {
+          var link = document.getElementById('app-favicon') || document.querySelector("link[rel~='icon']");
+          if (link) {
+            link.type = 'image/png';
+            link.href = '/eduhosta-favicon.png';
+          }
+          document.title = 'EDUHOSTA — Managed School Web Hosting';
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
