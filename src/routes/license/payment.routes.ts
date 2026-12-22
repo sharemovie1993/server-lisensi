@@ -4,6 +4,8 @@ import { prisma, normalizeProductId, sendLicenseWhatsAppNotification, getSystemS
 import { httpPost } from '../../utils/http';
 import { renderInvoiceTemplate, formatIndonesianDate } from '../../utils/invoice-template';
 import { renderInvoicePdf } from '../../utils/invoice-pdf';
+import { renderEduHostaInvoiceHtml } from '../../utils/invoice-eduhosta-template';
+import { renderEduHostaInvoicePdf } from '../../utils/invoice-eduhosta-pdf';
 import { resolveInvoiceBranding, computeInvoiceTteSignature } from '../../utils/invoice-branding';
 import { triggerCaddySync } from '../../services/caddy.service';
 import { logLicenseActivity } from '../../utils/logger';
@@ -928,11 +930,15 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
 
       const reqFormat = String((request.query as any)?.format || '').toLowerCase();
       if (reqFormat === 'html') {
-        const invoiceHtml = renderInvoiceTemplate(invoicePayload);
+        const invoiceHtml = branding.isCustomBrand
+          ? renderEduHostaInvoiceHtml(invoicePayload)
+          : renderInvoiceTemplate(invoicePayload);
         return reply.type('text/html').send(invoiceHtml);
       }
 
-      const pdfBuffer = await renderInvoicePdf(invoicePayload);
+      const pdfBuffer = branding.isCustomBrand
+        ? await renderEduHostaInvoicePdf(invoicePayload)
+        : await renderInvoicePdf(invoicePayload);
       return reply
         .header('Content-Type', 'application/pdf')
         .header('Content-Disposition', `inline; filename="Invoice-${inv.invoiceNumber}.pdf"`)
