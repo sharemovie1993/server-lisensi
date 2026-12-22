@@ -802,12 +802,37 @@ export const registerBillingRoutes = (fastify: FastifyInstance) => {
 
     const { id } = request.params as { id: string };
     try {
-      const existing = await prisma.invoice.findUnique({ where: { id } });
+      const existing = await prisma.invoice.findUnique({
+        where: { id },
+        include: { license: true }
+      });
       if (!existing) {
         return reply.status(404).send({ success: false, message: 'Invoice tidak ditemukan.' });
       }
       await prisma.invoice.delete({ where: { id } });
-      return reply.send({ success: true, message: `Invoice ${existing.invoiceNumber} berhasil dihapus.` });
+
+      // Auto-cleanup orphan never-activated PENDING license if no other invoices remain
+      let cleanedOrphanLicense: string | null = null;
+      if (
+        existing.license &&
+        existing.license.status === 'pending' &&
+        existing.license.isActive === 0
+      ) {
+        const remainingInvoices = await prisma.invoice.count({
+          where: { licenseId: existing.license.id }
+        });
+        if (remainingInvoices === 0) {
+          await prisma.license.delete({ where: { id: existing.license.id } }).catch(() => {});
+          cleanedOrphanLicense = existing.license.licenseKey;
+        }
+      }
+
+      return reply.send({
+        success: true,
+        message: cleanedOrphanLicense
+          ? `Invoice ${existing.invoiceNumber} & layanan PENDING yatim (${cleanedOrphanLicense}) berhasil dihapus.`
+          : `Invoice ${existing.invoiceNumber} berhasil dihapus.`
+      });
     } catch (err: any) {
       return reply.status(500).send({ success: false, message: 'Gagal menghapus invoice: ' + (err?.message || 'Internal error') });
     }

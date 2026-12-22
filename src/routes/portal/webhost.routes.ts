@@ -246,29 +246,51 @@ export function registerWebhostPortalRoutes(
       }
 
       const product = await prisma.product.findUnique({ where: { id: 'web-sekolah' } });
-      const licenseKey = generateWebhostLicenseKey(product?.prefix || 'WEBS');
       const todayStr = new Date().toISOString().slice(0, 10);
 
-      const newLicense = await prisma.license.create({
-        data: {
-          licenseKey,
+      // Reuse an existing never-activated PENDING license for the same domain & member to prevent duplicate cards
+      const existingPending = await prisma.license.findFirst({
+        where: {
           productId: 'web-sekolah',
-          planId: plan.id,
-          schoolName: cleanSchool,
-          customDomain: cleanDomain,
-          deviceLimit: plan.deviceLimit || 1,
-          isUnlimited: plan.deviceLimit === 0 || plan.deviceLimit === 9999 ? 1 : 0,
-          expiresAt: todayStr,
+          memberId: member.id,
           status: 'pending',
           isActive: 0,
-          memberId: member.id,
-          operatorPhone: member.phone || null,
-          npsn: member.npsn || null
-        }
+          customDomain: { equals: cleanDomain, mode: 'insensitive' }
+        },
+        orderBy: { createdAt: 'desc' }
       });
 
+      const targetLicense = existingPending
+        ? await prisma.license.update({
+            where: { id: existingPending.id },
+            data: {
+              planId: plan.id,
+              schoolName: cleanSchool,
+              customDomain: cleanDomain,
+              deviceLimit: plan.deviceLimit || 1,
+              isUnlimited: plan.deviceLimit === 0 || plan.deviceLimit === 9999 ? 1 : 0,
+            }
+          })
+        : await prisma.license.create({
+            data: {
+              licenseKey: generateWebhostLicenseKey(product?.prefix || 'WEBS'),
+              productId: 'web-sekolah',
+              planId: plan.id,
+              schoolName: cleanSchool,
+              customDomain: cleanDomain,
+              deviceLimit: plan.deviceLimit || 1,
+              isUnlimited: plan.deviceLimit === 0 || plan.deviceLimit === 9999 ? 1 : 0,
+              expiresAt: todayStr,
+              status: 'pending',
+              isActive: 0,
+              memberId: member.id,
+              operatorPhone: member.phone || null,
+              npsn: member.npsn || null
+            }
+          });
+
       const invoiceData = await createWebhostInvoiceAndPayment({
-        license: newLicense,
+        license: targetLicense,
         member,
         plan,
         period,
