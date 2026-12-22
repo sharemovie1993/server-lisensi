@@ -4,19 +4,13 @@ import { prisma, normalizeProductId, sendLicenseWhatsAppNotification, getSystemS
 import { httpPost } from '../../utils/http';
 import { renderInvoiceTemplate, formatIndonesianDate } from '../../utils/invoice-template';
 import { renderInvoicePdf } from '../../utils/invoice-pdf';
-import { resolveInvoiceBranding } from '../../utils/invoice-branding';
+import { resolveInvoiceBranding, computeInvoiceTteSignature } from '../../utils/invoice-branding';
 import { triggerCaddySync } from '../../services/caddy.service';
 import { logLicenseActivity } from '../../utils/logger';
 import { getTripayConfigByProductId, getAllTripayPrivateKeys } from '../../services/tripay-resolver';
 import { handleHotspotTripayCallback } from '../hotspot.routes';
 
 export const registerPaymentLicenseRoutes = (fastify: FastifyInstance) => {
-  const computeInvoiceTteSignature = (inv: any, licKey: string) => {
-    const secret = process.env.JWT_SECRET || process.env.LICENSE_SIGNING_SECRET || 'absenta-tte-hmac-secret-2026';
-    const payload = `${inv.invoiceNumber}|${inv.id}|${inv.amount}|${inv.status}|${licKey}`;
-    return crypto.createHmac('sha256', secret).update(payload).digest('hex').slice(0, 16).toUpperCase();
-  };
-
   // 1. Get packages / plans list
   fastify.get('/api/license/packages', async (request: FastifyRequest, reply: FastifyReply) => {
     const query = request.query as any;
@@ -866,7 +860,10 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
       const totalPrice = `Rp ${inv.amount.toLocaleString('id-ID')}`;
 
       const verifyHash = computeInvoiceTteSignature(inv, inv.license.licenseKey);
-      const verifyUrl = `https://api.absenta.id/api/license/verify-invoice/${encodeURIComponent(inv.invoiceNumber)}?sig=${verifyHash}`;
+      const verifyBaseUrl = (branding.isCustomBrand && branding.website)
+        ? branding.website.replace(/\/+$/, '')
+        : 'https://api.absenta.id';
+      const verifyUrl = `${verifyBaseUrl}/api/license/verify-invoice/${encodeURIComponent(inv.invoiceNumber)}?sig=${verifyHash}`;
 
       const nowUnix = Math.floor(Date.now() / 1000);
       const isExpired = inv.status !== 'paid' && inv.status !== 'cancelled' && Number(inv.expiredTime || 0) > 0 && nowUnix > Number(inv.expiredTime);

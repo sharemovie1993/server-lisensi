@@ -75,6 +75,26 @@ export function buildApp(): FastifyInstance {
     return reply.sendFile('index.html');
   });
 
+  app.get('/portal', async (_request, reply) => {
+    return reply.sendFile('index.html');
+  });
+
+  app.get('/portal/*', async (_request, reply) => {
+    return reply.sendFile('index.html');
+  });
+
+  app.get('/client', async (_request, reply) => {
+    return reply.sendFile('index.html');
+  });
+
+  app.get('/client/*', async (_request, reply) => {
+    return reply.sendFile('index.html');
+  });
+
+  app.get('/verify', async (_request, reply) => {
+    return reply.sendFile('index.html');
+  });
+
   app.get('/hotspot-portal', async (_request, reply) => {
     return reply.sendFile('hotspot-portal.html');
   });

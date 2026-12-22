@@ -137,6 +137,11 @@ api.${MAIN_DOMAIN} {
     reverse_proxy 127.0.0.1:5001
 }
 
+# EduHosta White-Label Client Portal & Brand Gateway
+eduhosta.id, www.eduhosta.id {
+    reverse_proxy 127.0.0.1:5001
+}
+
 # Central SaaS App Onboarding & Portal Gateway (Registrasi & RAB Calculator via WireGuard Tunnel)
 app.${MAIN_DOMAIN} {
     ${wildcardTlsDirective}

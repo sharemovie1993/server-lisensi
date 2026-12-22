@@ -31,6 +31,7 @@ import PtnCatalogManager from './components/PtnCatalogManager';
 import MemberRegister from './components/portal/MemberRegister';
 import MemberLogin from './components/portal/MemberLogin';
 import MemberDashboard from './components/portal/MemberDashboard';
+import EduHostaPortal from './components/portal/EduHostaPortal';
 
 // Icons
 import {
@@ -191,8 +192,21 @@ export default function App() {
   };
 
   // ==========================================
-  // ROUTING DISPATCH: MEMBER PORTAL VS ADMIN
+  // ROUTING DISPATCH: EDUHOSTA WHITE-LABEL VS MEMBER PORTAL VS ADMIN
   // ==========================================
+  const currentHostname = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+  const urlBrandParam = typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('brand')?.toLowerCase()
+    : null;
+  const isEduHostaDomain =
+    currentHostname === 'eduhosta.id' ||
+    currentHostname === 'www.eduhosta.id' ||
+    currentHostname.endsWith('.eduhosta.id') ||
+    urlBrandParam === 'eduhosta';
+
+  if (isEduHostaDomain && !currentPath.startsWith('/admin')) {
+    return <EduHostaPortal currentPath={currentPath} navigate={navigate} />;
+  }
 
   // 1. If path is /register
   if (currentPath === '/register') {

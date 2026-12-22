@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from '../license/helpers';
 import { getSetting } from '../../config/settings.service';
+import { resolveInvoiceBranding, computeInvoiceTteSignature } from '../../utils/invoice-branding';
 
 export const registerPublicRoutes = (fastify: FastifyInstance) => {
   // GET /api/public/validate-domain (Public check for Caddy on-demand TLS)
@@ -17,8 +18,14 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
     const dbMainDomain = await getSetting('main_domain', 'absenta.id');
     const MAIN_DOMAIN = (process.env.MAIN_DOMAIN || dbMainDomain).toLowerCase();
 
-    // 1. Allow main domain and its platform subdomains
-    if (cleanDomain === MAIN_DOMAIN || cleanDomain === `www.${MAIN_DOMAIN}` || cleanDomain === `api.${MAIN_DOMAIN}`) {
+    // 1. Allow main domain, its platform subdomains, and EduHosta brand domain
+    if (
+      cleanDomain === MAIN_DOMAIN ||
+      cleanDomain === `www.${MAIN_DOMAIN}` ||
+      cleanDomain === `api.${MAIN_DOMAIN}` ||
+      cleanDomain === 'eduhosta.id' ||
+      cleanDomain === 'www.eduhosta.id'
+    ) {
       return reply.status(200).send('OK');
     }
 
@@ -46,6 +53,175 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
     } catch (e) {}
 
     return reply.status(404).send('Domain not found or inactive');
+  });
+
+  // GET /api/public/brand-portal (Domain-aware white-label portal config & plans)
+  fastify.get('/api/public/brand-portal', async (request: FastifyRequest, reply: FastifyReply) => {
+    const query = (request.query || {}) as { domain?: string; productId?: string };
+    const rawHost = (query.domain || String(request.headers['x-forwarded-host'] || request.headers.host || '')).split(':')[0].trim().toLowerCase().replace(/^www\./, '');
+
+    try {
+      const allProducts = await prisma.product.findMany({
+        include: {
+          plans: {
+            where: { isActive: true },
+            orderBy: { priceYearly: 'asc' }
+          }
+        }
+      });
+
+      let matched = query.productId
+        ? allProducts.find(p => p.id === query.productId)
+        : allProducts.find(p => {
+            const b = resolveInvoiceBranding((p as any).brandingJson);
+            if (!b.isCustomBrand || !b.website) return false;
+            try {
+              const host = new URL(b.website.startsWith('http') ? b.website : `https://${b.website}`).hostname.toLowerCase().replace(/^www\./, '');
+              return host === rawHost;
+            } catch {
+              return false;
+            }
+          });
+
+      // Fallback for eduhosta.id -> web-sekolah
+      if (!matched && (rawHost === 'eduhosta.id' || rawHost.endsWith('.eduhosta.id'))) {
+        matched = allProducts.find(p => p.id === 'web-sekolah');
+      }
+
+      if (!matched) {
+        return reply.status(404).send({ success: false, message: 'Brand portal tidak ditemukan untuk domain ini.' });
+      }
+
+      const branding = resolveInvoiceBranding((matched as any).brandingJson);
+      return reply.send({
+        success: true,
+        data: {
+          product: {
+            id: matched.id,
+            name: matched.name,
+            prefix: matched.prefix,
+          },
+          branding,
+          plans: matched.plans.map(pl => ({
+            id: pl.id,
+            name: pl.name,
+            priceMonthly: pl.priceMonthly,
+            priceYearly: pl.priceYearly,
+            priceOnetime: pl.priceOnetime,
+            billingPeriod: pl.billingPeriod,
+            deviceLimit: pl.deviceLimit,
+            features: Array.isArray(pl.featuresJson) ? pl.featuresJson : [],
+          })),
+        }
+      });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: 'Gagal memuat konfigurasi portal brand.' });
+    }
+  });
+
+  // POST /api/public/brand-client-lookup (Client area lookup by License Key, Domain, or Invoice Number)
+  fastify.post('/api/public/brand-client-lookup', async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = (request.body || {}) as { query?: string; productId?: string };
+    const keyword = (body.query || '').trim();
+    const targetProductId = (body.productId || 'web-sekolah').trim();
+
+    if (!keyword || keyword.length < 3) {
+      return reply.status(400).send({
+        success: false,
+        message: 'Masukkan Kode Layanan, Domain Sekolah, atau Nomor Invoice (minimal 3 karakter).'
+      });
+    }
+
+    try {
+      const cleanLower = keyword.toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').trim();
+      let license = await prisma.license.findFirst({
+        where: {
+          productId: targetProductId,
+          OR: [
+            { licenseKey: { equals: keyword, mode: 'insensitive' } },
+            { customDomain: { equals: cleanLower, mode: 'insensitive' } },
+            { requestedSlug: { equals: cleanLower.split('.')[0], mode: 'insensitive' } }
+          ]
+        },
+        include: {
+          plan: true,
+          invoices: {
+            orderBy: { createdAt: 'desc' },
+            take: 25
+          }
+        }
+      });
+
+      // Fallback: search by invoice number
+      if (!license) {
+        const inv = await prisma.invoice.findFirst({
+          where: {
+            productId: targetProductId,
+            invoiceNumber: { equals: keyword, mode: 'insensitive' }
+          },
+          include: {
+            license: {
+              include: {
+                plan: true,
+                invoices: {
+                  orderBy: { createdAt: 'desc' },
+                  take: 25
+                }
+              }
+            }
+          }
+        });
+        if (inv?.license) {
+          license = inv.license;
+        }
+      }
+
+      if (!license) {
+        return reply.status(404).send({
+          success: false,
+          message: 'Data layanan Web Hosting tidak ditemukan. Periksa kembali Kode Layanan, Domain Sekolah, atau Nomor Invoice Anda.'
+        });
+      }
+
+      const schoolName = (license.schoolName || 'Instansi Sekolah').split('|')[0].trim();
+      const domain = license.customDomain || (license.requestedSlug ? `${license.requestedSlug}.absenta.id` : null);
+
+      return reply.send({
+        success: true,
+        data: {
+          service: {
+            licenseKey: license.licenseKey,
+            schoolName,
+            domain,
+            planName: license.plan?.name || 'Managed School Web Hosting',
+            status: license.isActive === 1 ? 'ACTIVE' : (license.status || 'PENDING').toUpperCase(),
+            isActive: license.isActive === 1,
+            expiresAt: license.expiresAt,
+            sslActive: Boolean(domain && license.isActive === 1),
+            lastHeartbeatAt: license.lastHeartbeatAt,
+          },
+          invoices: license.invoices.map(inv => {
+            const sig = computeInvoiceTteSignature(inv, license!.licenseKey);
+            return {
+              invoiceNumber: inv.invoiceNumber,
+              planTitle: inv.planTitle,
+              amount: inv.amount,
+              status: inv.status,
+              paymentMethod: inv.paymentMethod,
+              createdAt: inv.createdAt,
+              paidAt: inv.paidAt,
+              pdfUrl: `/api/license/print-invoice/${encodeURIComponent(inv.invoiceNumber)}`,
+              verifyUrl: `/api/license/verify-invoice/${encodeURIComponent(inv.invoiceNumber)}?sig=${sig}`,
+            };
+          })
+        }
+      });
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        message: 'Terjadi kesalahan saat mencari data layanan.'
+      });
+    }
   });
 
   // GET /api/public/release/check (Public check for latest product releases)

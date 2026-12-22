@@ -1,3 +1,14 @@
+import crypto from 'crypto';
+
+export function computeInvoiceTteSignature(
+  inv: { invoiceNumber: string; id: string; amount: number; status: string },
+  licKey: string
+): string {
+  const secret = process.env.JWT_SECRET || process.env.LICENSE_SIGNING_SECRET || 'absenta-tte-hmac-secret-2026';
+  const payload = `${inv.invoiceNumber}|${inv.id}|${inv.amount}|${inv.status}|${licKey}`;
+  return crypto.createHmac('sha256', secret).update(payload).digest('hex').slice(0, 16).toUpperCase();
+}
+
 export interface InvoiceBrandingConfig {
   brandName?: string;
   legalName?: string;
