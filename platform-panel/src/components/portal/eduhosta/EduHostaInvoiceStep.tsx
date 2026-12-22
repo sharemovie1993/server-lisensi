@@ -39,6 +39,8 @@ export default function EduHostaInvoiceStep({
 }: EduHostaInvoiceStepProps) {
   const payInfo = invoiceDetail.paymentInstructions || {};
   const basePrice = Number(payInfo.base_price || 0);
+  const isPkp = typeof payInfo.is_pkp === 'boolean' ? payInfo.is_pkp : brand.isPkp === true;
+  const ppnRate = Number(payInfo.ppn_rate ?? brand.ppnRate ?? 11);
   const ppnAmount = Number(payInfo.ppn_amount || 0);
   const adminFee = Number(payInfo.admin_fee || 0);
   const hasBreakdown = basePrice > 0;
@@ -68,19 +70,17 @@ export default function EduHostaInvoiceStep({
         {hasBreakdown && (
           <div className="pt-2.5 border-t border-slate-200/80 space-y-1 text-[11px] text-slate-600">
             <div className="flex justify-between">
-              <span>Subtotal Layanan</span>
+              <span>{isPkp ? 'Harga Layanan (DPP)' : 'Harga Layanan'}</span>
               <span className="font-semibold text-slate-800">{formatRupiah(basePrice)}</span>
             </div>
-            {ppnAmount > 0 && (
-              <div className="flex justify-between">
-                <span>PPN</span>
-                <span className="font-semibold text-slate-800">{formatRupiah(ppnAmount)}</span>
-              </div>
-            )}
+            <div className="flex justify-between">
+              <span>{isPkp ? `PPN (${ppnRate}%)` : 'Pajak (Non-PKP)'}</span>
+              <span className="font-semibold text-slate-800">{isPkp ? formatRupiah(ppnAmount) : 'Rp 0'}</span>
+            </div>
             <div className="flex justify-between">
               <span>Biaya Admin Gateway</span>
               <span className={adminFee === 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-slate-800'}>
-                {adminFee === 0 ? 'Rp 0 (Ditanggung EduHosta)' : formatRupiah(adminFee)}
+                {adminFee === 0 ? 'Rp 0 (Ditanggung EduHosta)' : `+ ${formatRupiah(adminFee)}`}
               </span>
             </div>
           </div>

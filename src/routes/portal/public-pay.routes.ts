@@ -1,7 +1,13 @@
 import { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import crypto from 'crypto';
 import { prisma, getSystemSetting } from '../license/helpers';
-import { resolveInvoiceBranding, computeInvoiceTteSignature, formatEduHostaItemTitle } from '../../utils/invoice-branding';
+import {
+  resolveInvoiceBranding,
+  computeInvoiceTteSignature,
+  formatEduHostaItemTitle,
+  resolveEffectiveTaxConfig,
+  computeExclusiveTaxBreakdown,
+} from '../../utils/invoice-branding';
 import { getTripayConfigByProductId } from '../../services/tripay-resolver';
 
 function parseInstructions(raw: any): any {
@@ -45,10 +51,20 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
 
       const sysSignerName = await getSystemSetting('invoice_signer_name', 'Finance Department');
       const sysSignerRole = await getSystemSetting('invoice_signer_role', 'PT Baraya Teknologi Indonesia');
-      const branding = resolveInvoiceBranding((product as any)?.brandingJson, {
+      const globalIsPkpStr = await getSystemSetting('is_pkp', '0');
+      const globalPpnRateStr = await getSystemSetting('ppn_rate', '11');
+      const globalIsPkp = globalIsPkpStr === '1' || globalIsPkpStr === 'true';
+
+      const rawBranding = resolveInvoiceBranding((product as any)?.brandingJson, {
         signerName: sysSignerName,
         signerRole: sysSignerRole
       });
+      const effectiveTax = resolveEffectiveTaxConfig(rawBranding, globalIsPkp, Number(globalPpnRateStr) || 11);
+      const branding = {
+        ...rawBranding,
+        isPkp: effectiveTax.isPkp,
+        ppnRate: effectiveTax.ppnRate,
+      };
 
       const instructions = parseInstructions(inv.paymentInstructions);
       const nowUnix = Math.floor(Date.now() / 1000);
@@ -57,6 +73,16 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
       const sig = computeInvoiceTteSignature(inv, inv.license.licenseKey);
       const schoolName = (inv.schoolName || inv.license.schoolName || 'Instansi Sekolah').split('|')[0].trim();
       const invDomain = inv.license.customDomain || (inv.license.requestedSlug ? `${inv.license.requestedSlug}.absenta.id` : null);
+
+      const baseSubtotal = Math.round(Number(instructions?.base_price) || Number(inv.subtotalAmount) || Number(inv.amount));
+      const invIsPkp = typeof instructions?.is_pkp === 'boolean' ? instructions.is_pkp : effectiveTax.isPkp;
+      const invPpnRate = typeof instructions?.ppn_rate === 'number' ? instructions.ppn_rate : effectiveTax.ppnRate;
+      const invPpnAmount = typeof instructions?.ppn_amount === 'number'
+        ? instructions.ppn_amount
+        : (invIsPkp ? Math.round((baseSubtotal * invPpnRate) / 100) : 0);
+      const invAdminFee = typeof instructions?.admin_fee === 'number'
+        ? instructions.admin_fee
+        : Math.max(0, Number(inv.amount) - (baseSubtotal + invPpnAmount));
 
       return reply.send({
         success: true,
@@ -68,7 +94,11 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
           licenseKey: inv.license.licenseKey,
           planTitle: isWebSekolah ? formatEduHostaItemTitle(product?.name, inv.planTitle, invDomain) : inv.planTitle,
           amount: inv.amount,
-          subtotalAmount: inv.subtotalAmount || inv.amount,
+          subtotalAmount: baseSubtotal,
+          isPkp: invIsPkp,
+          ppnRate: invPpnRate,
+          ppnAmount: invPpnAmount,
+          adminFee: invAdminFee,
           status: inv.status,
           isExpired,
           paymentMethod: inv.paymentMethod,
@@ -135,34 +165,56 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
       }
 
       const prevInstructions = parseInstructions(inv.paymentInstructions);
-      const basePrice = Math.round(
+      const rawBasePrice = Math.round(
         Number(prevInstructions?.base_price) || Number(inv.subtotalAmount) || Number(inv.amount)
       );
+      const targetProduct = await prisma.product.findUnique({ where: { id: targetProdId } });
+      const rawBranding = resolveInvoiceBranding((targetProduct as any)?.brandingJson);
+      const globalIsPkpStr = await getSystemSetting('is_pkp', '0');
+      const globalPpnRateStr = await getSystemSetting('ppn_rate', '11');
+      const globalIsPkp = globalIsPkpStr === '1' || globalIsPkpStr === 'true';
+      const { isPkp, ppnRate } = resolveEffectiveTaxConfig(rawBranding, globalIsPkp, Number(globalPpnRateStr) || 11);
+      const { subtotal: basePrice, ppnAmount, amountBeforeGateway } = computeExclusiveTaxBreakdown(rawBasePrice, isPkp, ppnRate);
+
       const nextRetry = Number(prevInstructions?.retry_count || 0) + 1;
       const merchantRef = `${inv.invoiceNumber}-R${nextRetry}`;
       const expiredUnix = Math.floor(Date.now() / 1000) + 24 * 3600;
       const schoolName = (inv.schoolName || inv.license.schoolName || 'Instansi Sekolah').split('|')[0].trim();
+      const invDomain = inv.license.customDomain || (inv.license.requestedSlug ? `${inv.license.requestedSlug}.absenta.id` : null);
+      const itemLabel = isWebSekolah
+        ? formatEduHostaItemTitle(targetProduct?.name, inv.planTitle, invDomain)
+        : (inv.planTitle || 'Layanan Web Hosting Sekolah');
 
       const signature = crypto
         .createHmac('sha256', tripayConfig.privateKey)
-        .update(tripayConfig.merchantCode + merchantRef + basePrice)
+        .update(tripayConfig.merchantCode + merchantRef + amountBeforeGateway)
         .digest('hex');
+
+      const orderItems: Array<{ sku: string; name: string; price: number; quantity: number }> = [
+        {
+          sku: inv.planId || targetProdId,
+          name: itemLabel,
+          price: basePrice,
+          quantity: 1
+        }
+      ];
+      if (isPkp && ppnAmount > 0) {
+        orderItems.push({
+          sku: 'TAX-PPN',
+          name: `PPN (${ppnRate}%)`,
+          price: ppnAmount,
+          quantity: 1
+        });
+      }
 
       const tripayPayload = {
         method,
         merchant_ref: merchantRef,
-        amount: basePrice,
+        amount: amountBeforeGateway,
         customer_name: schoolName,
         customer_email: 'billing@eduhosta.id',
         customer_phone: inv.license.operatorPhone || '081234567890',
-        order_items: [
-          {
-            sku: inv.planId || targetProdId,
-            name: inv.planTitle || 'Layanan Web Hosting Sekolah',
-            price: basePrice,
-            quantity: 1
-          }
-        ],
+        order_items: orderItems,
         return_url: isWebSekolah
           ? `https://eduhosta.id/pay/${encodeURIComponent(inv.invoiceNumber)}`
           : `https://api.absenta.id/pay/${encodeURIComponent(inv.invoiceNumber)}`,
@@ -190,7 +242,7 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
       }
 
       const td = tripayJson.data;
-      const finalAmount = Number(td.amount || basePrice);
+      const finalAmount = Number(td.amount || amountBeforeGateway);
       const newInstructions = {
         type: 'tripay',
         reference: td.reference,
@@ -201,7 +253,10 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
         qr_url: td.qr_url || null,
         checkout_url: td.checkout_url || null,
         base_price: basePrice,
-        admin_fee: Math.max(0, finalAmount - basePrice),
+        is_pkp: isPkp,
+        ppn_rate: ppnRate,
+        ppn_amount: ppnAmount,
+        admin_fee: Math.max(0, finalAmount - amountBeforeGateway),
         instructions: td.instructions || []
       };
 

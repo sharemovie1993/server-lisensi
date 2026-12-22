@@ -852,6 +852,9 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
       }
       
       let adminFeeVal = 0;
+      let storedPpnAmount: number | null = null;
+      let storedIsPkp: boolean | null = null;
+      let storedPpnRate: number | null = null;
       let parsedPayInstructions: any = null;
       if (inv.paymentInstructions) {
         try {
@@ -862,15 +865,38 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
             parsedPayInstructions = parsed;
             if (typeof parsed.base_price === 'number') basePriceVal = parsed.base_price;
             if (typeof parsed.admin_fee === 'number') adminFeeVal = parsed.admin_fee;
+            if (typeof parsed.ppn_amount === 'number') storedPpnAmount = parsed.ppn_amount;
+            if (typeof parsed.is_pkp === 'boolean') storedIsPkp = parsed.is_pkp;
+            if (typeof parsed.ppn_rate === 'number') storedPpnRate = parsed.ppn_rate;
           }
         } catch {}
       }
 
-      if (adminFeeVal === 0 && inv.amount > basePriceVal) {
-        adminFeeVal = inv.amount - basePriceVal;
+      const isPkpSetting = await getSystemSetting('is_pkp', '0');
+      const ppnRateSetting = await getSystemSetting('ppn_rate', '11');
+      const globalIsPkp = isPkpSetting === '1' || isPkpSetting === 'true';
+      const isPkp = storedIsPkp !== null ? storedIsPkp : (branding.isPkp !== null ? branding.isPkp : globalIsPkp);
+      const ppnRateNum = storedPpnRate !== null ? storedPpnRate : (branding.ppnRate !== null ? branding.ppnRate : (Number(ppnRateSetting) || 11));
+
+      let displaySubtotalVal = basePriceVal;
+      let ppnVal = 0;
+      if (storedPpnAmount !== null) {
+        // Exclusive PPN stored explicitly at checkout / VA refresh (SSOT)
+        displaySubtotalVal = basePriceVal;
+        ppnVal = storedPpnAmount;
+      } else if (isPkp && ppnRateNum > 0) {
+        // Legacy fallback for historical invoices without stored ppn_amount
+        displaySubtotalVal = Math.round(basePriceVal / (1 + ppnRateNum / 100));
+        ppnVal = Math.max(0, basePriceVal - displaySubtotalVal);
       }
-      if (basePriceVal > inv.amount) {
-        basePriceVal = inv.amount;
+
+      const expectedBeforeGateway = displaySubtotalVal + ppnVal;
+      if (adminFeeVal === 0 && inv.amount > expectedBeforeGateway) {
+        adminFeeVal = inv.amount - expectedBeforeGateway;
+      }
+      if (expectedBeforeGateway > inv.amount && storedPpnAmount === null) {
+        displaySubtotalVal = inv.amount;
+        ppnVal = 0;
         adminFeeVal = 0;
       }
 
@@ -898,19 +924,6 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
       }
       if (cleanSchoolName && cleanSchoolName.includes('|')) {
         cleanSchoolName = cleanSchoolName.split('|')[0].trim();
-      }
-
-      const isPkpSetting = await getSystemSetting('is_pkp', '0');
-      const ppnRateSetting = await getSystemSetting('ppn_rate', '11');
-      const globalIsPkp = isPkpSetting === '1' || isPkpSetting === 'true';
-      const isPkp = branding.isPkp !== null ? branding.isPkp : globalIsPkp;
-      const ppnRateNum = branding.ppnRate !== null ? branding.ppnRate : (Number(ppnRateSetting) || 11);
-
-      let displaySubtotalVal = basePriceVal;
-      let ppnVal = 0;
-      if (isPkp && ppnRateNum > 0) {
-        displaySubtotalVal = Math.round(basePriceVal / (1 + ppnRateNum / 100));
-        ppnVal = Math.max(0, basePriceVal - displaySubtotalVal);
       }
 
       const finalPlanPrice = `Rp ${displaySubtotalVal.toLocaleString('id-ID')}`;

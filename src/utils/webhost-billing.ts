@@ -1,6 +1,12 @@
 import crypto from 'crypto';
 import { prisma, getSystemSetting } from '../routes/license/helpers';
-import { computeInvoiceTteSignature, formatEduHostaItemTitle, resolveInvoiceBranding } from './invoice-branding';
+import {
+  computeInvoiceTteSignature,
+  formatEduHostaItemTitle,
+  resolveInvoiceBranding,
+  resolveEffectiveTaxConfig,
+  computeExclusiveTaxBreakdown,
+} from './invoice-branding';
 import { getTripayConfigByProductId } from '../services/tripay-resolver';
 
 export interface CreateWebhostPaymentParams {
@@ -55,11 +61,11 @@ export async function createWebhostInvoiceAndPayment(params: CreateWebhostPaymen
 
   const webProduct = await prisma.product.findUnique({ where: { id: 'web-sekolah' } });
   const branding = resolveInvoiceBranding((webProduct as any)?.brandingJson);
-  const isPkp = branding.isPkp === true;
-  const ppnRate = typeof branding.ppnRate === 'number' ? branding.ppnRate : 11;
-  const subtotalAmount = Math.round(basePrice);
-  const ppnAmount = isPkp ? Math.round((subtotalAmount * ppnRate) / 100) : 0;
-  const amountBeforeGateway = subtotalAmount + ppnAmount;
+  const globalIsPkpStr = await getSystemSetting('is_pkp', '0');
+  const globalPpnRateStr = await getSystemSetting('ppn_rate', '11');
+  const globalIsPkp = globalIsPkpStr === '1' || globalIsPkpStr === 'true';
+  const { isPkp, ppnRate } = resolveEffectiveTaxConfig(branding, globalIsPkp, Number(globalPpnRateStr) || 11);
+  const { subtotal: subtotalAmount, ppnAmount, amountBeforeGateway } = computeExclusiveTaxBreakdown(basePrice, isPkp, ppnRate);
 
   let paymentInstructions: any = null;
   let finalAmount = amountBeforeGateway;
@@ -95,21 +101,31 @@ export async function createWebhostInvoiceAndPayment(params: CreateWebhostPaymen
       .update(tripayConfig.merchantCode + invoiceNumber + finalAmount)
       .digest('hex');
 
+    const orderItems: Array<{ sku: string; name: string; price: number; quantity: number }> = [
+      {
+        sku: plan.id,
+        name: planTitle,
+        price: subtotalAmount,
+        quantity: 1
+      }
+    ];
+    if (isPkp && ppnAmount > 0) {
+      orderItems.push({
+        sku: 'TAX-PPN',
+        name: `PPN (${ppnRate}%)`,
+        price: ppnAmount,
+        quantity: 1
+      });
+    }
+
     const tripayPayload = {
       method: paymentMethod,
       merchant_ref: invoiceNumber,
-      amount: finalAmount,
+      amount: amountBeforeGateway,
       customer_name: cleanSchoolName,
       customer_email: member.email || 'billing@eduhosta.id',
       customer_phone: member.phone || license.operatorPhone || '081234567890',
-      order_items: [
-        {
-          sku: plan.id,
-          name: planTitle,
-          price: finalAmount,
-          quantity: 1
-        }
-      ],
+      order_items: orderItems,
       return_url: 'https://eduhosta.id/portal',
       expired_time: expiredUnix,
       signature
@@ -141,6 +157,8 @@ export async function createWebhostInvoiceAndPayment(params: CreateWebhostPaymen
       qr_url: td.qr_url || null,
       checkout_url: td.checkout_url || null,
       base_price: subtotalAmount,
+      is_pkp: isPkp,
+      ppn_rate: ppnRate,
       ppn_amount: ppnAmount,
       admin_fee: Math.max(0, finalAmount - amountBeforeGateway),
       instructions: td.instructions || []

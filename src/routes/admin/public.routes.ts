@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from '../license/helpers';
 import { getSetting } from '../../config/settings.service';
-import { resolveInvoiceBranding, computeInvoiceTteSignature } from '../../utils/invoice-branding';
+import { resolveInvoiceBranding, computeInvoiceTteSignature, resolveEffectiveTaxConfig } from '../../utils/invoice-branding';
 
 export const registerPublicRoutes = (fastify: FastifyInstance) => {
   // GET /api/public/validate-domain (Public check for Caddy on-demand TLS)
@@ -92,7 +92,19 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
         return reply.status(404).send({ success: false, message: 'Brand portal tidak ditemukan untuk domain ini.' });
       }
 
-      const branding = resolveInvoiceBranding((matched as any).brandingJson);
+      const rawBranding = resolveInvoiceBranding((matched as any).brandingJson);
+      const [isPkpRow, ppnRateRow] = await Promise.all([
+        prisma.systemSetting.findUnique({ where: { key: 'is_pkp' } }),
+        prisma.systemSetting.findUnique({ where: { key: 'ppn_rate' } }),
+      ]);
+      const globalIsPkp = isPkpRow?.value === '1' || isPkpRow?.value === 'true';
+      const globalPpnRate = Number(ppnRateRow?.value) || 11;
+      const effectiveTax = resolveEffectiveTaxConfig(rawBranding, globalIsPkp, globalPpnRate);
+      const branding = {
+        ...rawBranding,
+        isPkp: effectiveTax.isPkp,
+        ppnRate: effectiveTax.ppnRate,
+      };
       return reply.send({
         success: true,
         data: {

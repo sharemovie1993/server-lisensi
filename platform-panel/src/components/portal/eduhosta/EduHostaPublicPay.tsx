@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import EduHostaShell from './EduHostaShell';
 import { DEFAULT_EDUHOSTA_BRANDING, formatRupiah, type EduHostaBranding } from './types';
-import { calculateChannelFee, type PaymentChannel } from './checkoutFee';
+import { calculateChannelFee, calculateCheckoutBreakdown, type PaymentChannel } from './checkoutFee';
 
 interface PublicInvoiceData {
   invoiceNumber: string;
@@ -29,6 +29,10 @@ interface PublicInvoiceData {
   planTitle: string;
   amount: number;
   subtotalAmount: number;
+  isPkp?: boolean;
+  ppnRate?: number;
+  ppnAmount?: number;
+  adminFee?: number;
   status: string;
   isExpired: boolean;
   paymentMethod: string;
@@ -134,6 +138,13 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
   const brand = data?.branding || DEFAULT_EDUHOSTA_BRANDING;
   const payInfo = data?.paymentInstructions || {};
   const isPaid = data?.status === 'paid';
+  const currentSubtotal = Number(data?.subtotalAmount || payInfo.base_price || data?.amount || 0);
+  const currentIsPkp = typeof data?.isPkp === 'boolean' ? data.isPkp : brand.isPkp === true;
+  const currentPpnRate = Number(data?.ppnRate ?? brand.ppnRate ?? 11);
+  const currentPpnAmount = Number(data?.ppnAmount ?? payInfo.ppn_amount ?? 0);
+  const currentAdminFee = Number(data?.adminFee ?? payInfo.admin_fee ?? 0);
+  const selectedSwitchChannel = channels.find((c) => c.code === selectedMethod) || null;
+  const switchPreview = calculateCheckoutBreakdown(currentSubtotal, brand, selectedSwitchChannel);
 
   return (
     <EduHostaShell
@@ -191,16 +202,34 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                 </span>
               </div>
 
-              <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-bold text-slate-800">{data.planTitle}</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    ID Layanan: <code className="font-mono">{data.licenseKey}</code>
+              <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-slate-800">{data.planTitle}</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      ID Layanan: <code className="font-mono">{data.licenseKey}</code>
+                    </div>
+                  </div>
+                  <div className="sm:text-right">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Total Pembayaran</div>
+                    <div className="text-2xl font-black text-emerald-900">{formatRupiah(data.amount)}</div>
                   </div>
                 </div>
-                <div className="sm:text-right">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Total Pembayaran</div>
-                  <div className="text-2xl font-black text-emerald-900">{formatRupiah(data.amount)}</div>
+                <div className="pt-2.5 border-t border-emerald-200/70 grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                  <div className="flex sm:flex-col justify-between">
+                    <span className="text-slate-500">{currentIsPkp ? 'Harga Layanan (DPP)' : 'Harga Layanan'}</span>
+                    <span className="font-bold text-slate-800">{formatRupiah(currentSubtotal)}</span>
+                  </div>
+                  <div className="flex sm:flex-col justify-between">
+                    <span className="text-slate-500">{currentIsPkp ? `PPN (${currentPpnRate}%)` : 'Pajak (Non-PKP)'}</span>
+                    <span className="font-bold text-slate-800">{currentIsPkp ? formatRupiah(currentPpnAmount) : 'Rp 0'}</span>
+                  </div>
+                  <div className="flex sm:flex-col justify-between">
+                    <span className="text-slate-500">Biaya Admin Gateway</span>
+                    <span className={currentAdminFee === 0 ? 'font-bold text-emerald-700' : 'font-bold text-slate-800'}>
+                      {currentAdminFee === 0 ? 'Rp 0 (Ditanggung EduHosta)' : `+ ${formatRupiah(currentAdminFee)}`}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -303,11 +332,12 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                       <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           {channels.map((ch) => {
-                            const baseAmt = data.subtotalAmount || data.amount;
-                            const fee = calculateChannelFee(baseAmt, ch);
+                            const fee = calculateChannelFee(switchPreview.amountBeforeGateway, ch);
                             const max = Number(ch.maximum_amount || 0);
                             const min = Number(ch.minimum_amount || 0);
-                            const eligible = (min <= 0 || baseAmt >= min) && (max <= 0 || baseAmt <= max);
+                            const eligible =
+                              (min <= 0 || switchPreview.amountBeforeGateway >= min) &&
+                              (max <= 0 || switchPreview.amountBeforeGateway <= max);
                             return (
                               <button
                                 key={ch.code}
@@ -332,6 +362,28 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                               </button>
                             );
                           })}
+                        </div>
+                        <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-1 text-[11px] text-slate-600">
+                          <div className="flex justify-between">
+                            <span>{switchPreview.isPkp ? 'Harga Layanan (DPP)' : 'Harga Layanan'}</span>
+                            <span className="font-semibold text-slate-900">{formatRupiah(switchPreview.subtotal)}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>{switchPreview.isPkp ? `PPN (${switchPreview.ppnRate}%)` : 'Pajak (Non-PKP)'}</span>
+                            <span className="font-semibold text-slate-900">
+                              {switchPreview.isPkp ? formatRupiah(switchPreview.ppnAmount) : 'Rp 0'}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Biaya Admin Gateway ({selectedMethod})</span>
+                            <span className={switchPreview.isFreeForCustomer ? 'font-bold text-emerald-700' : 'font-semibold text-slate-900'}>
+                              {switchPreview.isFreeForCustomer ? 'Rp 0 (Ditanggung EduHosta)' : `+ ${formatRupiah(switchPreview.customerFee)}`}
+                            </span>
+                          </div>
+                          <div className="flex justify-between pt-1.5 border-t border-slate-200 text-xs font-extrabold text-emerald-800">
+                            <span>Total Baru yang Dibayar</span>
+                            <span>{formatRupiah(switchPreview.grandTotal)}</span>
+                          </div>
                         </div>
                         <button
                           type="button"

@@ -246,3 +246,34 @@ export function cleanDurationLabel(dur?: string | null): string {
   if (d === '30 Hari') return '1 Bulan';
   return d || '1 Tahun';
 }
+
+/**
+ * SSOT Effective Tax Resolver (Product Branding overrides Global System Setting).
+ */
+export function resolveEffectiveTaxConfig(
+  branding: ResolvedInvoiceBranding,
+  globalIsPkp: boolean,
+  globalPpnRate = 11
+): { isPkp: boolean; ppnRate: number } {
+  const isPkp = branding.isPkp !== null ? branding.isPkp : globalIsPkp;
+  const ppnRate = branding.ppnRate !== null ? branding.ppnRate : (Number(globalPpnRate) || 11);
+  return { isPkp, ppnRate };
+}
+
+/**
+ * SSOT Exclusive Tax Breakdown (DPP + PPN = Amount Before Gateway Fee).
+ * Used identically across Private Checkout, Public Bendahara VA Refresh, and PDF/HTML Invoices.
+ */
+export function computeExclusiveTaxBreakdown(
+  subtotal: number,
+  isPkp: boolean,
+  ppnRate = 11
+): { subtotal: number; ppnAmount: number; amountBeforeGateway: number } {
+  const cleanSubtotal = Math.max(0, Math.round(Number(subtotal) || 0));
+  const ppnAmount = isPkp && ppnRate > 0 ? Math.round((cleanSubtotal * ppnRate) / 100) : 0;
+  return {
+    subtotal: cleanSubtotal,
+    ppnAmount,
+    amountBeforeGateway: cleanSubtotal + ppnAmount,
+  };
+}
