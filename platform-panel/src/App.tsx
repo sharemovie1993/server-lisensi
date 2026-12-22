@@ -33,6 +33,7 @@ import MemberRegister from './components/portal/MemberRegister';
 import MemberLogin from './components/portal/MemberLogin';
 import MemberDashboard from './components/portal/MemberDashboard';
 import EduHostaPortal from './components/portal/EduHostaPortal';
+import EduHostaPublicPay from './components/portal/eduhosta/EduHostaPublicPay';
 
 // Icons
 import {
@@ -205,6 +206,12 @@ export default function App() {
     currentHostname === 'www.eduhosta.id' ||
     currentHostname.endsWith('.eduhosta.id') ||
     urlBrandParam === 'eduhosta';
+
+  // 0. Public Instant Payment Page (/pay/:invoiceNumber) works on any domain
+  const publicPayMatch = currentPath.match(/^\/pay\/([^/]+)$/);
+  if (publicPayMatch) {
+    return <EduHostaPublicPay invoiceNumber={decodeURIComponent(publicPayMatch[1])} navigate={navigate} />;
+  }
 
   if (isEduHostaDomain && !currentPath.startsWith('/admin')) {
     return <EduHostaPortal currentPath={currentPath} navigate={navigate} />;

@@ -5,6 +5,7 @@ import EduHostaShell from './eduhosta/EduHostaShell';
 import EduHostaLanding from './eduhosta/EduHostaLanding';
 import EduHostaAuthCard from './eduhosta/EduHostaAuthCard';
 import EduHostaDashboard from './eduhosta/EduHostaDashboard';
+import EduHostaPublicPay from './eduhosta/EduHostaPublicPay';
 import {
   DEFAULT_EDUHOSTA_BRANDING,
   type BrandPortalData,
@@ -19,6 +20,12 @@ interface EduHostaPortalProps {
 }
 
 export default function EduHostaPortal({ currentPath, navigate }: EduHostaPortalProps) {
+  // Public instant payment link: /pay/:invoiceNumber (no login required)
+  const payMatch = currentPath.match(/^\/pay\/([^/]+)$/);
+  if (payMatch) {
+    return <EduHostaPublicPay invoiceNumber={decodeURIComponent(payMatch[1])} navigate={navigate} />;
+  }
+
   const isClientView =
     currentPath.startsWith('/portal') ||
     currentPath.startsWith('/client') ||

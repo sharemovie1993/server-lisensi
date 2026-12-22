@@ -38,6 +38,10 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
     signerRole,
     signedAtStr,
     items,
+    paymentUrl,
+    payCode,
+    paymentName,
+    expiredAtStr,
     branding,
   } = data;
 
@@ -479,9 +483,11 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
 
     <!-- Summary & Payment Notice -->
     <div class="summary-grid">
-      <div class="pay-info-box">
-        <div class="box-h">Informasi Pembayaran &amp; Pajak SPJ</div>
-        <p>Status: <strong>${statusLabel}</strong> via <strong>${payMethodLabel}</strong>.</p>
+      <div class="pay-info-box" style="${!isPaid ? 'background:#f0fdf4;border-color:#86efac;' : ''}">
+        <div class="box-h">${!isPaid ? 'Instruksi Pembayaran Gateway &amp; Pajak SPJ' : 'Informasi Pembayaran &amp; Pajak SPJ'}</div>
+        ${!isPaid && payCode ? `<p style="margin-bottom:4px;"><strong>${paymentName || payMethodLabel}:</strong> <code style="font-size:12px;font-weight:800;color:#064e3b;background:#dcfce7;padding:2px 6px;border-radius:4px;">${payCode}</code>${expiredAtStr ? ` <span style="font-size:10px;color:#64748b;">(s/d ${expiredAtStr})</span>` : ''}</p>` : ''}
+        ${!isPaid && paymentUrl ? `<p style="margin-bottom:6px;font-size:10.5px;">Bayar / Ganti Bank VA / QRIS Online: <a href="${paymentUrl}" target="_blank" style="color:${primary};font-weight:700;">${paymentUrl}</a></p>` : ''}
+        <p>Status: <strong>${statusLabel}</strong> via <strong>${paymentName || payMethodLabel}</strong>.</p>
         ${b.paymentGatewayNote ? `<p style="margin-top:4px;">${b.paymentGatewayNote}</p>` : ''}
         <p style="margin-top:6px;color:#065f46;font-weight:600;">${taxStatusLine}${b.npwp ? ` &bull; NPWP: ${b.npwp}` : ''}</p>
         ${!isPkp && b.suketUrl ? `<p style="margin-top:4px;font-size:10.5px;">Lampiran Suket PP 55/2022: ${isSuketImage ? '<strong>Terlampir pada Halaman 2</strong>' : `<a href="${b.suketUrl}" target="_blank" style="color:${primary};font-weight:700;">Unduh Suket UMKM</a>`}</p>` : ''}

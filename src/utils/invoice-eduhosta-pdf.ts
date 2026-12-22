@@ -76,6 +76,10 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
     signerRole,
     signedAtStr,
     items,
+    paymentUrl,
+    payCode,
+    paymentName,
+    expiredAtStr,
     branding,
   } = data;
 
@@ -274,12 +278,24 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
       ? `Lampiran Suket PP 55/2022: ${b.suketUrl}`
       : '';
     const gwLine = b.paymentGatewayNote ? `\n${b.paymentGatewayNote}` : '';
-    const infoBoxH = suketLine || npwpLine ? 112 : 94;
+    const unpaidVaLine = !isPaid && payCode
+      ? `Virtual Account (${paymentName || payMethodLabel}): ${payCode}${expiredAtStr ? ` (berlaku s/d ${expiredAtStr})` : ''}`
+      : '';
+    const unpaidLinkLine = !isPaid && paymentUrl
+      ? `Bayar / Perbarui VA Online: ${paymentUrl}`
+      : '';
+    const infoBoxH = !isPaid && (unpaidVaLine || unpaidLinkLine) ? 132 : (suketLine || npwpLine ? 112 : 94);
 
-    doc.roundedRect(margin, sumY, leftBoxW, infoBoxH, 8).lineWidth(0.8).fillAndStroke('#f8fafc', '#e2e8f0');
-    doc.font('Helvetica-Bold').fontSize(7.8).fillColor('#0f172a').text('INFORMASI PEMBAYARAN & PAJAK SPJ', margin + 12, sumY + 10);
+    doc.roundedRect(margin, sumY, leftBoxW, infoBoxH, 8).lineWidth(0.8).fillAndStroke(!isPaid ? '#f0fdf4' : '#f8fafc', !isPaid ? '#86efac' : '#e2e8f0');
+    doc.font('Helvetica-Bold').fontSize(7.8).fillColor('#0f172a').text(
+      !isPaid ? 'INSTRUKSI PEMBAYARAN GATEWAY & PAJAK SPJ' : 'INFORMASI PEMBAYARAN & PAJAK SPJ',
+      margin + 12,
+      sumY + 10
+    );
     const infoLines = [
-      `Status: ${statusLabel} via ${payMethodLabel}.${gwLine}`,
+      unpaidVaLine,
+      unpaidLinkLine,
+      `Status: ${statusLabel} via ${paymentName || payMethodLabel}.${gwLine}`,
       [taxLine, npwpLine].filter(Boolean).join('  •  '),
       suketLine,
       `Dokumen tagihan elektronik sah untuk SPJ lembaga tanpa tanda tangan basah (UU ITE No. 11/2008).`,
@@ -288,8 +304,8 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
       .join('\n');
     doc
       .font('Helvetica')
-      .fontSize(7.6)
-      .fillColor('#475569')
+      .fontSize(7.5)
+      .fillColor('#334155')
       .text(infoLines, margin + 12, sumY + 23, { width: leftBoxW - 24, lineGap: 2 });
 
     let ry = sumY + 4;

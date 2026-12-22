@@ -648,7 +648,35 @@ export default function InvoicesList() {
               )
             )}
 
-            <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+            <div className="flex flex-wrap justify-end gap-2.5 pt-3 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  const invNo = selectedInvoice.invoice_number;
+                  const school = (selectedInvoice.school_name || 'Bapak/Ibu Bendahara').split('|')[0].trim();
+                  const amt = `Rp ${Number(selectedInvoice.amount || 0).toLocaleString('id-ID')}`;
+                  const prodId = String(selectedInvoice.product_id || selectedInvoice.productId || '').toLowerCase();
+                  const isEduHosta = prodId === 'web-sekolah' || String(invNo).startsWith('INV-EDH-');
+                  const baseUrl = isEduHosta ? 'https://eduhosta.id' : 'https://api.absenta.id';
+                  const brandTitle = isEduHosta ? 'EDUHOSTA — Managed School Web Hosting' : 'Baraya Teknologi';
+                  const payLink = `${baseUrl}/pay/${encodeURIComponent(invNo)}`;
+                  const pdfLink = `${baseUrl}/api/license/print-invoice/${encodeURIComponent(invNo)}`;
+                  const msg =
+                    `Halo Bapak/Ibu *${school}*,\n\n` +
+                    `Berikut tagihan resmi layanan *${selectedInvoice.plan_title || 'Web Hosting Sekolah'}* dari *${brandTitle}*:\n` +
+                    `• No. Invoice: *${invNo}*\n` +
+                    `• Total Tagihan: *${amt}*\n` +
+                    `• Status: *${selectedInvoice.status === 'paid' ? 'LUNAS' : 'BELUM BAYAR'}*\n\n` +
+                    `💳 *Bayar Online (Virtual Account BRI/BNI/Mandiri/BCA & QRIS — Tanpa Login):*\n${payLink}\n\n` +
+                    `📄 *Unduh PDF Invoice SPJ:*\n${pdfLink}\n\n` +
+                    `_Pembayaran diproses otomatis melalui Payment Gateway TriPay (PT Trijaya Digital Grup). Jika nomor VA sebelumnya kedaluwarsa, silakan klik link bayar di atas untuk menerbitkan nomor VA baru._`;
+                  navigator.clipboard?.writeText(msg);
+                  alert('Teks pesan WA tagihan & link bayar berhasil disalin! Siap paste ke WhatsApp.');
+                }}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <span>📋 Salin Pesan WA + Link Bayar</span>
+              </button>
               <a
                 href={`/api/license/print-invoice/${selectedInvoice.invoice_number}`}
                 target="_blank"

@@ -62,6 +62,10 @@ export interface InvoiceTemplateData {
   signerRole?: string;
   signedAtStr?: string;
   items?: InvoiceTemplateItem[] | null;
+  paymentUrl?: string | null;
+  payCode?: string | null;
+  paymentName?: string | null;
+  expiredAtStr?: string | null;
   branding?: ResolvedInvoiceBranding;
 }
 

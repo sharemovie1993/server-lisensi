@@ -159,9 +159,17 @@ export const registerPaymentLicenseRoutes = (fastify: FastifyInstance) => {
 
     if (status === 'PAID') {
       try {
-        const invoice = await prisma.invoice.findUnique({
+        let invoice = await prisma.invoice.findUnique({
           where: { invoiceNumber: merchant_ref }
         });
+
+        // Support refreshed VA merchant_ref suffix (e.g. INV-EDH-123456-R1 -> INV-EDH-123456)
+        if (!invoice && typeof merchant_ref === 'string' && /-R\d+$/.test(merchant_ref)) {
+          const baseInvoiceNo = merchant_ref.replace(/-R\d+$/, '');
+          invoice = await prisma.invoice.findUnique({
+            where: { invoiceNumber: baseInvoiceNo }
+          });
+        }
 
         if (!invoice) {
           return reply.status(404).send({ success: false, message: 'Invoice not found.' });
@@ -844,12 +852,14 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
       }
       
       let adminFeeVal = 0;
+      let parsedPayInstructions: any = null;
       if (inv.paymentInstructions) {
         try {
           const parsed = typeof inv.paymentInstructions === 'string'
             ? JSON.parse(inv.paymentInstructions)
             : inv.paymentInstructions;
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            parsedPayInstructions = parsed;
             if (typeof parsed.base_price === 'number') basePriceVal = parsed.base_price;
             if (typeof parsed.admin_fee === 'number') adminFeeVal = parsed.admin_fee;
           }
@@ -906,6 +916,11 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
       const finalPlanPrice = `Rp ${displaySubtotalVal.toLocaleString('id-ID')}`;
       const ppnAmountStr = `Rp ${ppnVal.toLocaleString('id-ID')}`;
       const signedAtStr = paidAtStr || `${dateStr}`;
+      const payPortalUrl = `${verifyBaseUrl}/pay/${encodeURIComponent(inv.invoiceNumber)}`;
+      const expUnixNum = Number(inv.expiredTime || 0);
+      const expiredAtStr = expUnixNum > 0
+        ? `${formatIndonesianDate(new Date(expUnixNum * 1000).toISOString().slice(0, 10))}, ${new Date(expUnixNum * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })} WIB`
+        : null;
 
       const invoicePayload = {
         invoiceNumber: inv.invoiceNumber,
@@ -932,10 +947,14 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         signedAtStr,
         servicePeriod,
         paidAtStr,
-        gatewayRef,
+        gatewayRef: gatewayRef || parsedPayInstructions?.reference || null,
         isPkp,
         ppnLabel: `PPN (${ppnRateNum}%)`,
         ppnAmount: ppnAmountStr,
+        paymentUrl: payPortalUrl,
+        payCode: parsedPayInstructions?.pay_code || null,
+        paymentName: parsedPayInstructions?.payment_name || inv.paymentMethod,
+        expiredAtStr,
         branding
       };
 

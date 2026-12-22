@@ -11,6 +11,7 @@ import { analyticsAdminRoutes } from './modules/analytics/routes/analytics-admin
 import { revenueAdminRoutes } from './modules/revenue/routes/revenue-admin.routes';
 import { upgradeIntelligenceAdminRoutes } from './modules/upgrade-intelligence/routes/upgrade-intelligence-admin.routes';
 import { registerPortalRoutes } from './routes/portal/portal.routes';
+import { registerPublicPayRoutes } from './routes/portal/public-pay.routes';
 import { skkniRoutes } from './routes/skkni.routes';
 import { ptnRoutes } from './routes/ptn.routes';
 import { hotspotRoutes } from './routes/hotspot.routes';
@@ -95,6 +96,10 @@ export function buildApp(): FastifyInstance {
     return reply.sendFile('index.html');
   });
 
+  app.get('/pay/:invoiceNumber', async (_request, reply) => {
+    return reply.sendFile('index.html');
+  });
+
   app.get('/hotspot-portal', async (_request, reply) => {
     return reply.sendFile('hotspot-portal.html');
   });
@@ -113,6 +118,7 @@ export function buildApp(): FastifyInstance {
   app.register(revenueAdminRoutes);
   app.register(upgradeIntelligenceAdminRoutes);
   app.register(registerPortalRoutes);
+  app.register(registerPublicPayRoutes);
   app.register(skkniRoutes);
   app.register(ptnRoutes);
   app.register(hotspotRoutes);
