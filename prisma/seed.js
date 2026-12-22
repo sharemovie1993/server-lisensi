@@ -2591,7 +2591,7 @@ const plans = [
     "moduleId": "WEB_SEKOLAH",
     "serviceCode": "WEB_SEKOLAH",
     "featuresJson": [
-      "Terintegrasi Penuh dengan Platform Absenta (Single Sign-On & Live Data)",
+      "Integrasi API & Live Data Sistem Akademik Sekolah (Single Sign-On)",
       "Termasuk Registrasi / Perpanjangan Domain Resmi .sch.id (1 Tahun)",
       "Managed Cloud Hosting NVMe + Bandwidth Unlimited + SSL Wildcard",
       "Pendampingan Pemberkasan Domain PANDI (Surat Kepsek & Verifikasi)",
