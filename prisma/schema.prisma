@@ -695,5 +695,26 @@ model PtnProdi {
   @@map("ptn_prodi")
 }
 
+// =========================================================================
+// MASTER KATALOG ASET SARPRAS NASIONAL (MARKETPLACE CATALOG)
+// Single Source of Truth (Control Plane) untuk sinkronisasi ke seluruh Node Absenta
+// =========================================================================
+model SarprasCatalogMaster {
+  id           String   @id @default(uuid())
+  nama         String
+  brand        String   @default("Standar")
+  categoryName String   @map("category_name")
+  isLoanable   Boolean  @default(true) @map("is_loanable")
+  deskripsi    String?  @db.Text
+  imageUrl     String?  @map("image_url")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([nama, brand])
+  @@index([isActive, categoryName])
+  @@map("sarpras_catalog_master")
+}
+
 
 

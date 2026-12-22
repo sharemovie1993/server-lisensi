@@ -16,6 +16,7 @@ import { registerPublicPayRoutes } from './routes/portal/public-pay.routes';
 import { registerLegalPagesRoutes } from './routes/portal/legal-pages.routes';
 import { skkniRoutes } from './routes/skkni.routes';
 import { ptnRoutes } from './routes/ptn.routes';
+import { sarprasCatalogRoutes } from './routes/sarpras-catalog.routes';
 import { hotspotRoutes } from './routes/hotspot.routes';
 
 export function buildApp(): FastifyInstance {
@@ -172,6 +173,7 @@ export function buildApp(): FastifyInstance {
   app.register(registerLegalPagesRoutes);
   app.register(skkniRoutes);
   app.register(ptnRoutes);
+  app.register(sarprasCatalogRoutes);
   app.register(hotspotRoutes);
 
   return app;
