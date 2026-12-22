@@ -700,21 +700,39 @@ model PtnProdi {
 // Single Source of Truth (Control Plane) untuk sinkronisasi ke seluruh Node Absenta
 // =========================================================================
 model SarprasCatalogMaster {
-  id           String   @id @default(uuid())
+  id           String                  @id @default(uuid())
   nama         String
-  brand        String   @default("Standar")
-  jurusanScope String   @default("UMUM") @map("jurusan_scope")
-  categoryName String   @map("category_name")
-  isLoanable   Boolean  @default(true) @map("is_loanable")
-  deskripsi    String?  @db.Text
-  imageUrl     String?  @map("image_url")
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  brand        String                  @default("Standar")
+  jurusanScope String                  @default("UMUM") @map("jurusan_scope")
+  categoryName String                  @map("category_name")
+  isLoanable   Boolean                 @default(true) @map("is_loanable")
+  deskripsi    String?                 @db.Text
+  imageUrl     String?                 @map("image_url")
+  isActive     Boolean                 @default(true) @map("is_active")
+  createdAt    DateTime                @default(now()) @map("created_at")
+  updatedAt    DateTime                @updatedAt @map("updated_at")
+  variants     SarprasCatalogVariant[]
 
   @@unique([nama, brand])
   @@index([isActive, jurusanScope, categoryName])
   @@map("sarpras_catalog_master")
+}
+
+model SarprasCatalogVariant {
+  id          String               @id @default(uuid())
+  catalogId   String               @map("catalog_id")
+  brand       String
+  seri        String
+  spesifikasi String?              @db.Text
+  imageUrl    String?              @map("image_url")
+  isActive    Boolean              @default(true) @map("is_active")
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+  catalog     SarprasCatalogMaster @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+
+  @@unique([catalogId, brand, seri])
+  @@index([catalogId, brand])
+  @@map("sarpras_catalog_variants")
 }
 
 

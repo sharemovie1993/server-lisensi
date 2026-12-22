@@ -2,6 +2,14 @@ import { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } fro
 import { prisma } from './license/helpers';
 import { verifyAdmin } from './admin/middleware';
 
+export interface SarprasCatalogVariantInput {
+  brand: string;
+  seri: string;
+  spesifikasi?: string | null;
+  image_url?: string | null;
+  is_active?: boolean;
+}
+
 export interface SarprasCatalogPresetItem {
   nama: string;
   brand?: string | null;
@@ -11,6 +19,7 @@ export interface SarprasCatalogPresetItem {
   deskripsi?: string | null;
   image_url?: string | null;
   is_active?: boolean;
+  variants?: SarprasCatalogVariantInput[];
 }
 
 export const JURUSAN_SCOPE_PRESETS = [
@@ -90,7 +99,19 @@ const DEFAULT_SARPRAS_CATALOG_SEED: SarprasCatalogPresetItem[] = [
   { nama: 'Meja Kerja Bengkel (Workbench)', brand: 'Custom Besi', jurusan_scope: 'TP', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Meja praktik rangka besi tebal lengkap ragum bangku.' },
 
   // ── LAS (Teknik Pengelasan) ──
-  { nama: 'Mesin Las Inverter MMA 160A', brand: 'Lakoni / Rilon', jurusan_scope: 'LAS', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Unit mesin las listrik SMAW praktik bengkel pengelasan.' },
+  {
+    nama: 'Mesin Las Inverter MMA 160A',
+    brand: 'Lakoni / Rilon',
+    jurusan_scope: 'LAS',
+    category_name: 'Lab & Bengkel',
+    is_loanable: true,
+    deskripsi: 'Unit mesin las listrik SMAW praktik bengkel pengelasan.',
+    variants: [
+      { brand: 'Lakoni', seri: 'Falcon 160e', spesifikasi: '900W-1300W, Output 20-160A, Kawat 2.0-4.0mm' },
+      { brand: 'Rilon', seri: 'ARC 160', spesifikasi: 'IGBT Inverter, Duty Cycle 60%, Heavy Duty' },
+      { brand: 'Rhino', seri: 'MMA 160A', spesifikasi: 'Ekonomis, Portabel, Cocok Praktik Dasar' },
+    ],
+  },
   { nama: 'Mesin Las MIG / MAG CO2 250A', brand: 'Rilon / Lincoln', jurusan_scope: 'LAS', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Unit mesin las GMAW industri untuk fabrikasi logam.' },
   { nama: 'Helm Las Auto-Darkening & APD Las', brand: 'Krisbow', jurusan_scope: 'LAS', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Pelindung wajah las otomatis beserta sarung tangan kulit & apron.' },
 
@@ -101,7 +122,19 @@ const DEFAULT_SARPRAS_CATALOG_SEED: SarprasCatalogPresetItem[] = [
 
   // ── TAV / TEI (Audio Video & Elektronika) ──
   { nama: 'Solder Station Digital Hakko FX-888D', brand: 'Hakko', jurusan_scope: 'TAV', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Solder stasiun pemanas digital presisi perbaikan rangkaian elektronik.' },
-  { nama: 'Multimeter Digital AVO Meter', brand: 'Sanwa / Fluke', jurusan_scope: 'TAV', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat ukur tegangan, arus, dan hambatan listrik praktik.' },
+  {
+    nama: 'Multimeter Digital AVO Meter',
+    brand: 'Sanwa / Fluke',
+    jurusan_scope: 'TAV',
+    category_name: 'Lab & Bengkel',
+    is_loanable: true,
+    deskripsi: 'Alat ukur tegangan, arus, dan hambatan listrik praktik.',
+    variants: [
+      { brand: 'Sanwa', seri: 'CD800a', spesifikasi: 'Digital Pocket Multimeter, Auto Range, Pelindung Bodi' },
+      { brand: 'Fluke', seri: '115 True RMS', spesifikasi: 'Industrial Grade True RMS, Backlight LCD' },
+      { brand: 'Heles', seri: 'UX-838TR', spesifikasi: 'Ekonomis Praktik Dasar Siswa, Buzzer Continuity' },
+    ],
+  },
   { nama: 'Oscilloscope Digital 2-Channel 100MHz', brand: 'Rigol / Hantek', jurusan_scope: 'TAV', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat ukur bentuk gelombang sinyal audio & rangkaian digital.' },
 
   // ── AKL & MPLB (Bisnis Manajemen) ──
@@ -119,11 +152,36 @@ const DEFAULT_SARPRAS_CATALOG_SEED: SarprasCatalogPresetItem[] = [
   { nama: 'Laptop Guru Asus VivoBook', brand: 'Asus', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Laptop Core i5 untuk kegiatan administrasi dan mengajar guru.' },
   { nama: 'Laptop Siswa Acer Chromebook C733', brand: 'Acer', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Chromebook portabel untuk sarana belajar digital & ujian CBT siswa.' },
   { nama: 'Printer Inkjet Epson L3210 All-in-One', brand: 'Epson', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Printer cetak, scan, dan copy infus tangki resmi.' },
-  { nama: 'LCD Proyektor XGA 3600 Lumens', brand: 'Epson / BenQ', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Proyektor presentasi HDMI & VGA untuk KBM dan rapat.' },
+  {
+    nama: 'LCD Proyektor XGA 3600 Lumens',
+    brand: 'Epson / BenQ',
+    jurusan_scope: 'UMUM',
+    category_name: 'Elektronik & IT',
+    is_loanable: true,
+    deskripsi: 'Proyektor presentasi HDMI & VGA untuk KBM dan rapat.',
+    variants: [
+      { brand: 'Epson', seri: 'EB-X500', spesifikasi: '3600 Lumens, XGA 1024x768, HDMI & VGA, 3LCD' },
+      { brand: 'Epson', seri: 'EB-E500', spesifikasi: '3300 Lumens, XGA, Hemat Daya, 3LCD' },
+      { brand: 'BenQ', seri: 'MX560', spesifikasi: '4000 Lumens, XGA, Dual HDMI, DLP' },
+      { brand: 'InFocus', seri: 'IN114BB', spesifikasi: '3800 Lumens, XGA, HDMI, Portabel' },
+    ],
+  },
   { nama: 'Smart TV / Interactive Display 55 Inch', brand: 'Samsung / LG', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Layar presentasi media pembelajaran & TV informasi sekolah.' },
   { nama: 'Audio Mixer Sound System Yamaha MG16XU', brand: 'Yamaha', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Mixing console audio 16 channel aula pertemuan utama.' },
   { nama: 'Microphone Wireless Shure Dual-Channel', brand: 'Shure', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Microphone genggam nirkabel dual-channel pidato/upacara.' },
-  { nama: 'Air Conditioner (AC) Split 1 PK Inverter', brand: 'Panasonic / Daikin', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'AC split pendingin ruang kelas, lab, dan kantor.' },
+  {
+    nama: 'Air Conditioner (AC) Split 1 PK Inverter',
+    brand: 'Panasonic / Daikin',
+    jurusan_scope: 'UMUM',
+    category_name: 'Elektronik & IT',
+    is_loanable: false,
+    deskripsi: 'AC split pendingin ruang kelas, lab, dan kantor.',
+    variants: [
+      { brand: 'Daikin', seri: 'FTKQ25UVM4 (1 PK)', spesifikasi: 'Inverter Flash, R32, 920W, Low Watt' },
+      { brand: 'Panasonic', seri: 'CS-PU9XKJ (1 PK)', spesifikasi: 'Inverter Nanoe-X, R32, Eco Mode' },
+      { brand: 'Sharp', seri: 'AH-X10ZY (1 PK)', spesifikasi: 'J-Tech Inverter, Plasmacluster, R32' },
+    ],
+  },
   { nama: 'Kipas Angin Dinding 16 Inch', brand: 'Cosmos / Miyako', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Wall fan 16 inch untuk sirkulasi udara ruang kelas.' },
   { nama: 'Kamera CCTV Hikvision Dome 2MP', brand: 'Hikvision', jurusan_scope: 'UMUM', category_name: 'Keamanan & Gedung', is_loanable: false, deskripsi: 'Kamera pengawas keamanan indoor/outdoor untuk lingkungan sekolah.' },
   { nama: 'Meja Siswa Tunggal Standar', brand: 'Chitose / Standar', jurusan_scope: 'UMUM', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Meja belajar siswa rangka besi hollow & papan HPL.' },
@@ -159,6 +217,30 @@ const DEFAULT_SARPRAS_CATALOG_SEED: SarprasCatalogPresetItem[] = [
   { nama: 'Foto Presiden & Wapres RI Bingkai Jati', brand: 'Standar', jurusan_scope: 'UMUM', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Satu pasang bingkai foto Presiden & Wakil Presiden RI.' },
 ];
 
+function serializeVariantRow(v: {
+  id: string;
+  catalogId: string;
+  brand: string;
+  seri: string;
+  spesifikasi: string | null;
+  imageUrl: string | null;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
+  return {
+    id: v.id,
+    catalog_id: v.catalogId,
+    brand: v.brand,
+    seri: v.seri,
+    spesifikasi: v.spesifikasi,
+    image_url: v.imageUrl,
+    is_active: v.isActive,
+    created_at: v.createdAt,
+    updated_at: v.updatedAt,
+  };
+}
+
 function serializeCatalogRow(row: {
   id: string;
   nama: string;
@@ -171,6 +253,17 @@ function serializeCatalogRow(row: {
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
+  variants?: Array<{
+    id: string;
+    catalogId: string;
+    brand: string;
+    seri: string;
+    spesifikasi: string | null;
+    imageUrl: string | null;
+    isActive: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+  }>;
 }) {
   return {
     id: row.id,
@@ -184,8 +277,34 @@ function serializeCatalogRow(row: {
     is_active: row.isActive,
     created_at: row.createdAt,
     updated_at: row.updatedAt,
+    variants: Array.isArray(row.variants) ? row.variants.map(serializeVariantRow) : [],
     source: 'CENTRAL_LICENSE_SERVER',
   };
+}
+
+async function upsertCatalogVariants(catalogId: string, variants?: SarprasCatalogVariantInput[]) {
+  if (!Array.isArray(variants) || variants.length === 0) return;
+  for (const v of variants) {
+    if (!v?.brand?.trim() || !v?.seri?.trim()) continue;
+    const brand = v.brand.trim();
+    const seri = v.seri.trim();
+    await prisma.sarprasCatalogVariant.upsert({
+      where: { catalogId_brand_seri: { catalogId, brand, seri } },
+      create: {
+        catalogId,
+        brand,
+        seri,
+        spesifikasi: v.spesifikasi?.trim() || null,
+        imageUrl: v.image_url?.trim() || null,
+        isActive: v.is_active ?? true,
+      },
+      update: {
+        spesifikasi: v.spesifikasi?.trim() || null,
+        ...(v.image_url !== undefined ? { imageUrl: v.image_url?.trim() || null } : {}),
+        ...(v.is_active !== undefined ? { isActive: Boolean(v.is_active) } : {}),
+      },
+    });
+  }
 }
 
 async function seedDefaultSarprasCatalog(): Promise<{ created: number; updated: number; total: number }> {
@@ -201,6 +320,7 @@ async function seedDefaultSarprasCatalog(): Promise<{ created: number; updated: 
       select: { id: true },
     });
 
+    let catalogId: string;
     if (existing) {
       await prisma.sarprasCatalogMaster.update({
         where: { id: existing.id },
@@ -212,9 +332,10 @@ async function seedDefaultSarprasCatalog(): Promise<{ created: number; updated: 
           ...(item.image_url !== undefined ? { imageUrl: item.image_url } : {}),
         },
       });
+      catalogId = existing.id;
       updated += 1;
     } else {
-      await prisma.sarprasCatalogMaster.create({
+      const createdRow = await prisma.sarprasCatalogMaster.create({
         data: {
           nama: cleanName,
           brand: cleanBrand,
@@ -226,7 +347,11 @@ async function seedDefaultSarprasCatalog(): Promise<{ created: number; updated: 
           isActive: item.is_active ?? true,
         },
       });
+      catalogId = createdRow.id;
       created += 1;
+    }
+    if (item.variants && item.variants.length > 0) {
+      await upsertCatalogVariants(catalogId, item.variants);
     }
   }
 
@@ -277,6 +402,12 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
       const take = Math.min(500, Math.max(1, Number(limit) || 300));
       const rows = await prisma.sarprasCatalogMaster.findMany({
         where,
+        include: {
+          variants: {
+            where: { isActive: true },
+            orderBy: [{ brand: 'asc' }, { seri: 'asc' }],
+          },
+        },
         orderBy: [{ jurusanScope: 'asc' }, { categoryName: 'asc' }, { nama: 'asc' }],
         take,
       });
@@ -331,6 +462,11 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
       const [rows, groupedCats, groupedJurusan] = await Promise.all([
         prisma.sarprasCatalogMaster.findMany({
           where,
+          include: {
+            variants: {
+              orderBy: [{ brand: 'asc' }, { seri: 'asc' }],
+            },
+          },
           orderBy: [{ jurusanScope: 'asc' }, { categoryName: 'asc' }, { nama: 'asc' }],
           take: 500,
         }),
@@ -406,6 +542,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
           where: { nama_brand: { nama: cleanName, brand: cleanBrand } },
           select: { id: true },
         });
+        let catalogId: string;
         if (existing) {
           await prisma.sarprasCatalogMaster.update({
             where: { id: existing.id },
@@ -418,9 +555,10 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
               isActive: raw.is_active ?? true,
             },
           });
+          catalogId = existing.id;
           updated += 1;
         } else {
-          await prisma.sarprasCatalogMaster.create({
+          const createdRow = await prisma.sarprasCatalogMaster.create({
             data: {
               nama: cleanName,
               brand: cleanBrand,
@@ -432,7 +570,11 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
               isActive: raw.is_active ?? true,
             },
           });
+          catalogId = createdRow.id;
           created += 1;
+        }
+        if (raw.variants && raw.variants.length > 0) {
+          await upsertCatalogVariants(catalogId, raw.variants);
         }
       }
 
@@ -526,6 +668,87 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
       return reply.status(400).send({
         success: false,
         message: 'Gagal menghapus item katalog sarpras',
+        error: err?.message,
+      });
+    }
+  });
+
+  // =========================================================================
+  // 3. ADMIN HQ VARIANT MANAGEMENT (Merek -> Seri / Tipe per Produk Induk)
+  // =========================================================================
+
+  /** POST /api/admin/catalog/sarpras/:id/variants */
+  fastify.post('/api/admin/catalog/sarpras/:id/variants', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const { id } = request.params as { id: string };
+      const body = request.body as SarprasCatalogVariantInput;
+      if (!body?.brand?.trim() || !body?.seri?.trim()) {
+        return reply.status(400).send({ success: false, message: 'Merek (brand) dan Seri/Tipe wajib diisi.' });
+      }
+      const created = await prisma.sarprasCatalogVariant.create({
+        data: {
+          catalogId: id,
+          brand: body.brand.trim(),
+          seri: body.seri.trim(),
+          spesifikasi: body.spesifikasi?.trim() || null,
+          imageUrl: body.image_url?.trim() || null,
+          isActive: body.is_active ?? true,
+        },
+      });
+      return reply.status(201).send({ success: true, data: serializeVariantRow(created) });
+    } catch (err: any) {
+      return reply.status(400).send({
+        success: false,
+        message: 'Gagal menambah varian (pastikan kombinasi Merek & Seri belum ada pada produk ini)',
+        error: err?.message,
+      });
+    }
+  });
+
+  /** PUT /api/admin/catalog/sarpras/variants/:variantId */
+  fastify.put('/api/admin/catalog/sarpras/variants/:variantId', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const { variantId } = request.params as { variantId: string };
+      const body = request.body as Partial<SarprasCatalogVariantInput>;
+      const updated = await prisma.sarprasCatalogVariant.update({
+        where: { id: variantId },
+        data: {
+          ...(body.brand !== undefined ? { brand: body.brand.trim() } : {}),
+          ...(body.seri !== undefined ? { seri: body.seri.trim() } : {}),
+          ...(body.spesifikasi !== undefined ? { spesifikasi: body.spesifikasi?.trim() || null } : {}),
+          ...(body.image_url !== undefined ? { imageUrl: body.image_url?.trim() || null } : {}),
+          ...(body.is_active !== undefined ? { isActive: Boolean(body.is_active) } : {}),
+        },
+      });
+      return reply.send({ success: true, data: serializeVariantRow(updated) });
+    } catch (err: any) {
+      return reply.status(400).send({
+        success: false,
+        message: 'Gagal memperbarui varian katalog',
+        error: err?.message,
+      });
+    }
+  });
+
+  /** DELETE /api/admin/catalog/sarpras/variants/:variantId */
+  fastify.delete('/api/admin/catalog/sarpras/variants/:variantId', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const { variantId } = request.params as { variantId: string };
+      await prisma.sarprasCatalogVariant.delete({ where: { id: variantId } });
+      return reply.send({ success: true, message: 'Varian berhasil dihapus.' });
+    } catch (err: any) {
+      return reply.status(400).send({
+        success: false,
+        message: 'Gagal menghapus varian katalog',
         error: err?.message,
       });
     }

@@ -20,7 +20,18 @@ import {
   ToggleLeft,
   ToggleRight,
   Layers,
+  Tag,
 } from 'lucide-react';
+
+interface SarprasCatalogVariantItem {
+  id: string;
+  catalog_id: string;
+  brand: string;
+  seri: string;
+  spesifikasi?: string | null;
+  image_url?: string | null;
+  is_active: boolean;
+}
 
 interface SarprasCatalogItem {
   id: string;
@@ -32,6 +43,7 @@ interface SarprasCatalogItem {
   deskripsi?: string | null;
   image_url?: string | null;
   is_active: boolean;
+  variants?: SarprasCatalogVariantItem[];
   created_at?: string;
   updated_at?: string;
 }
@@ -125,6 +137,35 @@ export default function SarprasCatalogManager() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkJson, setBulkJson] = useState(SAMPLE_BULK_JSON);
   const [importingBulk, setImportingBulk] = useState(false);
+
+  // Modal Variant Manager (Merek -> Seri)
+  const [variantModalItemId, setVariantModalItemId] = useState<string | null>(null);
+  const [editingVariantId, setEditingVariantId] = useState<string | null>(null);
+  const [variantSaving, setVariantSaving] = useState(false);
+  const [variantForm, setVariantForm] = useState({
+    brand: '',
+    seri: '',
+    spesifikasi: '',
+    image_url: '',
+    is_active: true,
+  });
+
+  const activeVariantParent = useMemo(
+    () => (variantModalItemId ? items.find((i) => i.id === variantModalItemId) || null : null),
+    [items, variantModalItemId]
+  );
+
+  const groupedVariantsByBrand = useMemo(() => {
+    const list = activeVariantParent?.variants || [];
+    const map = new Map<string, SarprasCatalogVariantItem[]>();
+    for (const v of list) {
+      const b = v.brand || 'Standar';
+      const arr = map.get(b) || [];
+      arr.push(v);
+      map.set(b, arr);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [activeVariantParent]);
 
   const publicEndpointUrl = `${window.location.origin}/api/catalog/sarpras`;
 
@@ -342,6 +383,57 @@ export default function SarprasCatalogManager() {
       setBanner({
         type: 'error',
         message: err?.response?.data?.message || 'Gagal mengubah status aktif item.',
+      });
+    }
+  };
+
+  const openVariantManager = (item: SarprasCatalogItem) => {
+    setVariantModalItemId(item.id);
+    setEditingVariantId(null);
+    setVariantForm({
+      brand: item.brand && item.brand !== 'Standar' ? item.brand.split('/')[0].trim() : '',
+      seri: '',
+      spesifikasi: '',
+      image_url: '',
+      is_active: true,
+    });
+  };
+
+  const handleSaveVariant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeVariantParent || !variantForm.brand.trim() || !variantForm.seri.trim()) return;
+    setVariantSaving(true);
+    setBanner(null);
+    try {
+      if (editingVariantId) {
+        await apiClient.put(`/api/admin/catalog/sarpras/variants/${editingVariantId}`, variantForm);
+        setBanner({ type: 'success', message: `Varian ${variantForm.brand} ${variantForm.seri} diperbarui.` });
+      } else {
+        await apiClient.post(`/api/admin/catalog/sarpras/${activeVariantParent.id}/variants`, variantForm);
+        setBanner({ type: 'success', message: `Varian ${variantForm.brand} ${variantForm.seri} ditambahkan.` });
+      }
+      setEditingVariantId(null);
+      setVariantForm((prev) => ({ ...prev, seri: '', spesifikasi: '', image_url: '', is_active: true }));
+      await fetchCatalog();
+    } catch (err: any) {
+      setBanner({
+        type: 'error',
+        message: err?.response?.data?.message || 'Gagal menyimpan varian.',
+      });
+    } finally {
+      setVariantSaving(false);
+    }
+  };
+
+  const handleDeleteVariant = async (variant: SarprasCatalogVariantItem) => {
+    if (!window.confirm(`Hapus varian "${variant.brand} — ${variant.seri}"?`)) return;
+    try {
+      await apiClient.delete(`/api/admin/catalog/sarpras/variants/${variant.id}`);
+      await fetchCatalog();
+    } catch (err: any) {
+      setBanner({
+        type: 'error',
+        message: err?.response?.data?.message || 'Gagal menghapus varian.',
       });
     }
   };
@@ -701,7 +793,17 @@ export default function SarprasCatalogManager() {
 
                     <div className="p-3.5 space-y-1">
                       <h3 className="text-sm font-bold text-white line-clamp-2 leading-snug">{item.nama}</h3>
-                      <div className="text-xs text-slate-400 font-medium">Merk: {item.brand || 'Standar'}</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-slate-400 font-medium truncate">
+                          Merk: {item.brand || 'Standar'}
+                        </span>
+                        {(item.variants?.length || 0) > 0 && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold shrink-0">
+                            <Tag className="w-2.5 h-2.5" />
+                            {item.variants!.length} Varian
+                          </span>
+                        )}
+                      </div>
                       {item.deskripsi && (
                         <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">{item.deskripsi}</p>
                       )}
@@ -722,6 +824,15 @@ export default function SarprasCatalogManager() {
                     </button>
 
                     <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openVariantManager(item)}
+                        className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-600/20 text-slate-300 hover:text-amber-300 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                        title="Kelola Varian Merek & Seri"
+                      >
+                        <Tag className="w-3 h-3" />
+                        <span>Varian</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => openEditModal(item)}
@@ -885,6 +996,201 @@ export default function SarprasCatalogManager() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Kelola Varian (Merek -> Seri) */}
+      {activeVariantParent && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Tag className="w-4 h-4 text-amber-400" />
+                  <span>Kelola Varian Merek &amp; Seri</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Produk Induk: <strong className="text-white">{activeVariantParent.nama}</strong> ({activeVariantParent.jurusan_scope})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVariantModalItemId(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-5 flex-1">
+              {/* Form Tambah / Edit Varian */}
+              <form
+                onSubmit={(e) => void handleSaveVariant(e)}
+                className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">
+                    {editingVariantId ? 'Edit Varian Terpilih' : 'Tambah Varian Baru (Merek → Seri)'}
+                  </span>
+                  {editingVariantId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingVariantId(null);
+                        setVariantForm({ brand: '', seri: '', spesifikasi: '', image_url: '', is_active: true });
+                      }}
+                      className="text-[11px] text-slate-400 hover:text-white"
+                    >
+                      Batal Edit
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-300 mb-1">Merek (Brand) *</label>
+                    <input
+                      type="text"
+                      required
+                      list="variant-brand-list"
+                      value={variantForm.brand}
+                      onChange={(e) => setVariantForm((p) => ({ ...p, brand: e.target.value }))}
+                      placeholder="Contoh: Epson / MikroTik / Lakoni"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    />
+                    <datalist id="variant-brand-list">
+                      {groupedVariantsByBrand.map(([brand]) => (
+                        <option key={brand} value={brand} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-300 mb-1">Seri / Tipe *</label>
+                    <input
+                      type="text"
+                      required
+                      value={variantForm.seri}
+                      onChange={(e) => setVariantForm((p) => ({ ...p, seri: e.target.value }))}
+                      placeholder="Contoh: EB-X500 / RB951Ui-2HnD / Falcon 160e"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-300 mb-1">Spesifikasi Ringkas</label>
+                    <input
+                      type="text"
+                      value={variantForm.spesifikasi}
+                      onChange={(e) => setVariantForm((p) => ({ ...p, spesifikasi: e.target.value }))}
+                      placeholder="Contoh: 3600 Lumens, XGA, HDMI"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-300 mb-1">URL Foto Varian (Opsional)</label>
+                    <input
+                      type="url"
+                      value={variantForm.image_url}
+                      onChange={(e) => setVariantForm((p) => ({ ...p, image_url: e.target.value }))}
+                      placeholder="https://..."
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={variantForm.is_active}
+                      onChange={(e) => setVariantForm((p) => ({ ...p, is_active: e.target.checked }))}
+                    />
+                    <span>Varian Aktif</span>
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={variantSaving}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    {variantSaving ? 'Menyimpan...' : editingVariantId ? 'Perbarui Varian' : '+ Tambah Varian'}
+                  </button>
+                </div>
+              </form>
+
+              {/* Daftar Varian Dikelompokkan per Merek */}
+              {groupedVariantsByBrand.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400 rounded-xl border border-dashed border-slate-800">
+                  Belum ada varian Merek &amp; Seri pada produk ini. Tambahkan melalui form di atas.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {groupedVariantsByBrand.map(([brand, list]) => (
+                    <div key={brand} className="rounded-xl border border-slate-800 overflow-hidden">
+                      <div className="px-4 py-2 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+                        <span className="text-xs font-extrabold text-indigo-300">Merek: {brand}</span>
+                        <span className="text-[11px] text-slate-400">{list.length} seri</span>
+                      </div>
+                      <div className="divide-y divide-slate-800">
+                        {list.map((v) => (
+                          <div key={v.id} className="px-4 py-2.5 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              {v.image_url ? (
+                                <img src={v.image_url} alt={v.seri} className="w-10 h-10 rounded-lg object-cover border border-slate-700 shrink-0" />
+                              ) : (
+                                <div className="w-10 h-10 rounded-lg bg-slate-800 flex items-center justify-center text-slate-500 shrink-0">
+                                  <Tag className="w-4 h-4" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-white flex items-center gap-2">
+                                  <span>{v.seri}</span>
+                                  {!v.is_active && (
+                                    <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[9px]">Nonaktif</span>
+                                  )}
+                                </div>
+                                {v.spesifikasi && (
+                                  <p className="text-[11px] text-slate-400 truncate">{v.spesifikasi}</p>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingVariantId(v.id);
+                                  setVariantForm({
+                                    brand: v.brand,
+                                    seri: v.seri,
+                                    spesifikasi: v.spesifikasi || '',
+                                    image_url: v.image_url || '',
+                                    is_active: v.is_active,
+                                  });
+                                }}
+                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-indigo-600/30 text-slate-300 hover:text-indigo-300"
+                                title="Edit varian"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteVariant(v)}
+                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/30 text-slate-300 hover:text-rose-300"
+                                title="Hapus varian"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
