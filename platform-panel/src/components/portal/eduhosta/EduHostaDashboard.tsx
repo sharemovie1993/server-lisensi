@@ -18,6 +18,9 @@ import {
   Server,
   ShieldCheck,
   CreditCard,
+  Share2,
+  Copy,
+  Check,
 } from 'lucide-react';
 import portalClient from '../../../api/portalClient';
 import EduHostaPaymentModal from './EduHostaPaymentModal';
@@ -61,6 +64,35 @@ export default function EduHostaDashboard({
   const [orderPlanId, setOrderPlanId] = useState<string | null>(null);
   const [renewTarget, setRenewTarget] = useState<WebHostService | null>(null);
   const [payInvoiceNo, setPayInvoiceNo] = useState<string | null>(null);
+  const [copiedInvLink, setCopiedInvLink] = useState<string | null>(null);
+
+  const buildBendaharaWaMessage = (inv: WebHostInvoice) => {
+    const baseUrl = window.location.origin;
+    const payUrl = `${baseUrl}/pay/${encodeURIComponent(inv.invoiceNumber)}`;
+    const pdfUrl = `${baseUrl}${inv.pdfUrl}`;
+    return (
+      `Yth. Bapak/Ibu Bendahara *${inv.schoolName || user?.schoolName || 'Sekolah'}*,\n\n` +
+      `Mohon bantuan proses pembayaran tagihan layanan Web Hosting Sekolah (*${brand.brandName}*):\n` +
+      `• No. Invoice: *${inv.invoiceNumber}*\n` +
+      `• Layanan: ${inv.planTitle}\n` +
+      `• Total Tagihan: *${formatRupiah(inv.amount)}*\n\n` +
+      `💳 *Link Pembayaran Online (Virtual Account BRI/BNI/Mandiri/BCA & QRIS — Tanpa Login):*\n${payUrl}\n\n` +
+      `📄 *Unduh PDF Invoice SPJ:*\n${pdfUrl}\n\n` +
+      `_Jika nomor VA sebelumnya sudah kedaluwarsa, silakan klik link di atas untuk menerbitkan nomor VA baru._`
+    );
+  };
+
+  const handleCopyPayLink = (inv: WebHostInvoice) => {
+    const payUrl = `${window.location.origin}/pay/${encodeURIComponent(inv.invoiceNumber)}`;
+    navigator.clipboard?.writeText(payUrl);
+    setCopiedInvLink(inv.invoiceNumber);
+    setTimeout(() => setCopiedInvLink(null), 2000);
+  };
+
+  const handleShareBendaharaWa = (inv: WebHostInvoice) => {
+    const text = buildBendaharaWaMessage(inv);
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  };
 
   useEffect(() => {
     if (initialOrderPlanId) {
@@ -403,16 +435,39 @@ export default function EduHostaDashboard({
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-2">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                           {inv.status !== 'paid' && inv.status !== 'cancelled' && (
-                            <button
-                              type="button"
-                              onClick={() => setPayInvoiceNo(inv.invoiceNumber)}
-                              className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold flex items-center gap-1 shadow-2xs transition"
-                            >
-                              <CreditCard className="w-3.5 h-3.5" />
-                              Bayar
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setPayInvoiceNo(inv.invoiceNumber)}
+                                className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold flex items-center gap-1 shadow-2xs transition"
+                              >
+                                <CreditCard className="w-3.5 h-3.5" />
+                                Bayar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleShareBendaharaWa(inv)}
+                                className="px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold flex items-center gap-1 shadow-2xs transition"
+                                title="Kirim link pembayaran & PDF ke WhatsApp Bendahara"
+                              >
+                                <Share2 className="w-3.5 h-3.5" />
+                                Kirim ke Bendahara
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyPayLink(inv)}
+                                className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold flex items-center gap-1 transition"
+                                title="Salin link pembayaran publik"
+                              >
+                                {copiedInvLink === inv.invoiceNumber ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </>
                           )}
                           <a
                             href={inv.pdfUrl}

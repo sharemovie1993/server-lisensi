@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   ExternalLink,
   ShieldCheck,
+  Share2,
 } from 'lucide-react';
 import portalClient from '../../../api/portalClient';
 import { formatRupiah, type EduHostaBranding, type EduHostaPlan, type WebHostService } from './types';
@@ -327,7 +328,7 @@ export default function EduHostaPaymentModal({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={invoiceDetail.pdfUrl}
                     target="_blank"
@@ -337,6 +338,29 @@ export default function EduHostaPaymentModal({
                     <Download className="w-3.5 h-3.5" />
                     Unduh PDF
                   </a>
+                  {invoiceDetail.status !== 'paid' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const baseUrl = window.location.origin;
+                        const payUrl = `${baseUrl}/pay/${encodeURIComponent(invoiceDetail.invoiceNumber)}`;
+                        const pdfUrl = `${baseUrl}${invoiceDetail.pdfUrl}`;
+                        const msg =
+                          `Yth. Bapak/Ibu Bendahara,\n\n` +
+                          `Berikut link pembayaran tagihan Web Hosting (*${brand.brandName}*):\n` +
+                          `• No. Invoice: *${invoiceDetail.invoiceNumber}*\n` +
+                          `• Layanan: ${invoiceDetail.planTitle}\n` +
+                          `• Total: *${formatRupiah(invoiceDetail.amount)}*\n\n` +
+                          `💳 *Link Bayar (VA BRI/BNI/Mandiri/BCA & QRIS — Tanpa Login):*\n${payUrl}\n\n` +
+                          `📄 *PDF Invoice SPJ:*\n${pdfUrl}`;
+                        window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      Kirim ke Bendahara (WA)
+                    </button>
+                  )}
                   {payInfo.checkout_url && invoiceDetail.status !== 'paid' && (
                     <a
                       href={payInfo.checkout_url}
