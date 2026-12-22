@@ -5,6 +5,7 @@ import { verifyAdmin } from './admin/middleware';
 export interface SarprasCatalogPresetItem {
   nama: string;
   brand?: string | null;
+  jurusan_scope?: string | null;
   category_name: string;
   is_loanable?: boolean;
   deskripsi?: string | null;
@@ -12,88 +13,157 @@ export interface SarprasCatalogPresetItem {
   is_active?: boolean;
 }
 
+export const JURUSAN_SCOPE_PRESETS = [
+  { code: 'UMUM', label: 'Umum / Sekolah (Kelas, Kantor, UKS, Olahraga)' },
+  { code: 'TKJ', label: 'TKJ (Teknik Komputer & Jaringan)' },
+  { code: 'RPL', label: 'RPL / PPLG (Rekayasa Perangkat Lunak)' },
+  { code: 'DKV', label: 'DKV / Multimedia' },
+  { code: 'TKR', label: 'TKRO (Teknik Kendaraan Ringan Otomotif)' },
+  { code: 'TBSM', label: 'TBSM (Teknik & Bisnis Sepeda Motor)' },
+  { code: 'TP', label: 'TP (Teknik Pemesinan)' },
+  { code: 'LAS', label: 'TPFL / Teknik Pengelasan' },
+  { code: 'TITL', label: 'TITL (Teknik Instalasi Tenaga Listrik)' },
+  { code: 'TAV', label: 'TAV / TEI (Teknik Audio Video & Elektronika)' },
+  { code: 'AKL', label: 'AKL (Akuntansi & Keuangan Lembaga)' },
+  { code: 'MPLB', label: 'MPLB / OTKP (Manajemen Perkantoran)' },
+  { code: 'BDP', label: 'BDP / Pemasaran Digital' },
+  { code: 'KULINER', label: 'Kuliner / Tata Boga' },
+  { code: 'BUSANA', label: 'Busana / Tata Busana' },
+  { code: 'HOTEL', label: 'Perhotelan' },
+  { code: 'KESEHATAN', label: 'Keperawatan & Farmasi' },
+] as const;
+
+function normalizeJurusanScope(raw?: string | null): string {
+  const clean = String(raw || 'UMUM').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  return clean || 'UMUM';
+}
+
 const DEFAULT_SARPRAS_CATALOG_SEED: SarprasCatalogPresetItem[] = [
-  // ── JURUSAN: TKJ - Perangkat Jaringan & Server ──
-  { nama: 'Router MikroTik RB951Ui-2HnD', brand: 'MikroTik', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Router wireless indoor untuk laboratorium praktik TKJ.' },
-  { nama: 'Router MikroTik hEX lite RB750r2', brand: 'MikroTik', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Routerboard ethernet ekonomis untuk modul routing dasar siswa.' },
-  { nama: 'Router MikroTik Cloud Core CCR1009-7G-1C-PC', brand: 'MikroTik', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Router core server utama penunjang jaringan internet sekolah.' },
-  { nama: 'Cisco Router ISR 4331', brand: 'Cisco', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Router enterprise untuk modul praktikum Cisco / WAN.' },
-  { nama: 'Switch Cisco Catalyst 2960 24-Port', brand: 'Cisco', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Switch managed Layer 2 untuk praktik VLAN, trunking, dan STP.' },
-  { nama: 'Switch Managed TP-Link TL-SG3428 24-Port', brand: 'TP-Link', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Switch managed gigabit Layer 2+ untuk manajemen port lab TKJ.' },
-  { nama: 'Access Point Ubiquiti UniFi AC Lite', brand: 'Ubiquiti', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Access Point Wi-Fi dual band kelas korporat.' },
-  { nama: 'Access Point Outdoor TP-Link EAP225-Outdoor', brand: 'TP-Link', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Access Point nirkabel luar ruangan untuk area lapangan sekolah.' },
-  { nama: 'Server Sekolah Dell PowerEdge T150', brand: 'Dell', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Server utama sekolah untuk data, hosting lokal, dan CBT.' },
-  { nama: 'UPS Rackmount APC Smart-UPS 1500VA', brand: 'APC', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Penyimpan daya listrik cadangan rackmount pelindung server.' },
-  { nama: 'Server Rack Cabinet 20U Indorack', brand: 'Indorack', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Lemari kabinet rackmount unit perangkat server & switch lab.' },
-  { nama: 'PC Client Lab Lenovo ThinkCentre', brand: 'Lenovo', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'PC Desktop workstation praktikum harian siswa di lab.' },
-  { nama: 'Laptop Guru Asus VivoBook', brand: 'Asus', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Laptop Core i5 untuk kegiatan administrasi dan mengajar guru.' },
-  { nama: 'Laptop Siswa Acer Chromebook C733', brand: 'Acer', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Chromebook portabel untuk sarana belajar digital & ujian CBT siswa.' },
-  { nama: 'Printer Inkjet Epson L3210 All-in-One', brand: 'Epson', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Printer cetak, scan, dan copy infus tangki resmi.' },
-  { nama: 'LCD Proyektor XGA 3600 Lumens', brand: 'Epson / BenQ', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Proyektor presentasi HDMI & VGA untuk KBM dan rapat.' },
-  { nama: 'Smart TV / Interactive Display 55 Inch', brand: 'Samsung / LG', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Layar presentasi media pembelajaran & TV informasi sekolah.' },
-  { nama: 'Kamera CCTV Hikvision Dome 2MP', brand: 'Hikvision', category_name: 'Keamanan & Gedung', is_loanable: false, deskripsi: 'Kamera pengawas keamanan indoor/outdoor untuk lingkungan sekolah.' },
-  { nama: 'Firewall Appliance Fortinet FortiGate 60F', brand: 'Fortinet', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Perangkat keras firewall UTM keamanan dan pembatasan trafik internet lab.' },
-  { nama: 'Media Converter FO Netlink HTB-3100 A/B', brand: 'Netlink', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Converter interface ethernet RJ45 ke serat optik SC single core.' },
+  // ── TKJ (Teknik Komputer & Jaringan) ──
+  { nama: 'Router MikroTik RB951Ui-2HnD', brand: 'MikroTik', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Router wireless indoor untuk laboratorium praktik TKJ.' },
+  { nama: 'Router MikroTik hEX lite RB750r2', brand: 'MikroTik', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Routerboard ethernet ekonomis untuk modul routing dasar siswa.' },
+  { nama: 'Router MikroTik Cloud Core CCR1009-7G-1C-PC', brand: 'MikroTik', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Router core server utama penunjang jaringan internet sekolah.' },
+  { nama: 'Cisco Router ISR 4331', brand: 'Cisco', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Router enterprise untuk modul praktikum Cisco / WAN.' },
+  { nama: 'Switch Cisco Catalyst 2960 24-Port', brand: 'Cisco', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Switch managed Layer 2 untuk praktik VLAN, trunking, dan STP.' },
+  { nama: 'Switch Managed TP-Link TL-SG3428 24-Port', brand: 'TP-Link', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Switch managed gigabit Layer 2+ untuk manajemen port lab TKJ.' },
+  { nama: 'Access Point Ubiquiti UniFi AC Lite', brand: 'Ubiquiti', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Access Point Wi-Fi dual band kelas korporat.' },
+  { nama: 'Access Point Outdoor TP-Link EAP225-Outdoor', brand: 'TP-Link', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Access Point nirkabel luar ruangan untuk area lapangan sekolah.' },
+  { nama: 'Server Sekolah Dell PowerEdge T150', brand: 'Dell', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Server utama sekolah untuk data, hosting lokal, dan CBT.' },
+  { nama: 'UPS Rackmount APC Smart-UPS 1500VA', brand: 'APC', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Penyimpan daya listrik cadangan rackmount pelindung server.' },
+  { nama: 'Server Rack Cabinet 20U Indorack', brand: 'Indorack', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Lemari kabinet rackmount unit perangkat server & switch lab.' },
+  { nama: 'PC Client Lab Lenovo ThinkCentre', brand: 'Lenovo', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'PC Desktop workstation praktikum harian siswa di lab.' },
+  { nama: 'Firewall Appliance Fortinet FortiGate 60F', brand: 'Fortinet', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Perangkat keras firewall UTM keamanan dan pembatasan trafik internet lab.' },
+  { nama: 'Media Converter FO Netlink HTB-3100 A/B', brand: 'Netlink', jurusan_scope: 'TKJ', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Converter interface ethernet RJ45 ke serat optik SC single core.' },
+  { nama: 'Tang Crimping RJ45 & RJ11 HT-500R', brand: 'Hanlong', jurusan_scope: 'TKJ', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Tang pemotong, pengupas kabel, dan press konektor RJ45/RJ11.' },
+  { nama: 'LAN Cable Tester RJ45 & RJ11', brand: 'Standar', jurusan_scope: 'TKJ', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat ukur indikator lampu kelayakan koneksi kabel UTP.' },
+  { nama: 'Fusion Splicer Fiber Optic Sumitomo T-400S', brand: 'Sumitomo', jurusan_scope: 'TKJ', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat penyambung inti kaca core kabel serat optik (fiber).' },
+  { nama: 'Optical Power Meter (OPM) & VFL 2-in-1', brand: 'Grandway', jurusan_scope: 'TKJ', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat ukur redaman daya laser dan visual laser locator 2-in-1.' },
+  { nama: 'Obeng Set Presisi Magnetik 45 in 1', brand: 'Jakemy', jurusan_scope: 'TKJ', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Set obeng mini magnetik untuk perakitan PC, laptop, dan gadget.' },
 
-  // ── Lab & Bengkel Praktik ──
-  { nama: 'Tang Crimping RJ45 & RJ11 HT-500R', brand: 'Hanlong', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Tang pemotong, pengupas kabel, dan press konektor RJ45/RJ11.' },
-  { nama: 'LAN Cable Tester RJ45 & RJ11', brand: 'Standar', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat ukur indikator lampu kelayakan koneksi kabel UTP.' },
-  { nama: 'Fusion Splicer Fiber Optic Sumitomo T-400S', brand: 'Sumitomo', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat penyambung inti kaca core kabel serat optik (fiber).' },
-  { nama: 'Optical Power Meter (OPM) & VFL 2-in-1', brand: 'Grandway', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat ukur redaman daya laser dan visual laser locator 2-in-1.' },
-  { nama: 'Obeng Set Presisi Magnetik 45 in 1', brand: 'Jakemy', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Set obeng mini magnetik untuk perakitan PC, laptop, dan gadget.' },
-  { nama: 'Solder Station Digital Hakko FX-888D', brand: 'Hakko', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Solder stasiun pemanas digital presisi perbaikan mainboard.' },
-  { nama: 'Multimeter Digital AVO Meter', brand: 'Sanwa / Fluke', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat ukur tegangan, arus, dan hambatan listrik praktik.' },
-  { nama: 'Mesin Las Inverter MMA 160A', brand: 'Lakoni / Rilon', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Unit mesin las listrik praktik bengkel pengelasan.' },
-  { nama: 'Toolset / Kunci Pas Ring Set', brand: 'Tekiro', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Satu set perkakas tangan bengkel lengkap dalam toolbox.' },
-  { nama: 'Kompresor Angin 2 HP', brand: 'Shark / Lakoni', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Kompresor udara tabung untuk praktik bengkel otomotif.' },
-  { nama: 'Mikroskop Binokuler Lab IPA', brand: 'Olympus / Yazumi', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Mikroskop optik untuk praktikum biologi / lab sains.' },
-  { nama: 'Meja Kerja Bengkel (Workbench)', brand: 'Custom Besi', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Meja praktik rangka besi tebal tahan beban berat.' },
+  // ── RPL / PPLG ──
+  { nama: 'PC Workstation Development Core i7 RAM 16GB', brand: 'Lenovo / Dell', jurusan_scope: 'RPL', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Komputer pengembangan perangkat lunak, Android Studio & database.' },
+  { nama: 'Monitor IPS 24 Inch Full HD', brand: 'LG / Dell', jurusan_scope: 'RPL', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Monitor layar lebar nyaman untuk pemrograman & UI design.' },
+  { nama: 'Smartphone Android Testing Device', brand: 'Samsung / Xiaomi', jurusan_scope: 'RPL', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Perangkat uji coba aplikasi mobile praktikum RPL.' },
 
-  // ── Meubelair & Ruang Kelas ──
-  { nama: 'Meja Siswa Tunggal Standar', brand: 'Chitose / Standar', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Meja belajar siswa rangka besi hollow & papan HPL.' },
-  { nama: 'Kursi Siswa Standar', brand: 'Chitose / Standar', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Kursi belajar siswa ergonomis rangka besi coating.' },
-  { nama: 'Meja Guru 1/2 Biro Laci', brand: 'Olympic / Standar', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Meja kerja guru di ruang kelas dilengkapi laci kunci.' },
-  { nama: 'Kursi Kerja Kantor Busa Hidrolik', brand: 'Chairman', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Kursi busa beroda untuk guru/staf TU.' },
-  { nama: 'Papan Tulis Whiteboard Magnit 120x240cm', brand: 'Keiko / Sakana', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Whiteboard dinding magnetik frame aluminium.' },
-  { nama: 'Lemari Arsip Pintu Geser Besi', brand: 'Brother / Alba', category_name: 'Kantor & TU', is_loanable: false, deskripsi: 'Lemari besi arsip dokumen penting sekolah, ijazah & buku induk.' },
-  { nama: 'Rak Buku Perpustakaan 5 Susun Besi', brand: 'Brother', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Rak penyimpanan koleksi buku perpustakaan.' },
-  { nama: 'Meja Rapat Oval Kayu Jati', brand: 'Standar', category_name: 'Kantor & TU', is_loanable: false, deskripsi: 'Meja rapat besar ruang guru / pimpinan / komite.' },
-  { nama: 'Kursi Lipat Chitose Stainless Steel', brand: 'Chitose', category_name: 'Meubelair & Kelas', is_loanable: true, deskripsi: 'Kursi lipat stainless untuk aula atau rapat serbaguna.' },
-  { nama: 'Lemari Locker Siswa 12 Pintu', brand: 'Brother', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Lemari loker besi penyimpanan barang pribadi siswa.' },
-  { nama: 'Brankas Uang Besi Digital', brand: 'Chubbsafes', category_name: 'Kantor & TU', is_loanable: false, deskripsi: 'Lemari besi tahan api penyimpanan berkas berharga & kas bendahara.' },
-  { nama: 'Meja Praktikum Lab IPA Granit', brand: 'Standar Lab', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Meja laboratorium berkaki kokoh dengan alas granit tahan zat kimia.' },
+  // ── DKV / Multimedia ──
+  { nama: 'Kamera Mirrorless Full Frame / APS-C', brand: 'Sony / Canon', jurusan_scope: 'DKV', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Kamera fotografi & videografi produksi konten studio DKV.' },
+  { nama: 'Pen Tablet Grafis Wacom Intuos', brand: 'Wacom', jurusan_scope: 'DKV', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Drawing tablet digital untuk ilustrasi vektor dan desain grafis.' },
+  { nama: 'Lampu Studio LED Softbox Kit', brand: 'Godox', jurusan_scope: 'DKV', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Pencahayaan studio foto & video lengkap tripod stand.' },
+  { nama: 'Gimbal Stabilizer Kamera 3-Axis', brand: 'DJI Ronin', jurusan_scope: 'DKV', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Stabilizer kamera sinematografi untuk praktik videografi.' },
 
-  // ── Olahraga, Seni & UKS ──
-  { nama: 'Bola Futsal Standar FIFA', brand: 'Specs', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Bola futsal untuk mata pelajaran PJOK dan ekstrakurikuler.' },
-  { nama: 'Bola Basket Molten GG7X', brand: 'Molten', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Bola basket ukuran 7 standar kompetisi.' },
-  { nama: 'Bola Voli Mikasa V330W', brand: 'Mikasa', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Bola voli standar untuk pelajaran olahraga.' },
-  { nama: 'Matras Senam Lantai Busa Rebonded', brand: 'Standar PJOK', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Matras ketangkasan busa berlapis oscar tebal 10cm.' },
-  { nama: 'Gitar Akustik Yamaha F310', brand: 'Yamaha', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Gitar akustik kayu pelajaran seni musik.' },
-  { nama: 'Keyboard Musik Yamaha PSR-E373', brand: 'Yamaha', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Keyboard musik elektronik pelajaran seni.' },
-  { nama: 'Audio Mixer Sound System Yamaha MG16XU', brand: 'Yamaha', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Mixing console audio 16 channel aula pertemuan utama.' },
-  { nama: 'Microphone Wireless Shure Dual-Channel', brand: 'Shure', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Microphone genggam nirkabel dual-channel pidato/upacara.' },
-  { nama: 'Ranjang Pasien UKS + Matras', brand: 'Standar Medis', category_name: 'Olahraga & UKS', is_loanable: false, deskripsi: 'Ranjang besi medis dengan kasur busa untuk ruang UKS.' },
-  { nama: 'Kotak P3K Dinding Lengkap', brand: 'Onemed / Masaji', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Kotak P3K lengkap dengan obat-obatan dasar & perban.' },
-  { nama: 'Tensimeter Digital Omron HEM-7156', brand: 'Omron', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Alat ukur tekanan darah digital lengan atas UKS.' },
-  { nama: 'Kursi Roda Standard Rumah Sakit', brand: 'Gea', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Kursi roda lipat manual evakuasi medis darurat UKS.' },
+  // ── TKR (Teknik Kendaraan Ringan Otomotif) ──
+  { nama: 'Car Lift 2 Post Hidrolik 4 Ton', brand: 'Krisbow / Hesbon', jurusan_scope: 'TKR', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Pengangkat kendaraan hidrolik untuk servis kolong & chasis.' },
+  { nama: 'OBD2 Diagnostic Scanner Mobil', brand: 'Launch / Autel', jurusan_scope: 'TKR', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat scan ECU mesin EFI untuk diagnosa kerusakan kendaraan.' },
+  { nama: 'Toolset / Kunci Pas Ring Set', brand: 'Tekiro', jurusan_scope: 'TKR', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Satu set perkakas tangan bengkel lengkap dalam toolbox.' },
+  { nama: 'Kompresor Angin 2 HP', brand: 'Shark / Lakoni', jurusan_scope: 'TKR', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Kompresor udara tabung untuk praktik bengkel otomotif.' },
+  { nama: 'Engine Stand Trainer EFI', brand: 'Standar SMK', jurusan_scope: 'TKR', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Unit mesin peraga hidup untuk praktik tune-up dan sistem bahan bakar.' },
 
-  // ── Keamanan, Gedung & Fasilitas Umum ──
-  { nama: 'Alat Pemadam Api Ringan (APAR) Powder 3kg', brand: 'Starvvo / Servvo', category_name: 'Keamanan & Gedung', is_loanable: false, deskripsi: 'Tabung pemadam kebakaran portable powder untuk lab & koridor.' },
-  { nama: 'Air Conditioner (AC) Split 1 PK Inverter', brand: 'Panasonic / Daikin', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'AC split pendingin ruang kelas, lab, dan kantor.' },
-  { nama: 'Kipas Angin Dinding 16 Inch', brand: 'Cosmos / Miyako', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Wall fan 16 inch untuk sirkulasi udara ruang kelas.' },
-  { nama: 'Dispenser Air Galon Bawah', brand: 'Sharp / Sanken', category_name: 'Kantor & TU', is_loanable: false, deskripsi: 'Dispenser air minum galon bawah pemanas dan pendingin.' },
-  { nama: 'Genset Listrik Portable Honda EU22i', brand: 'Honda', category_name: 'Keamanan & Gedung', is_loanable: false, deskripsi: 'Generator set bensin portabel cadangan listrik.' },
-  { nama: 'Tangga Aluminium Lipat 2 Meter', brand: 'Krisbow', category_name: 'Keamanan & Gedung', is_loanable: true, deskripsi: 'Tangga aluminium lipat multifungsi perawatan atap/lampu.' },
-  { nama: 'Megaphone TOA ZR-2003S Portable', brand: 'TOA', category_name: 'Keamanan & Gedung', is_loanable: true, deskripsi: 'Pengeras suara corong TOA lapangan untuk guru piket/satpam.' },
-  { nama: 'Tempat Sampah Injak Pilah Organik & Anorganik', brand: 'Krisbow', category_name: 'Keamanan & Gedung', is_loanable: false, deskripsi: 'Satu pasang tong sampah pilah besar (hijau dan kuning).' },
-  { nama: 'Lambang Garuda Pancasila Bingkai Kayu Jati', brand: 'Standar', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Pajangan bingkai ukir lambang negara burung garuda di kelas.' },
-  { nama: 'Foto Presiden & Wapres RI Bingkai Jati', brand: 'Standar', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Satu pasang bingkai foto Presiden & Wakil Presiden RI.' },
+  // ── TBSM (Teknik & Bisnis Sepeda Motor) ──
+  { nama: 'Bike Lift Hidrolik Sepeda Motor', brand: 'Standar Bengkel', jurusan_scope: 'TBSM', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Meja angkat servis sepeda motor penggerak hidrolik/pneumatik.' },
+  { nama: 'Scanner Injeksi Motor (FI Diagnostic)', brand: 'MST / HIDS', jurusan_scope: 'TBSM', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat diagnosa sistem injeksi sepeda motor Honda/Yamaha.' },
+  { nama: 'Special Service Tools (SST) Tracker Magnet', brand: 'Tekiro', jurusan_scope: 'TBSM', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Set kunci khusus pembongkaran CVT & magnet sepeda motor.' },
+
+  // ── TP (Teknik Pemesinan) ──
+  { nama: 'Mesin Bubut Konvensional (Lathe Machine)', brand: 'Krisbow / Maximat', jurusan_scope: 'TP', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Mesin bubut logam presisi untuk praktik pembubutan poros & ulir.' },
+  { nama: 'Mesin Frais / Milling Machine Universal', brand: 'Krisbow', jurusan_scope: 'TP', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Mesin frais untuk pembuatan roda gigi, alur pasak, dan bidang rata.' },
+  { nama: 'Jangka Sorong & Mikrometer Presisi 0.01mm', brand: 'Mitutoyo', jurusan_scope: 'TP', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat ukur dimensi presisi bengkel pemesinan.' },
+  { nama: 'Meja Kerja Bengkel (Workbench)', brand: 'Custom Besi', jurusan_scope: 'TP', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Meja praktik rangka besi tebal lengkap ragum bangku.' },
+
+  // ── LAS (Teknik Pengelasan) ──
+  { nama: 'Mesin Las Inverter MMA 160A', brand: 'Lakoni / Rilon', jurusan_scope: 'LAS', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Unit mesin las listrik SMAW praktik bengkel pengelasan.' },
+  { nama: 'Mesin Las MIG / MAG CO2 250A', brand: 'Rilon / Lincoln', jurusan_scope: 'LAS', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Unit mesin las GMAW industri untuk fabrikasi logam.' },
+  { nama: 'Helm Las Auto-Darkening & APD Las', brand: 'Krisbow', jurusan_scope: 'LAS', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Pelindung wajah las otomatis beserta sarung tangan kulit & apron.' },
+
+  // ── TITL (Teknik Instalasi Tenaga Listrik) ──
+  { nama: 'Trainer Panel Instalasi Listrik 3 Fasa', brand: 'Standar SMK', jurusan_scope: 'TITL', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Papan praktik instalasi penerangan & tenaga motor listrik 3 fasa.' },
+  { nama: 'PLC Trainer Kit Siemens / Omron', brand: 'Omron / Siemens', jurusan_scope: 'TITL', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Modul kendali otomasi industri berbasis PLC.' },
+  { nama: 'Tang Ampere Digital (Clamp Meter)', brand: 'Fluke / Kyoritsu', jurusan_scope: 'TITL', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat ukur arus AC/DC, tegangan, dan tahanan isolasi instalasi.' },
+
+  // ── TAV / TEI (Audio Video & Elektronika) ──
+  { nama: 'Solder Station Digital Hakko FX-888D', brand: 'Hakko', jurusan_scope: 'TAV', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Solder stasiun pemanas digital presisi perbaikan rangkaian elektronik.' },
+  { nama: 'Multimeter Digital AVO Meter', brand: 'Sanwa / Fluke', jurusan_scope: 'TAV', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat ukur tegangan, arus, dan hambatan listrik praktik.' },
+  { nama: 'Oscilloscope Digital 2-Channel 100MHz', brand: 'Rigol / Hantek', jurusan_scope: 'TAV', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Alat ukur bentuk gelombang sinyal audio & rangkaian digital.' },
+
+  // ── AKL & MPLB (Bisnis Manajemen) ──
+  { nama: 'Mesin Penghitung Uang Digital (Money Counter)', brand: 'Secure / Kozure', jurusan_scope: 'AKL', category_name: 'Kantor & TU', is_loanable: true, deskripsi: 'Alat hitung uang kertas dengan deteksi UV/MG untuk praktik bank mini.' },
+  { nama: 'Mesin Kasir POS & Barcode Scanner', brand: 'Epson / Honeywell', jurusan_scope: 'BDP', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Perangkat point of sale untuk praktik ritel & pemasaran.' },
+  { nama: 'Mesin Penghancur Kertas (Paper Shredder)', brand: 'Secure / Krisbow', jurusan_scope: 'MPLB', category_name: 'Kantor & TU', is_loanable: false, deskripsi: 'Alat kearsipan pemusnah dokumen praktik perkantoran.' },
+
+  // ── KULINER & BUSANA ──
+  { nama: 'Oven Deck Gas Industri 2 Tray', brand: 'Getra / Fomac', jurusan_scope: 'KULINER', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Oven pemanggang roti & pastry standar dapur industri.' },
+  { nama: 'Stand Mixer Planetary 10 Liter', brand: 'Getra / Miyako', jurusan_scope: 'KULINER', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Mixer adonan kapasitas besar untuk praktik bakery.' },
+  { nama: 'Mesin Jahit High Speed Industri', brand: 'Juki / Typical', jurusan_scope: 'BUSANA', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Mesin jahit kecepatan tinggi standar garmen untuk praktik tata busana.' },
+  { nama: 'Manekin Display Baju Half Body Wanita', brand: 'Standar', jurusan_scope: 'BUSANA', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Manekin pajangan busa untuk fitting & draping busana.' },
+
+  // ── UMUM / SEKOLAH (Kelas, Kantor, Olahraga, UKS, Keamanan) ──
+  { nama: 'Laptop Guru Asus VivoBook', brand: 'Asus', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Laptop Core i5 untuk kegiatan administrasi dan mengajar guru.' },
+  { nama: 'Laptop Siswa Acer Chromebook C733', brand: 'Acer', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Chromebook portabel untuk sarana belajar digital & ujian CBT siswa.' },
+  { nama: 'Printer Inkjet Epson L3210 All-in-One', brand: 'Epson', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Printer cetak, scan, dan copy infus tangki resmi.' },
+  { nama: 'LCD Proyektor XGA 3600 Lumens', brand: 'Epson / BenQ', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Proyektor presentasi HDMI & VGA untuk KBM dan rapat.' },
+  { nama: 'Smart TV / Interactive Display 55 Inch', brand: 'Samsung / LG', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Layar presentasi media pembelajaran & TV informasi sekolah.' },
+  { nama: 'Audio Mixer Sound System Yamaha MG16XU', brand: 'Yamaha', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Mixing console audio 16 channel aula pertemuan utama.' },
+  { nama: 'Microphone Wireless Shure Dual-Channel', brand: 'Shure', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: true, deskripsi: 'Microphone genggam nirkabel dual-channel pidato/upacara.' },
+  { nama: 'Air Conditioner (AC) Split 1 PK Inverter', brand: 'Panasonic / Daikin', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'AC split pendingin ruang kelas, lab, dan kantor.' },
+  { nama: 'Kipas Angin Dinding 16 Inch', brand: 'Cosmos / Miyako', jurusan_scope: 'UMUM', category_name: 'Elektronik & IT', is_loanable: false, deskripsi: 'Wall fan 16 inch untuk sirkulasi udara ruang kelas.' },
+  { nama: 'Kamera CCTV Hikvision Dome 2MP', brand: 'Hikvision', jurusan_scope: 'UMUM', category_name: 'Keamanan & Gedung', is_loanable: false, deskripsi: 'Kamera pengawas keamanan indoor/outdoor untuk lingkungan sekolah.' },
+  { nama: 'Meja Siswa Tunggal Standar', brand: 'Chitose / Standar', jurusan_scope: 'UMUM', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Meja belajar siswa rangka besi hollow & papan HPL.' },
+  { nama: 'Kursi Siswa Standar', brand: 'Chitose / Standar', jurusan_scope: 'UMUM', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Kursi belajar siswa ergonomis rangka besi coating.' },
+  { nama: 'Meja Guru 1/2 Biro Laci', brand: 'Olympic / Standar', jurusan_scope: 'UMUM', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Meja kerja guru di ruang kelas dilengkapi laci kunci.' },
+  { nama: 'Kursi Kerja Kantor Busa Hidrolik', brand: 'Chairman', jurusan_scope: 'UMUM', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Kursi busa beroda untuk guru/staf TU.' },
+  { nama: 'Papan Tulis Whiteboard Magnit 120x240cm', brand: 'Keiko / Sakana', jurusan_scope: 'UMUM', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Whiteboard dinding magnetik frame aluminium.' },
+  { nama: 'Lemari Arsip Pintu Geser Besi', brand: 'Brother / Alba', jurusan_scope: 'UMUM', category_name: 'Kantor & TU', is_loanable: false, deskripsi: 'Lemari besi arsip dokumen penting sekolah, ijazah & buku induk.' },
+  { nama: 'Rak Buku Perpustakaan 5 Susun Besi', brand: 'Brother', jurusan_scope: 'UMUM', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Rak penyimpanan koleksi buku perpustakaan.' },
+  { nama: 'Meja Rapat Oval Kayu Jati', brand: 'Standar', jurusan_scope: 'UMUM', category_name: 'Kantor & TU', is_loanable: false, deskripsi: 'Meja rapat besar ruang guru / pimpinan / komite.' },
+  { nama: 'Kursi Lipat Chitose Stainless Steel', brand: 'Chitose', jurusan_scope: 'UMUM', category_name: 'Meubelair & Kelas', is_loanable: true, deskripsi: 'Kursi lipat stainless untuk aula atau rapat serbaguna.' },
+  { nama: 'Lemari Locker Siswa 12 Pintu', brand: 'Brother', jurusan_scope: 'UMUM', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Lemari loker besi penyimpanan barang pribadi siswa.' },
+  { nama: 'Brankas Uang Besi Digital', brand: 'Chubbsafes', jurusan_scope: 'UMUM', category_name: 'Kantor & TU', is_loanable: false, deskripsi: 'Lemari besi tahan api penyimpanan berkas berharga & kas bendahara.' },
+  { nama: 'Dispenser Air Galon Bawah', brand: 'Sharp / Sanken', jurusan_scope: 'UMUM', category_name: 'Kantor & TU', is_loanable: false, deskripsi: 'Dispenser air minum galon bawah pemanas dan pendingin.' },
+  { nama: 'Meja Praktikum Lab IPA Granit', brand: 'Standar Lab', jurusan_scope: 'UMUM', category_name: 'Lab & Bengkel', is_loanable: false, deskripsi: 'Meja laboratorium berkaki kokoh dengan alas granit tahan zat kimia.' },
+  { nama: 'Mikroskop Binokuler Lab IPA', brand: 'Olympus / Yazumi', jurusan_scope: 'UMUM', category_name: 'Lab & Bengkel', is_loanable: true, deskripsi: 'Mikroskop optik untuk praktikum biologi / lab sains.' },
+  { nama: 'Bola Futsal Standar FIFA', brand: 'Specs', jurusan_scope: 'UMUM', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Bola futsal untuk mata pelajaran PJOK dan ekstrakurikuler.' },
+  { nama: 'Bola Basket Molten GG7X', brand: 'Molten', jurusan_scope: 'UMUM', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Bola basket ukuran 7 standar kompetisi.' },
+  { nama: 'Bola Voli Mikasa V330W', brand: 'Mikasa', jurusan_scope: 'UMUM', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Bola voli standar untuk pelajaran olahraga.' },
+  { nama: 'Matras Senam Lantai Busa Rebonded', brand: 'Standar PJOK', jurusan_scope: 'UMUM', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Matras ketangkasan busa berlapis oscar tebal 10cm.' },
+  { nama: 'Gitar Akustik Yamaha F310', brand: 'Yamaha', jurusan_scope: 'UMUM', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Gitar akustik kayu pelajaran seni musik.' },
+  { nama: 'Keyboard Musik Yamaha PSR-E373', brand: 'Yamaha', jurusan_scope: 'UMUM', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Keyboard musik elektronik pelajaran seni.' },
+  { nama: 'Ranjang Pasien UKS + Matras', brand: 'Standar Medis', jurusan_scope: 'UMUM', category_name: 'Olahraga & UKS', is_loanable: false, deskripsi: 'Ranjang besi medis dengan kasur busa untuk ruang UKS.' },
+  { nama: 'Kotak P3K Dinding Lengkap', brand: 'Onemed / Masaji', jurusan_scope: 'UMUM', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Kotak P3K lengkap dengan obat-obatan dasar & perban.' },
+  { nama: 'Tensimeter Digital Omron HEM-7156', brand: 'Omron', jurusan_scope: 'UMUM', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Alat ukur tekanan darah digital lengan atas UKS.' },
+  { nama: 'Kursi Roda Standard Rumah Sakit', brand: 'Gea', jurusan_scope: 'UMUM', category_name: 'Olahraga & UKS', is_loanable: true, deskripsi: 'Kursi roda lipat manual evakuasi medis darurat UKS.' },
+  { nama: 'Alat Pemadam Api Ringan (APAR) Powder 3kg', brand: 'Starvvo / Servvo', jurusan_scope: 'UMUM', category_name: 'Keamanan & Gedung', is_loanable: false, deskripsi: 'Tabung pemadam kebakaran portable powder untuk lab & koridor.' },
+  { nama: 'Genset Listrik Portable Honda EU22i', brand: 'Honda', jurusan_scope: 'UMUM', category_name: 'Keamanan & Gedung', is_loanable: false, deskripsi: 'Generator set bensin portabel cadangan listrik.' },
+  { nama: 'Tangga Aluminium Lipat 2 Meter', brand: 'Krisbow', jurusan_scope: 'UMUM', category_name: 'Keamanan & Gedung', is_loanable: true, deskripsi: 'Tangga aluminium lipat multifungsi perawatan atap/lampu.' },
+  { nama: 'Megaphone TOA ZR-2003S Portable', brand: 'TOA', jurusan_scope: 'UMUM', category_name: 'Keamanan & Gedung', is_loanable: true, deskripsi: 'Pengeras suara corong TOA lapangan untuk guru piket/satpam.' },
+  { nama: 'Tempat Sampah Injak Pilah Organik & Anorganik', brand: 'Krisbow', jurusan_scope: 'UMUM', category_name: 'Keamanan & Gedung', is_loanable: false, deskripsi: 'Satu pasang tong sampah pilah besar (hijau dan kuning).' },
+  { nama: 'Lambang Garuda Pancasila Bingkai Kayu Jati', brand: 'Standar', jurusan_scope: 'UMUM', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Pajangan bingkai ukir lambang negara burung garuda di kelas.' },
+  { nama: 'Foto Presiden & Wapres RI Bingkai Jati', brand: 'Standar', jurusan_scope: 'UMUM', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Satu pasang bingkai foto Presiden & Wakil Presiden RI.' },
 ];
 
 function serializeCatalogRow(row: {
   id: string;
   nama: string;
   brand: string;
+  jurusanScope: string;
   categoryName: string;
   isLoanable: boolean;
   deskripsi: string | null;
@@ -106,6 +176,7 @@ function serializeCatalogRow(row: {
     id: row.id,
     nama: row.nama,
     brand: row.brand,
+    jurusan_scope: row.jurusanScope || 'UMUM',
     category_name: row.categoryName,
     is_loanable: row.isLoanable,
     deskripsi: row.deskripsi,
@@ -124,6 +195,7 @@ async function seedDefaultSarprasCatalog(): Promise<{ created: number; updated: 
   for (const item of DEFAULT_SARPRAS_CATALOG_SEED) {
     const cleanName = item.nama.trim();
     const cleanBrand = (item.brand || 'Standar').trim();
+    const jurusanScope = normalizeJurusanScope(item.jurusan_scope);
     const existing = await prisma.sarprasCatalogMaster.findUnique({
       where: { nama_brand: { nama: cleanName, brand: cleanBrand } },
       select: { id: true },
@@ -133,6 +205,7 @@ async function seedDefaultSarprasCatalog(): Promise<{ created: number; updated: 
       await prisma.sarprasCatalogMaster.update({
         where: { id: existing.id },
         data: {
+          jurusanScope,
           categoryName: item.category_name.trim(),
           isLoanable: item.is_loanable ?? true,
           deskripsi: item.deskripsi ?? null,
@@ -145,6 +218,7 @@ async function seedDefaultSarprasCatalog(): Promise<{ created: number; updated: 
         data: {
           nama: cleanName,
           brand: cleanBrand,
+          jurusanScope,
           categoryName: item.category_name.trim(),
           isLoanable: item.is_loanable ?? true,
           deskripsi: item.deskripsi ?? null,
@@ -166,14 +240,14 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
 
   /**
    * GET /api/catalog/sarpras
-   * Di-hit oleh seluruh node Absenta saat membuka Katalog Aset Sarpras (Marketplace).
-   * Auto-seed katalog standar nasional sekali bila tabel masih kosong.
+   * Mendukung filter ?jurusan=TKJ&category=...&search=...
    */
   fastify.get('/api/catalog/sarpras', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      const { search, category, limit } = request.query as {
+      const { search, category, jurusan, limit } = request.query as {
         search?: string;
         category?: string;
+        jurusan?: string;
         limit?: string;
       };
 
@@ -183,6 +257,9 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
       }
 
       const where: any = { isActive: true };
+      if (jurusan && jurusan !== 'ALL') {
+        where.jurusanScope = normalizeJurusanScope(jurusan);
+      }
       if (category && category !== 'ALL') {
         where.categoryName = category;
       }
@@ -191,6 +268,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
         where.OR = [
           { nama: { contains: q, mode: 'insensitive' } },
           { brand: { contains: q, mode: 'insensitive' } },
+          { jurusanScope: { contains: q, mode: 'insensitive' } },
           { categoryName: { contains: q, mode: 'insensitive' } },
           { deskripsi: { contains: q, mode: 'insensitive' } },
         ];
@@ -199,7 +277,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
       const take = Math.min(500, Math.max(1, Number(limit) || 300));
       const rows = await prisma.sarprasCatalogMaster.findMany({
         where,
-        orderBy: [{ categoryName: 'asc' }, { nama: 'asc' }],
+        orderBy: [{ jurusanScope: 'asc' }, { categoryName: 'asc' }, { nama: 'asc' }],
         take,
       });
 
@@ -207,6 +285,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
         success: true,
         source: 'CENTRAL_LICENSE_SERVER',
         total: rows.length,
+        jurusan_presets: JURUSAN_SCOPE_PRESETS,
         data: rows.map(serializeCatalogRow),
       });
     } catch (err: any) {
@@ -228,32 +307,39 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
     if (reply.sent) return;
 
     try {
-      const { search, category, include_inactive = 'true' } = request.query as {
+      const { search, category, jurusan, include_inactive = 'true' } = request.query as {
         search?: string;
         category?: string;
+        jurusan?: string;
         include_inactive?: string;
       };
 
       const where: any = {};
       if (include_inactive !== 'true') where.isActive = true;
+      if (jurusan && jurusan !== 'ALL') where.jurusanScope = normalizeJurusanScope(jurusan);
       if (category && category !== 'ALL') where.categoryName = category;
       if (search && search.trim().length > 0) {
         const q = search.trim();
         where.OR = [
           { nama: { contains: q, mode: 'insensitive' } },
           { brand: { contains: q, mode: 'insensitive' } },
+          { jurusanScope: { contains: q, mode: 'insensitive' } },
           { categoryName: { contains: q, mode: 'insensitive' } },
         ];
       }
 
-      const [rows, grouped] = await Promise.all([
+      const [rows, groupedCats, groupedJurusan] = await Promise.all([
         prisma.sarprasCatalogMaster.findMany({
           where,
-          orderBy: [{ categoryName: 'asc' }, { nama: 'asc' }],
+          orderBy: [{ jurusanScope: 'asc' }, { categoryName: 'asc' }, { nama: 'asc' }],
           take: 500,
         }),
         prisma.sarprasCatalogMaster.groupBy({
           by: ['categoryName'],
+          _count: { _all: true },
+        }),
+        prisma.sarprasCatalogMaster.groupBy({
+          by: ['jurusanScope'],
           _count: { _all: true },
         }),
       ]);
@@ -261,7 +347,9 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
       return reply.send({
         success: true,
         total: rows.length,
-        categories: grouped.map((g) => ({ name: g.categoryName, count: g._count._all })),
+        jurusan_presets: JURUSAN_SCOPE_PRESETS,
+        jurusan_counts: groupedJurusan.map((g) => ({ code: g.jurusanScope, count: g._count._all })),
+        categories: groupedCats.map((g) => ({ name: g.categoryName, count: g._count._all })),
         data: rows.map(serializeCatalogRow),
       });
     } catch (err: any) {
@@ -282,7 +370,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
       const stats = await seedDefaultSarprasCatalog();
       return reply.send({
         success: true,
-        message: `Sinkronisasi Katalog Sarpras Nasional selesai (+${stats.created} baru, ${stats.updated} diperbarui)`,
+        message: `Sinkronisasi Katalog Sarpras per Jurusan selesai (+${stats.created} baru, ${stats.updated} diperbarui)`,
         data: stats,
       });
     } catch (err: any) {
@@ -300,8 +388,9 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
     if (reply.sent) return;
 
     try {
-      const body = request.body as { items?: SarprasCatalogPresetItem[] } | SarprasCatalogPresetItem[];
+      const body = request.body as { items?: SarprasCatalogPresetItem[]; default_jurusan_scope?: string } | SarprasCatalogPresetItem[];
       const items = Array.isArray(body) ? body : body?.items;
+      const defaultJurusan = !Array.isArray(body) ? body?.default_jurusan_scope : undefined;
       if (!Array.isArray(items) || items.length === 0) {
         return reply.status(400).send({ success: false, message: 'Payload items (array katalog sarpras) wajib diisi.' });
       }
@@ -312,6 +401,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
         if (!raw?.nama?.trim() || !raw?.category_name?.trim()) continue;
         const cleanName = raw.nama.trim();
         const cleanBrand = (raw.brand || 'Standar').trim();
+        const jurusanScope = normalizeJurusanScope(raw.jurusan_scope || defaultJurusan);
         const existing = await prisma.sarprasCatalogMaster.findUnique({
           where: { nama_brand: { nama: cleanName, brand: cleanBrand } },
           select: { id: true },
@@ -320,6 +410,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
           await prisma.sarprasCatalogMaster.update({
             where: { id: existing.id },
             data: {
+              jurusanScope,
               categoryName: raw.category_name.trim(),
               isLoanable: raw.is_loanable ?? true,
               deskripsi: raw.deskripsi ?? null,
@@ -333,6 +424,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
             data: {
               nama: cleanName,
               brand: cleanBrand,
+              jurusanScope,
               categoryName: raw.category_name.trim(),
               isLoanable: raw.is_loanable ?? true,
               deskripsi: raw.deskripsi ?? null,
@@ -372,6 +464,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
         data: {
           nama: body.nama.trim(),
           brand: (body.brand || 'Standar').trim(),
+          jurusanScope: normalizeJurusanScope(body.jurusan_scope),
           categoryName: body.category_name.trim(),
           isLoanable: body.is_loanable ?? true,
           deskripsi: body.deskripsi?.trim() || null,
@@ -402,6 +495,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
         data: {
           ...(body.nama !== undefined ? { nama: body.nama.trim() } : {}),
           ...(body.brand !== undefined ? { brand: (body.brand || 'Standar').trim() } : {}),
+          ...(body.jurusan_scope !== undefined ? { jurusanScope: normalizeJurusanScope(body.jurusan_scope) } : {}),
           ...(body.category_name !== undefined ? { categoryName: body.category_name.trim() } : {}),
           ...(body.is_loanable !== undefined ? { isLoanable: Boolean(body.is_loanable) } : {}),
           ...(body.deskripsi !== undefined ? { deskripsi: body.deskripsi?.trim() || null } : {}),

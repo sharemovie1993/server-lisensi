@@ -703,6 +703,7 @@ model SarprasCatalogMaster {
   id           String   @id @default(uuid())
   nama         String
   brand        String   @default("Standar")
+  jurusanScope String   @default("UMUM") @map("jurusan_scope")
   categoryName String   @map("category_name")
   isLoanable   Boolean  @default(true) @map("is_loanable")
   deskripsi    String?  @db.Text
@@ -712,7 +713,7 @@ model SarprasCatalogMaster {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@unique([nama, brand])
-  @@index([isActive, categoryName])
+  @@index([isActive, jurusanScope, categoryName])
   @@map("sarpras_catalog_master")
 }
 

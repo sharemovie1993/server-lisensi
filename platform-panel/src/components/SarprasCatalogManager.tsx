@@ -19,12 +19,14 @@ import {
   Image as ImageIcon,
   ToggleLeft,
   ToggleRight,
+  Layers,
 } from 'lucide-react';
 
 interface SarprasCatalogItem {
   id: string;
   nama: string;
   brand: string;
+  jurusan_scope: string;
   category_name: string;
   is_loanable: boolean;
   deskripsi?: string | null;
@@ -33,6 +35,31 @@ interface SarprasCatalogItem {
   created_at?: string;
   updated_at?: string;
 }
+
+interface JurusanPreset {
+  code: string;
+  label: string;
+}
+
+const DEFAULT_JURUSAN_PRESETS: JurusanPreset[] = [
+  { code: 'UMUM', label: 'Umum / Sekolah' },
+  { code: 'TKJ', label: 'TKJ (Komputer & Jaringan)' },
+  { code: 'RPL', label: 'RPL / PPLG' },
+  { code: 'DKV', label: 'DKV / Multimedia' },
+  { code: 'TKR', label: 'TKRO (Kendaraan Ringan)' },
+  { code: 'TBSM', label: 'TBSM (Sepeda Motor)' },
+  { code: 'TP', label: 'TP (Teknik Pemesinan)' },
+  { code: 'LAS', label: 'TPFL / Pengelasan' },
+  { code: 'TITL', label: 'TITL (Tenaga Listrik)' },
+  { code: 'TAV', label: 'TAV / Elektronika' },
+  { code: 'AKL', label: 'AKL (Akuntansi)' },
+  { code: 'MPLB', label: 'MPLB / Perkantoran' },
+  { code: 'BDP', label: 'BDP / Pemasaran' },
+  { code: 'KULINER', label: 'Kuliner / Tata Boga' },
+  { code: 'BUSANA', label: 'Busana / Garmen' },
+  { code: 'HOTEL', label: 'Perhotelan' },
+  { code: 'KESEHATAN', label: 'Keperawatan & Farmasi' },
+];
 
 const DEFAULT_CATEGORIES = [
   'Meubelair & Kelas',
@@ -48,6 +75,7 @@ const SAMPLE_BULK_JSON = JSON.stringify(
     {
       nama: 'Smartboard Interactive Flat Panel 65 Inch',
       brand: 'ViewSonic',
+      jurusan_scope: 'UMUM',
       category_name: 'Elektronik & IT',
       is_loanable: false,
       deskripsi: 'Papan tulis interaktif layar sentuh 4K untuk ruang kelas pintar.',
@@ -56,6 +84,7 @@ const SAMPLE_BULK_JSON = JSON.stringify(
     {
       nama: 'Oscilloscope Digital 2 Channel 100MHz',
       brand: 'Rigol',
+      jurusan_scope: 'TAV',
       category_name: 'Lab & Bengkel',
       is_loanable: true,
       deskripsi: 'Alat ukur gelombang sinyal elektronik untuk praktikum TAV / TEI.',
@@ -68,10 +97,12 @@ const SAMPLE_BULK_JSON = JSON.stringify(
 
 export default function SarprasCatalogManager() {
   const [items, setItems] = useState<SarprasCatalogItem[]>([]);
+  const [jurusanPresets, setJurusanPresets] = useState<JurusanPreset[]>(DEFAULT_JURUSAN_PRESETS);
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
+  const [selectedJurusan, setSelectedJurusan] = useState<string>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -82,7 +113,8 @@ export default function SarprasCatalogManager() {
   const [form, setForm] = useState({
     nama: '',
     brand: 'Standar',
-    category_name: 'Elektronik & IT',
+    jurusan_scope: 'UMUM',
+    category_name: 'Lab & Bengkel',
     is_loanable: true,
     deskripsi: '',
     image_url: '',
@@ -104,6 +136,9 @@ export default function SarprasCatalogManager() {
       });
       if (res.data?.success && Array.isArray(res.data.data)) {
         setItems(res.data.data);
+        if (Array.isArray(res.data.jurusan_presets) && res.data.jurusan_presets.length > 0) {
+          setJurusanPresets(res.data.jurusan_presets);
+        }
       }
     } catch (err: any) {
       setBanner({
@@ -119,40 +154,88 @@ export default function SarprasCatalogManager() {
     void fetchCatalog();
   }, []);
 
+  // Daftar jurusan gabungan (preset baku + jurusan custom yang mungkin sudah ada di DB)
+  const jurusanSidebarList = useMemo(() => {
+    const countMap = new Map<string, number>();
+    for (const it of items) {
+      const code = (it.jurusan_scope || 'UMUM').toUpperCase();
+      countMap.set(code, (countMap.get(code) || 0) + 1);
+    }
+
+    const list: Array<{ code: string; label: string; count: number }> = [];
+    const seen = new Set<string>();
+
+    for (const preset of jurusanPresets) {
+      seen.add(preset.code);
+      list.push({
+        code: preset.code,
+        label: preset.label,
+        count: countMap.get(preset.code) || 0,
+      });
+    }
+    for (const [code, count] of countMap.entries()) {
+      if (!seen.has(code)) {
+        list.push({ code, label: `Jurusan ${code}`, count });
+      }
+    }
+    return list;
+  }, [items, jurusanPresets]);
+
+  // Item di dalam konsentrasi jurusan terpilih
+  const jurusanScopedItems = useMemo(() => {
+    if (selectedJurusan === 'ALL') return items;
+    return items.filter((it) => (it.jurusan_scope || 'UMUM').toUpperCase() === selectedJurusan);
+  }, [items, selectedJurusan]);
+
   const categoryCounts = useMemo(() => {
     const map = new Map<string, number>();
-    for (const it of items) {
+    for (const it of jurusanScopedItems) {
       const cat = it.category_name || 'Umum';
       map.set(cat, (map.get(cat) || 0) + 1);
     }
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [items]);
+  }, [jurusanScopedItems]);
+
+  // Reset sub-kategori saat ganti jurusan
+  useEffect(() => {
+    setSelectedCategory('ALL');
+  }, [selectedJurusan]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter((it) => {
+    return jurusanScopedItems.filter((it) => {
       const matchCat = selectedCategory === 'ALL' || it.category_name === selectedCategory;
       const matchSearch =
         !q ||
         it.nama.toLowerCase().includes(q) ||
         (it.brand || '').toLowerCase().includes(q) ||
+        (it.jurusan_scope || '').toLowerCase().includes(q) ||
         (it.category_name || '').toLowerCase().includes(q) ||
         (it.deskripsi || '').toLowerCase().includes(q);
       return matchCat && matchSearch;
     });
-  }, [items, selectedCategory, search]);
+  }, [jurusanScopedItems, selectedCategory, search]);
+
+  const activeJurusanLabel = useMemo(() => {
+    if (selectedJurusan === 'ALL') return 'Semua Jurusan & Umum';
+    return jurusanSidebarList.find((j) => j.code === selectedJurusan)?.label || selectedJurusan;
+  }, [selectedJurusan, jurusanSidebarList]);
 
   const stats = useMemo(() => {
-    const total = items.length;
-    const active = items.filter((i) => i.is_active).length;
-    const loanable = items.filter((i) => i.is_loanable).length;
-    const withImage = items.filter((i) => Boolean(i.image_url?.trim())).length;
+    const total = jurusanScopedItems.length;
+    const active = jurusanScopedItems.filter((i) => i.is_active).length;
+    const loanable = jurusanScopedItems.filter((i) => i.is_loanable).length;
+    const withImage = jurusanScopedItems.filter((i) => Boolean(i.image_url?.trim())).length;
     return { total, active, loanable, withImage };
-  }, [items]);
+  }, [jurusanScopedItems]);
 
   const handleCopyEndpoint = async () => {
     try {
-      await navigator.clipboard.writeText(publicEndpointUrl);
+      const targetUrl =
+        selectedJurusan !== 'ALL'
+          ? `${publicEndpointUrl}?jurusan=${encodeURIComponent(selectedJurusan)}`
+          : publicEndpointUrl;
+      await navigator.clipboard.writeText(targetUrl);
       setCopiedUrl(true);
       setTimeout(() => setCopiedUrl(false), 2000);
     } catch {
@@ -167,7 +250,7 @@ export default function SarprasCatalogManager() {
       const res = await apiClient.post('/api/admin/catalog/sarpras/seed-default');
       setBanner({
         type: 'success',
-        message: res.data?.message || 'Katalog standar nasional berhasil disinkronkan.',
+        message: res.data?.message || 'Katalog standar per jurusan berhasil disinkronkan.',
       });
       await fetchCatalog();
     } catch (err: any) {
@@ -181,11 +264,18 @@ export default function SarprasCatalogManager() {
   };
 
   const openCreateModal = () => {
+    const defaultJurusan = selectedJurusan !== 'ALL' ? selectedJurusan : 'UMUM';
     setEditingItem(null);
     setForm({
       nama: '',
       brand: 'Standar',
-      category_name: selectedCategory !== 'ALL' ? selectedCategory : 'Elektronik & IT',
+      jurusan_scope: defaultJurusan,
+      category_name:
+        selectedCategory !== 'ALL'
+          ? selectedCategory
+          : defaultJurusan === 'UMUM'
+            ? 'Meubelair & Kelas'
+            : 'Lab & Bengkel',
       is_loanable: true,
       deskripsi: '',
       image_url: '',
@@ -199,6 +289,7 @@ export default function SarprasCatalogManager() {
     setForm({
       nama: item.nama,
       brand: item.brand || 'Standar',
+      jurusan_scope: (item.jurusan_scope || 'UMUM').toUpperCase(),
       category_name: item.category_name,
       is_loanable: item.is_loanable,
       deskripsi: item.deskripsi || '',
@@ -222,7 +313,10 @@ export default function SarprasCatalogManager() {
         setBanner({ type: 'success', message: `Item "${form.nama}" berhasil diperbarui.` });
       } else {
         await apiClient.post('/api/admin/catalog/sarpras', form);
-        setBanner({ type: 'success', message: `Item "${form.nama}" berhasil ditambahkan ke Katalog Pusat.` });
+        setBanner({
+          type: 'success',
+          message: `Item "${form.nama}" berhasil ditambahkan ke konsentrasi ${form.jurusan_scope}.`,
+        });
       }
       setEditorOpen(false);
       await fetchCatalog();
@@ -275,7 +369,10 @@ export default function SarprasCatalogManager() {
       if (!Array.isArray(list) || list.length === 0) {
         throw new Error('Format JSON harus berupa array item katalog.');
       }
-      const res = await apiClient.post('/api/admin/catalog/sarpras/bulk-import', { items: list });
+      const res = await apiClient.post('/api/admin/catalog/sarpras/bulk-import', {
+        items: list,
+        default_jurusan_scope: selectedJurusan !== 'ALL' ? selectedJurusan : 'UMUM',
+      });
       setBanner({
         type: 'success',
         message: res.data?.message || 'Bulk import katalog sarpras berhasil.',
@@ -299,14 +396,14 @@ export default function SarprasCatalogManager() {
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-xs font-semibold mb-2">
             <Globe className="w-3.5 h-3.5" />
-            <span>Central Reference Data Hub • SSOT Nasional</span>
+            <span>Central Reference Data Hub • Konsentrasi per Jurusan</span>
           </div>
           <h1 className="text-2xl font-bold text-white flex items-center gap-2.5">
             <Package className="w-7 h-7 text-indigo-400" />
             <span>Katalog Aset Sarpras Nasional</span>
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Kelola katalog barang & foto produk terpusat untuk fitur Marketplace Inventaris di seluruh node sekolah Absenta.
+            Pilih konsentrasi jurusan di sebelah kiri untuk fokus mengelola daftar aset bengkel/lab per kompetensi keahlian.
           </p>
         </div>
 
@@ -318,7 +415,7 @@ export default function SarprasCatalogManager() {
             className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
           >
             <Sparkles className={`w-4 h-4 text-amber-400 ${seeding ? 'animate-spin' : ''}`} />
-            <span>{seeding ? 'Menyinkronkan...' : 'Seed Katalog Standar'}</span>
+            <span>{seeding ? 'Menyinkronkan...' : 'Seed Katalog per Jurusan'}</span>
           </button>
           <button
             type="button"
@@ -334,25 +431,11 @@ export default function SarprasCatalogManager() {
             className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-indigo-500/20 transition-colors"
           >
             <Plus className="w-4 h-4" />
-            <span>Tambah Aset Katalog</span>
+            <span>
+              {selectedJurusan === 'ALL' ? 'Tambah Aset Katalog' : `Tambah Aset ${selectedJurusan}`}
+            </span>
           </button>
         </div>
-      </div>
-
-      {/* Endpoint Info Strip */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-800 text-xs">
-        <div className="flex items-center gap-2 text-slate-300 min-w-0">
-          <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-bold shrink-0">GET</span>
-          <code className="text-indigo-300 truncate">{publicEndpointUrl}</code>
-        </div>
-        <button
-          type="button"
-          onClick={() => void handleCopyEndpoint()}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold shrink-0 self-start sm:self-auto"
-        >
-          {copiedUrl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-          <span>{copiedUrl ? 'Disalin' : 'Salin Endpoint'}</span>
-        </button>
       </div>
 
       {/* Feedback Banner */}
@@ -378,173 +461,291 @@ export default function SarprasCatalogManager() {
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-          <div className="text-xs text-slate-400 font-medium">Total Item Katalog</div>
-          <div className="text-2xl font-extrabold text-white mt-1">{stats.total}</div>
-        </div>
-        <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-          <div className="text-xs text-slate-400 font-medium">Tayang Aktif</div>
-          <div className="text-2xl font-extrabold text-emerald-400 mt-1">{stats.active}</div>
-        </div>
-        <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-          <div className="text-xs text-slate-400 font-medium">Bisa Dipinjam</div>
-          <div className="text-2xl font-extrabold text-indigo-400 mt-1">{stats.loanable}</div>
-        </div>
-        <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-          <div className="text-xs text-slate-400 font-medium">Memiliki Foto Produk</div>
-          <div className="text-2xl font-extrabold text-amber-400 mt-1">{stats.withImage}</div>
-        </div>
-      </div>
-
-      {/* Filter & Search Bar */}
-      <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama barang, merk, kategori, atau deskripsi..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-            />
+      {/* Master-Detail Layout: Panel Konsentrasi Jurusan (Kiri) + Workspace Aset (Kanan) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Sidebar Konsentrasi Jurusan */}
+        <div className="lg:col-span-3 rounded-2xl bg-slate-900 border border-slate-800 p-3 space-y-2 lg:sticky lg:top-4">
+          <div className="px-2.5 py-1.5 flex items-center justify-between border-b border-slate-800">
+            <div className="flex items-center gap-2 text-xs font-bold text-white uppercase tracking-wider">
+              <Layers className="w-4 h-4 text-indigo-400" />
+              <span>Konsentrasi Jurusan</span>
+            </div>
+            <span className="text-[11px] font-bold text-slate-400">{items.length}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => void fetchCatalog()}
-            className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-2 shrink-0"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            <span>Muat Ulang</span>
-          </button>
-        </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSelectedCategory('ALL')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              selectedCategory === 'ALL'
-                ? 'bg-indigo-600 text-white'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
-          >
-            Semua ({items.length})
-          </button>
-          {categoryCounts.map(([cat, count]) => (
+          <div className="space-y-1 max-h-[65vh] overflow-y-auto pr-1">
             <button
-              key={cat}
               type="button"
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                selectedCategory === cat
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              onClick={() => setSelectedJurusan('ALL')}
+              className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-colors text-left ${
+                selectedJurusan === 'ALL'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:bg-slate-800'
               }`}
             >
-              {cat} ({count})
+              <span className="truncate">Semua Jurusan &amp; Umum</span>
+              <span
+                className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                  selectedJurusan === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-400'
+                }`}
+              >
+                {items.length}
+              </span>
             </button>
-          ))}
-        </div>
-      </div>
 
-      {/* Catalog Grid */}
-      {loading ? (
-        <div className="py-16 text-center text-slate-400 text-sm">Memuat katalog aset sarpras...</div>
-      ) : filteredItems.length === 0 ? (
-        <div className="py-16 text-center rounded-2xl bg-slate-900 border border-dashed border-slate-800 space-y-3">
-          <Package className="w-10 h-10 text-slate-600 mx-auto" />
-          <p className="text-sm text-slate-400">
-            {items.length === 0
-              ? 'Belum ada item di Katalog Sarpras Pusat. Klik "Seed Katalog Standar" untuk mengisi 66+ aset baku.'
-              : 'Tidak ada item yang cocok dengan filter pencarian.'}
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {filteredItems.map((item) => (
-            <div
-              key={item.id}
-              className={`rounded-2xl bg-slate-900 border overflow-hidden flex flex-col justify-between transition-all ${
-                item.is_active ? 'border-slate-800 hover:border-indigo-500/50' : 'border-slate-800/60 opacity-60'
-              }`}
-            >
-              <div>
-                <div className="relative h-32 bg-slate-950 flex items-center justify-center overflow-hidden border-b border-slate-800">
-                  {item.image_url ? (
-                    <img
-                      src={item.image_url}
-                      alt={item.nama}
-                      loading="lazy"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center gap-1 text-slate-600">
-                      <ImageIcon className="w-8 h-8" />
-                      <span className="text-[10px]">Belum ada foto</span>
+            {jurusanSidebarList.map((j) => {
+              const active = selectedJurusan === j.code;
+              return (
+                <button
+                  key={j.code}
+                  type="button"
+                  onClick={() => setSelectedJurusan(j.code)}
+                  className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition-colors text-left ${
+                    active
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold truncate">{j.code}</div>
+                    <div
+                      className={`text-[10px] truncate ${
+                        active ? 'text-white/80' : 'text-slate-400'
+                      }`}
+                    >
+                      {j.label}
                     </div>
-                  )}
-                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/85 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold">
-                    {item.category_name}
-                  </span>
+                  </div>
                   <span
-                    className={`absolute top-2 right-2 px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                      item.is_loanable
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                        : 'bg-slate-800/90 text-slate-400 border border-slate-700'
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : j.count > 0
+                          ? 'bg-indigo-500/15 text-indigo-300'
+                          : 'bg-slate-800 text-slate-500'
                     }`}
                   >
-                    {item.is_loanable ? 'Bisa Dipinjam' : 'Tetap'}
+                    {j.count}
                   </span>
-                </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-                <div className="p-4 space-y-1.5">
-                  <h3 className="text-sm font-bold text-white line-clamp-2 leading-snug">{item.nama}</h3>
-                  <div className="text-xs text-slate-400 font-medium">Merk: {item.brand || 'Standar'}</div>
-                  {item.deskripsi && (
-                    <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">{item.deskripsi}</p>
-                  )}
-                </div>
+        {/* Workspace Kanan: Fokus Aset Jurusan Terpilih */}
+        <div className="lg:col-span-9 space-y-4">
+          {/* Active Focus Strip + Endpoint */}
+          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-400">
+                Fokus Pengelolaan Saat Ini
               </div>
+              <div className="text-lg font-extrabold text-white mt-0.5">{activeJurusanLabel}</div>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-[11px]">
+                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-bold">GET</span>
+                <code className="text-indigo-300 max-w-[220px] truncate">
+                  {selectedJurusan !== 'ALL'
+                    ? `/api/catalog/sarpras?jurusan=${selectedJurusan}`
+                    : '/api/catalog/sarpras'}
+                </code>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyEndpoint()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold"
+              >
+                {copiedUrl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedUrl ? 'Disalin' : 'Salin URL'}</span>
+              </button>
+            </div>
+          </div>
 
-              <div className="px-4 py-3 bg-slate-950/60 border-t border-slate-800 flex items-center justify-between gap-2">
+          {/* KPI Cards (Scoped ke Jurusan Terpilih) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800">
+              <div className="text-[11px] text-slate-400 font-medium">Aset di Fokus Ini</div>
+              <div className="text-xl font-extrabold text-white mt-0.5">{stats.total}</div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800">
+              <div className="text-[11px] text-slate-400 font-medium">Tayang Aktif</div>
+              <div className="text-xl font-extrabold text-emerald-400 mt-0.5">{stats.active}</div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800">
+              <div className="text-[11px] text-slate-400 font-medium">Bisa Dipinjam</div>
+              <div className="text-xl font-extrabold text-indigo-400 mt-0.5">{stats.loanable}</div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800">
+              <div className="text-[11px] text-slate-400 font-medium">Berfoto Produk</div>
+              <div className="text-xl font-extrabold text-amber-400 mt-0.5">{stats.withImage}</div>
+            </div>
+          </div>
+
+          {/* Search & Sub-Kategori Bar */}
+          <div className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={`Cari aset di ${activeJurusanLabel}...`}
+                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => void fetchCatalog()}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-2 shrink-0"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                <span>Muat Ulang</span>
+              </button>
+            </div>
+
+            {categoryCounts.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
-                  onClick={() => void handleToggleActive(item)}
-                  className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
-                    item.is_active ? 'text-emerald-400' : 'text-slate-500'
+                  onClick={() => setSelectedCategory('ALL')}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                    selectedCategory === 'ALL'
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                   }`}
-                  title="Ubah status tayang"
                 >
-                  {item.is_active ? <ToggleRight className="w-5 h-5" /> : <ToggleLeft className="w-5 h-5" />}
-                  <span>{item.is_active ? 'Aktif' : 'Nonaktif'}</span>
+                  Semua Kategori ({jurusanScopedItems.length})
                 </button>
-
-                <div className="flex items-center gap-1">
+                {categoryCounts.map(([cat, count]) => (
                   <button
+                    key={cat}
                     type="button"
-                    onClick={() => openEditModal(item)}
-                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-indigo-600/30 text-slate-300 hover:text-indigo-300 transition-colors"
-                    title="Edit item"
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                      selectedCategory === cat
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
                   >
-                    <Edit3 className="w-3.5 h-3.5" />
+                    {cat} ({count})
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteItem(item)}
-                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/30 text-slate-300 hover:text-rose-300 transition-colors"
-                    title="Hapus item"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                ))}
               </div>
+            )}
+          </div>
+
+          {/* Catalog Grid */}
+          {loading ? (
+            <div className="py-16 text-center text-slate-400 text-sm">Memuat katalog aset sarpras...</div>
+          ) : filteredItems.length === 0 ? (
+            <div className="py-14 text-center rounded-2xl bg-slate-900 border border-dashed border-slate-800 space-y-3 px-6">
+              <Package className="w-10 h-10 text-slate-600 mx-auto" />
+              <p className="text-sm text-slate-400">
+                Belum ada aset di konsentrasi <strong>{activeJurusanLabel}</strong>
+                {search ? ` dengan kata kunci "${search}"` : ''}.
+              </p>
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Aset Pertama untuk {selectedJurusan === 'ALL' ? 'Katalog' : selectedJurusan}</span>
+              </button>
             </div>
-          ))}
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              {filteredItems.map((item) => (
+                <div
+                  key={item.id}
+                  className={`rounded-2xl bg-slate-900 border overflow-hidden flex flex-col justify-between transition-all ${
+                    item.is_active ? 'border-slate-800 hover:border-indigo-500/50' : 'border-slate-800/60 opacity-60'
+                  }`}
+                >
+                  <div>
+                    <div className="relative h-28 bg-slate-950 flex items-center justify-center overflow-hidden border-b border-slate-800">
+                      {item.image_url ? (
+                        <img
+                          src={item.image_url}
+                          alt={item.nama}
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center gap-1 text-slate-600">
+                          <ImageIcon className="w-7 h-7" />
+                          <span className="text-[10px]">Belum ada foto</span>
+                        </div>
+                      )}
+                      <div className="absolute top-2 left-2 flex items-center gap-1">
+                        <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-extrabold">
+                          {item.jurusan_scope || 'UMUM'}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-semibold">
+                          {item.category_name}
+                        </span>
+                      </div>
+                      <span
+                        className={`absolute top-2 right-2 px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                          item.is_loanable
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-slate-800 text-slate-400 border border-slate-700'
+                        }`}
+                      >
+                        {item.is_loanable ? 'Dipinjam' : 'Tetap'}
+                      </span>
+                    </div>
+
+                    <div className="p-3.5 space-y-1">
+                      <h3 className="text-sm font-bold text-white line-clamp-2 leading-snug">{item.nama}</h3>
+                      <div className="text-xs text-slate-400 font-medium">Merk: {item.brand || 'Standar'}</div>
+                      {item.deskripsi && (
+                        <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">{item.deskripsi}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="px-3.5 py-2.5 bg-slate-950/60 border-t border-slate-800 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleActive(item)}
+                      className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                        item.is_active ? 'text-emerald-400' : 'text-slate-500'
+                      }`}
+                      title="Ubah status tayang"
+                    >
+                      {item.is_active ? <ToggleRight className="w-5 h-5" /> : <ToggleLeft className="w-5 h-5" />}
+                      <span>{item.is_active ? 'Aktif' : 'Nonaktif'}</span>
+                    </button>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(item)}
+                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-indigo-600/30 text-slate-300 hover:text-indigo-300 transition-colors"
+                        title="Edit item"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteItem(item)}
+                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/30 text-slate-300 hover:text-rose-300 transition-colors"
+                        title="Hapus item"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-      )}
+      </div>
 
       {/* Modal Create / Edit */}
       {editorOpen && (
@@ -552,7 +753,7 @@ export default function SarprasCatalogManager() {
           <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl">
             <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
               <h3 className="text-base font-bold text-white">
-                {editingItem ? 'Edit Item Katalog Sarpras' : 'Tambah Item Katalog Sarpras'}
+                {editingItem ? 'Edit Item Katalog Sarpras' : `Tambah Aset Katalog (${form.jurusan_scope})`}
               </h3>
               <button type="button" onClick={() => setEditorOpen(false)} className="text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
@@ -566,20 +767,39 @@ export default function SarprasCatalogManager() {
                   required
                   value={form.nama}
                   onChange={(e) => setForm((p) => ({ ...p, nama: e.target.value }))}
-                  placeholder="Contoh: LCD Proyektor Epson EB-X500"
+                  placeholder="Contoh: Router MikroTik RB951Ui-2HnD"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Konsentrasi Jurusan *</label>
+                  <input
+                    type="text"
+                    required
+                    list="sarpras-jurusan-presets"
+                    value={form.jurusan_scope}
+                    onChange={(e) => setForm((p) => ({ ...p, jurusan_scope: e.target.value.toUpperCase() }))}
+                    placeholder="UMUM / TKJ / TKR..."
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white uppercase focus:outline-none focus:border-indigo-500"
+                  />
+                  <datalist id="sarpras-jurusan-presets">
+                    {jurusanPresets.map((j) => (
+                      <option key={j.code} value={j.code}>
+                        {j.label}
+                      </option>
+                    ))}
+                  </datalist>
+                </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1">Brand / Merk</label>
                   <input
                     type="text"
                     value={form.brand}
                     onChange={(e) => setForm((p) => ({ ...p, brand: e.target.value }))}
-                    placeholder="Epson / Chitose / Standar"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"
+                    placeholder="MikroTik / Tekiro"
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"
                   />
                 </div>
                 <div>
@@ -590,7 +810,7 @@ export default function SarprasCatalogManager() {
                     list="sarpras-cat-presets"
                     value={form.category_name}
                     onChange={(e) => setForm((p) => ({ ...p, category_name: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"
                   />
                   <datalist id="sarpras-cat-presets">
                     {DEFAULT_CATEGORIES.map((c) => (
@@ -676,7 +896,9 @@ export default function SarprasCatalogManager() {
             <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <FileJson className="w-5 h-5 text-cyan-400" />
-                <span>Bulk Import Katalog Sarpras (JSON)</span>
+                <span>
+                  Bulk Import Katalog ({selectedJurusan === 'ALL' ? 'Multi-Jurusan' : `Default: ${selectedJurusan}`})
+                </span>
               </h3>
               <button type="button" onClick={() => setBulkOpen(false)} className="text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
@@ -684,8 +906,9 @@ export default function SarprasCatalogManager() {
             </div>
             <div className="p-6 space-y-4">
               <p className="text-xs text-slate-400">
-                Tempel array JSON berisi objek <code>nama</code>, <code>brand</code>, <code>category_name</code>,{' '}
-                <code>is_loanable</code>, <code>deskripsi</code>, dan <code>image_url</code>. Item dengan kombinasi nama &amp; merk yang sama akan otomatis diperbarui.
+                Tempel array JSON berisi <code>nama</code>, <code>brand</code>, <code>jurusan_scope</code> (opsional — otomatis ikut{' '}
+                <strong>{selectedJurusan === 'ALL' ? 'UMUM' : selectedJurusan}</strong> jika dikosongkan),{' '}
+                <code>category_name</code>, <code>is_loanable</code>, <code>deskripsi</code>, dan <code>image_url</code>.
               </p>
               <textarea
                 rows={12}
