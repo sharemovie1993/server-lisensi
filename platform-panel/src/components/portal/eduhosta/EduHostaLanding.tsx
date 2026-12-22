@@ -18,6 +18,7 @@ interface EduHostaLandingProps {
   plans: EduHostaPlan[];
   loadingPlans: boolean;
   onOpenPortal: () => void;
+  onOrderPlan: (planId: string) => void;
 }
 
 export default function EduHostaLanding({
@@ -25,6 +26,7 @@ export default function EduHostaLanding({
   plans,
   loadingPlans,
   onOpenPortal,
+  onOrderPlan,
 }: EduHostaLandingProps) {
   const [verifyInput, setVerifyInput] = useState('');
 
@@ -160,10 +162,10 @@ export default function EduHostaLanding({
                 </div>
                 <button
                   type="button"
-                  onClick={onOpenPortal}
-                  className="mt-6 w-full py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-200 hover:border-emerald-600 text-xs font-bold transition"
+                  onClick={() => onOrderPlan(pl.id)}
+                  className="mt-6 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition"
                 >
-                  Masuk Client Area
+                  Pesan Sekarang
                 </button>
               </div>
             ))}

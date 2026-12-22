@@ -40,6 +40,9 @@ interface InvoicePaymentDetail {
 interface EduHostaPaymentModalProps {
   brand: EduHostaBranding;
   plans: EduHostaPlan[];
+  newOrderMode?: boolean;
+  initialPlanId?: string | null;
+  defaultSchoolName?: string;
   renewService?: WebHostService | null;
   existingInvoiceNumber?: string | null;
   onClose: () => void;
@@ -49,6 +52,9 @@ interface EduHostaPaymentModalProps {
 export default function EduHostaPaymentModal({
   brand,
   plans,
+  newOrderMode = false,
+  initialPlanId = null,
+  defaultSchoolName = '',
   renewService,
   existingInvoiceNumber,
   onClose,
@@ -57,10 +63,12 @@ export default function EduHostaPaymentModal({
   const [channels, setChannels] = useState<PaymentChannel[]>([]);
   const [loadingChannels, setLoadingChannels] = useState(false);
 
-  // Checkout selection state
-  const [selectedPlanId, setSelectedPlanId] = useState<string>(plans[0]?.id || '');
+  // Checkout / Order selection state
+  const [selectedPlanId, setSelectedPlanId] = useState<string>(initialPlanId || plans[0]?.id || '');
   const [selectedPeriod, setSelectedPeriod] = useState<'yearly' | 'monthly'>('yearly');
   const [selectedMethod, setSelectedMethod] = useState<string>('QRIS');
+  const [orderSchoolName, setOrderSchoolName] = useState<string>(defaultSchoolName);
+  const [orderDomain, setOrderDomain] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,10 +78,12 @@ export default function EduHostaPaymentModal({
   const [copiedCode, setCopiedCode] = useState(false);
 
   useEffect(() => {
-    if (plans.length > 0 && !selectedPlanId) {
+    if (initialPlanId) {
+      setSelectedPlanId(initialPlanId);
+    } else if (plans.length > 0 && !selectedPlanId) {
       setSelectedPlanId(plans[0].id);
     }
-  }, [plans, selectedPlanId]);
+  }, [plans, selectedPlanId, initialPlanId]);
 
   // Load existing invoice detail when opened from unpaid invoice row
   const fetchInvoiceDetail = async (invNo: string) => {
@@ -124,16 +134,33 @@ export default function EduHostaPaymentModal({
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!renewService || !selectedPlanId) return;
+    if (!selectedPlanId) return;
+    if (!newOrderMode && !renewService) return;
+    if (newOrderMode && (!orderDomain.trim() || !orderDomain.includes('.'))) {
+      setError('Masukkan domain sekolah yang valid (contoh: smkn1contoh.sch.id).');
+      return;
+    }
+
     setSubmitting(true);
     setError(null);
     try {
-      const res = await portalClient.post('/api/portal/webhost-checkout', {
-        licenseId: renewService.id,
-        planId: selectedPlanId,
-        period: selectedPeriod,
-        paymentMethod: selectedMethod,
-      });
+      const endpoint = newOrderMode ? '/api/portal/webhost-order' : '/api/portal/webhost-checkout';
+      const payload = newOrderMode
+        ? {
+            planId: selectedPlanId,
+            period: selectedPeriod,
+            domain: orderDomain.trim(),
+            schoolName: orderSchoolName.trim() || defaultSchoolName,
+            paymentMethod: selectedMethod,
+          }
+        : {
+            licenseId: renewService!.id,
+            planId: selectedPlanId,
+            period: selectedPeriod,
+            paymentMethod: selectedMethod,
+          };
+
+      const res = await portalClient.post(endpoint, payload);
       if (res.data?.success && res.data?.data) {
         setInvoiceDetail(res.data.data);
         onSuccessRefresh();
@@ -176,10 +203,18 @@ export default function EduHostaPaymentModal({
             </div>
             <div>
               <h3 className="text-sm font-extrabold text-slate-900">
-                {invoiceDetail ? `Pembayaran ${invoiceDetail.invoiceNumber}` : 'Perpanjang Layanan Web Hosting'}
+                {invoiceDetail
+                  ? `Pembayaran ${invoiceDetail.invoiceNumber}`
+                  : newOrderMode
+                  ? 'Order Layanan Web Hosting Baru'
+                  : 'Perpanjang Layanan Web Hosting'}
               </h3>
               <p className="text-[11px] text-slate-500">
-                {invoiceDetail ? invoiceDetail.planTitle : renewService?.schoolName}
+                {invoiceDetail
+                  ? invoiceDetail.planTitle
+                  : newOrderMode
+                  ? `${brand.brandName} — Managed School Web Hosting`
+                  : renewService?.schoolName}
               </p>
             </div>
           </div>
@@ -335,6 +370,33 @@ export default function EduHostaPaymentModal({
                 </div>
               ) : (
                 <>
+                  {newOrderMode && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">Nama Sekolah / Instansi</label>
+                        <input
+                          type="text"
+                          required
+                          value={orderSchoolName}
+                          onChange={(e) => setOrderSchoolName(e.target.value)}
+                          placeholder="Contoh: SMKN 1 Plered"
+                          className="w-full h-11 px-3.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-xs focus:border-emerald-600 focus:bg-white focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">Domain Sekolah</label>
+                        <input
+                          type="text"
+                          required
+                          value={orderDomain}
+                          onChange={(e) => setOrderDomain(e.target.value)}
+                          placeholder="smkn1plered.sch.id"
+                          className="w-full h-11 px-3.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono text-xs focus:border-emerald-600 focus:bg-white focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">Pilih Paket Hosting</label>
                     <select

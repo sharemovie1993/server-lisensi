@@ -1,8 +1,7 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import crypto from 'crypto';
-import { prisma, getSystemSetting } from '../license/helpers';
+import { prisma } from '../license/helpers';
 import { computeInvoiceTteSignature } from '../../utils/invoice-branding';
-import { getTripayConfigByProductId } from '../../services/tripay-resolver';
+import { createWebhostInvoiceAndPayment, generateWebhostLicenseKey } from '../../utils/webhost-billing';
 
 type AuthenticateMemberFn = (request: FastifyRequest, reply: FastifyReply) => Promise<any | null>;
 
@@ -36,7 +35,7 @@ export function registerWebhostPortalRoutes(
         orderBy: { createdAt: 'desc' }
       });
 
-      const services = licenses.map(lic => {
+      const services = licenses.map((lic) => {
         const isExpired = lic.status === 'expired' || (lic.expiresAt && lic.expiresAt < todayStr);
         const domain = lic.customDomain || (lic.requestedSlug ? `${lic.requestedSlug}.absenta.id` : null);
         return {
@@ -54,8 +53,8 @@ export function registerWebhostPortalRoutes(
       });
 
       const invoices = licenses
-        .flatMap(lic =>
-          lic.invoices.map(inv => {
+        .flatMap((lic) =>
+          lic.invoices.map((inv) => {
             const sig = computeInvoiceTteSignature(inv, lic.licenseKey);
             return {
               invoiceNumber: inv.invoiceNumber,
@@ -99,7 +98,7 @@ export function registerWebhostPortalRoutes(
     const member = await authenticateMember(request, reply);
     if (!member) return;
 
-    const { code } = (request.body as { code?: string }) || {};
+    const { code } = (request.body || {}) as { code?: string };
     const keyword = (code || '').trim();
     if (!keyword || keyword.length < 4) {
       return reply.status(400).send({ success: false, message: 'Masukkan Kode Layanan atau Nomor Invoice yang valid.' });
@@ -152,7 +151,7 @@ export function registerWebhostPortalRoutes(
     }
   });
 
-  // GET /api/portal/webhost-invoice/:invoiceNumber — get payment instructions & live status for member's own invoice
+  // GET /api/portal/webhost-invoice/:invoiceNumber (Payment instructions & status for member's own invoice)
   fastify.get('/api/portal/webhost-invoice/:invoiceNumber', async (request: FastifyRequest, reply: FastifyReply) => {
     const member = await authenticateMember(request, reply);
     if (!member) return;
@@ -205,7 +204,89 @@ export function registerWebhostPortalRoutes(
     }
   });
 
-  // POST /api/portal/webhost-checkout — create renewal invoice & TriPay VA/QRIS or Manual Transfer
+  // POST /api/portal/webhost-order (Order a BRAND NEW Web Hosting service + first Invoice)
+  fastify.post('/api/portal/webhost-order', async (request: FastifyRequest, reply: FastifyReply) => {
+    const member = await authenticateMember(request, reply);
+    if (!member) return;
+
+    const body = (request.body || {}) as {
+      planId?: string;
+      period?: 'yearly' | 'monthly';
+      domain?: string;
+      schoolName?: string;
+      paymentMethod?: string;
+    };
+
+    const planId = (body.planId || '').trim();
+    const period = body.period === 'monthly' ? 'monthly' : 'yearly';
+    const paymentMethod = (body.paymentMethod || 'QRIS').trim();
+    const cleanDomain = (body.domain || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/\/.*$/, '');
+    const cleanSchool = (body.schoolName || member.schoolName || member.name || 'Instansi Sekolah').trim();
+
+    if (!planId) {
+      return reply.status(400).send({ success: false, message: 'Pilih paket Web Hosting terlebih dahulu.' });
+    }
+    if (!cleanDomain || !cleanDomain.includes('.')) {
+      return reply.status(400).send({
+        success: false,
+        message: 'Masukkan domain sekolah yang valid (contoh: smkn1contoh.sch.id).'
+      });
+    }
+
+    try {
+      const plan = await prisma.plan.findUnique({ where: { id: planId } });
+      if (!plan || plan.productId !== 'web-sekolah' || !plan.isActive) {
+        return reply.status(404).send({ success: false, message: 'Paket Web Hosting tidak ditemukan atau nonaktif.' });
+      }
+
+      const product = await prisma.product.findUnique({ where: { id: 'web-sekolah' } });
+      const licenseKey = generateWebhostLicenseKey(product?.prefix || 'WEBS');
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      const newLicense = await prisma.license.create({
+        data: {
+          licenseKey,
+          productId: 'web-sekolah',
+          planId: plan.id,
+          schoolName: cleanSchool,
+          customDomain: cleanDomain,
+          deviceLimit: plan.deviceLimit || 1,
+          isUnlimited: plan.deviceLimit === 0 || plan.deviceLimit === 9999 ? 1 : 0,
+          expiresAt: todayStr,
+          status: 'pending',
+          isActive: 0,
+          memberId: member.id,
+          operatorPhone: member.phone || null,
+          npsn: member.npsn || null
+        }
+      });
+
+      const invoiceData = await createWebhostInvoiceAndPayment({
+        license: newLicense,
+        member,
+        plan,
+        period,
+        paymentMethod
+      });
+
+      return reply.send({
+        success: true,
+        message: `Order layanan ${cleanDomain} berhasil dibuat! Silakan selesaikan pembayaran.`,
+        data: invoiceData
+      });
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        message: err.message || 'Gagal membuat order layanan baru.'
+      });
+    }
+  });
+
+  // POST /api/portal/webhost-checkout (Renew an EXISTING Web Hosting service)
   fastify.post('/api/portal/webhost-checkout', async (request: FastifyRequest, reply: FastifyReply) => {
     const member = await authenticateMember(request, reply);
     if (!member) return;
@@ -246,149 +327,23 @@ export function registerWebhostPortalRoutes(
         return reply.status(404).send({ success: false, message: 'Paket Web Hosting tidak ditemukan atau nonaktif.' });
       }
 
-      const basePrice = period === 'monthly'
-        ? (plan.priceMonthly || plan.priceYearly || plan.priceOnetime)
-        : (plan.priceYearly || plan.priceMonthly * 12 || plan.priceOnetime);
-
-      if (!basePrice || basePrice <= 0) {
-        return reply.status(400).send({ success: false, message: 'Harga paket belum dikonfigurasi.' });
-      }
-
-      const invoiceNumber = `INV-EDH-${Date.now().toString().slice(-8)}-${Math.floor(100 + Math.random() * 900)}`;
-      const periodLabel = period === 'monthly' ? '1 Bulan' : '1 Tahun';
-      const planTitle = `${plan.name} (${periodLabel})`;
-      const expiredUnix = Math.floor(Date.now() / 1000) + 24 * 3600;
-      const cleanSchoolName = (license.schoolName || member.schoolName || 'Instansi Sekolah').split('|')[0].trim();
-
-      let paymentInstructions: any = null;
-      let finalAmount = Math.round(basePrice);
-
-      if (paymentMethod.toLowerCase() === 'manual') {
-        const bankName = await getSystemSetting('manual_bank_name', 'BCA');
-        const bankAcc = await getSystemSetting('bank_account_info', 'Hubungi billing@eduhosta.id untuk nomor rekening.');
-        paymentInstructions = {
-          type: 'manual',
-          bank_name: bankName,
-          account_info: bankAcc,
-          base_price: Math.round(basePrice),
-          admin_fee: 0,
-          instructions: [
-            {
-              title: `Transfer Bank Manual (${bankName})`,
-              steps: [
-                `Lakukan transfer sejumlah Rp ${finalAmount.toLocaleString('id-ID')} ke rekening: ${bankAcc}`,
-                `Cantumkan nomor invoice ${invoiceNumber} pada berita transfer.`,
-                'Kirim bukti transfer ke billing@eduhosta.id atau WhatsApp admin untuk aktivasi cepat.'
-              ]
-            }
-          ]
-        };
-      } else {
-        const tripayConfig = await getTripayConfigByProductId('web-sekolah');
-        if (!tripayConfig.apiKey || !tripayConfig.privateKey || !tripayConfig.merchantCode) {
-          return reply.status(500).send({
-            success: false,
-            message: 'Gateway pembayaran TriPay belum dikonfigurasi pada server.'
-          });
-        }
-
-        const signature = crypto
-          .createHmac('sha256', tripayConfig.privateKey)
-          .update(tripayConfig.merchantCode + invoiceNumber + finalAmount)
-          .digest('hex');
-
-        const tripayPayload = {
-          method: paymentMethod,
-          merchant_ref: invoiceNumber,
-          amount: finalAmount,
-          customer_name: cleanSchoolName,
-          customer_email: member.email || 'billing@eduhosta.id',
-          customer_phone: member.phone || license.operatorPhone || '081234567890',
-          order_items: [
-            {
-              sku: plan.id,
-              name: planTitle,
-              price: finalAmount,
-              quantity: 1
-            }
-          ],
-          return_url: 'https://eduhosta.id/portal',
-          expired_time: expiredUnix,
-          signature
-        };
-
-        const fetchNode = require('node-fetch');
-        const tripayRes = await fetchNode(`${tripayConfig.apiUrl}/transaction/create`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${tripayConfig.apiKey}`
-          },
-          body: JSON.stringify(tripayPayload),
-          timeout: 8000
-        });
-        const tripayJson = await tripayRes.json();
-
-        if (!tripayJson?.success || !tripayJson?.data) {
-          return reply.status(502).send({
-            success: false,
-            message: tripayJson?.message || 'Gagal membuat transaksi pembayaran di TriPay.'
-          });
-        }
-
-        const td = tripayJson.data;
-        finalAmount = Number(td.amount || finalAmount);
-        paymentInstructions = {
-          type: 'tripay',
-          reference: td.reference,
-          payment_name: td.payment_name,
-          pay_code: td.pay_code || null,
-          qr_url: td.qr_url || null,
-          checkout_url: td.checkout_url || null,
-          base_price: Math.round(basePrice),
-          admin_fee: Math.max(0, finalAmount - Math.round(basePrice)),
-          instructions: td.instructions || []
-        };
-      }
-
-      const created = await prisma.invoice.create({
-        data: {
-          invoiceNumber,
-          licenseId: license.id,
-          schoolName: cleanSchoolName,
-          productId: 'web-sekolah',
-          planId: plan.id,
-          planTitle,
-          amount: finalAmount,
-          subtotalAmount: Math.round(basePrice),
-          totalAmount: finalAmount,
-          status: 'unpaid',
-          paymentMethod,
-          paymentInstructions,
-          expiredTime: String(expiredUnix)
-        }
+      const invoiceData = await createWebhostInvoiceAndPayment({
+        license,
+        member,
+        plan,
+        period,
+        paymentMethod
       });
 
-      const sig = computeInvoiceTteSignature(created, license.licenseKey);
       return reply.send({
         success: true,
         message: 'Tagihan perpanjangan berhasil dibuat!',
-        data: {
-          invoiceNumber: created.invoiceNumber,
-          planTitle: created.planTitle,
-          amount: created.amount,
-          status: created.status,
-          paymentMethod: created.paymentMethod,
-          expiredTime: created.expiredTime,
-          paymentInstructions,
-          pdfUrl: `/api/license/print-invoice/${encodeURIComponent(created.invoiceNumber)}`,
-          verifyUrl: `/api/license/verify-invoice/${encodeURIComponent(created.invoiceNumber)}?sig=${sig}`
-        }
+        data: invoiceData
       });
     } catch (err: any) {
       return reply.status(500).send({
         success: false,
-        message: 'Gagal memproses checkout: ' + err.message
+        message: err.message || 'Gagal memproses checkout.'
       });
     }
   });

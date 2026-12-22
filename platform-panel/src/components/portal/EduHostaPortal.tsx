@@ -41,6 +41,9 @@ export default function EduHostaPortal({ currentPath, navigate }: EduHostaPortal
   const [services, setServices] = useState<WebHostService[]>([]);
   const [invoices, setInvoices] = useState<WebHostInvoice[]>([]);
   const [loadingOverview, setLoadingOverview] = useState(false);
+  const [pendingOrderPlanId, setPendingOrderPlanId] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('order') : null
+  );
 
   useEffect(() => {
     const loadBrand = async () => {
@@ -130,6 +133,10 @@ export default function EduHostaPortal({ currentPath, navigate }: EduHostaPortal
           plans={portalData?.plans || []}
           loadingPlans={loadingPortal}
           onOpenPortal={() => navigate('/portal')}
+          onOrderPlan={(planId) => {
+            setPendingOrderPlanId(planId);
+            navigate('/portal');
+          }}
         />
       ) : !authToken ? (
         <EduHostaAuthCard
@@ -145,6 +152,8 @@ export default function EduHostaPortal({ currentPath, navigate }: EduHostaPortal
           services={services}
           invoices={invoices}
           loading={loadingOverview}
+          initialOrderPlanId={pendingOrderPlanId}
+          onConsumeInitialOrder={() => setPendingOrderPlanId(null)}
           onRefresh={loadWebhostOverview}
         />
       )}

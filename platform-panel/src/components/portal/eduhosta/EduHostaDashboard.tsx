@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Building2,
   Calendar,
@@ -11,6 +11,7 @@ import {
   Link2,
   Loader2,
   Lock,
+  Plus,
   QrCode,
   Receipt,
   RefreshCw,
@@ -36,6 +37,8 @@ interface EduHostaDashboardProps {
   services: WebHostService[];
   invoices: WebHostInvoice[];
   loading: boolean;
+  initialOrderPlanId?: string | null;
+  onConsumeInitialOrder?: () => void;
   onRefresh: () => void;
 }
 
@@ -46,14 +49,26 @@ export default function EduHostaDashboard({
   services,
   invoices,
   loading,
+  initialOrderPlanId = null,
+  onConsumeInitialOrder,
   onRefresh,
 }: EduHostaDashboardProps) {
   const [activeTab, setActiveTab] = useState<'services' | 'invoices' | 'dns'>('services');
   const [claimCode, setClaimCode] = useState('');
   const [claimLoading, setClaimLoading] = useState(false);
   const [claimMsg, setClaimMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [showNewOrder, setShowNewOrder] = useState(false);
+  const [orderPlanId, setOrderPlanId] = useState<string | null>(null);
   const [renewTarget, setRenewTarget] = useState<WebHostService | null>(null);
   const [payInvoiceNo, setPayInvoiceNo] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialOrderPlanId) {
+      setOrderPlanId(initialOrderPlanId);
+      setShowNewOrder(true);
+      onConsumeInitialOrder?.();
+    }
+  }, [initialOrderPlanId, onConsumeInitialOrder]);
 
   const activeServicesCount = services.filter((s) => s.isActive).length;
   const paidInvoicesCount = invoices.filter((i) => i.status === 'paid').length;
@@ -98,15 +113,29 @@ export default function EduHostaDashboard({
             </div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={loading}
-          className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 self-start sm:self-center transition"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Muat Ulang
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-center">
+          <button
+            type="button"
+            onClick={() => {
+              setOrderPlanId(plans[0]?.id || null);
+              setShowNewOrder(true);
+            }}
+            className="px-4 py-2 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 shadow-sm transition hover:opacity-95"
+            style={{ background: `linear-gradient(135deg, ${brand.primaryColor}, ${brand.accentColor})` }}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Order Hosting Baru
+          </button>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={loading}
+            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Muat Ulang
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards */}
@@ -191,11 +220,23 @@ export default function EduHostaDashboard({
               Memuat layanan web hosting...
             </div>
           ) : services.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2">
+            <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-3">
               <div className="text-sm font-bold text-slate-900">Belum Ada Layanan Hosting Tertaut</div>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Jika sekolah Anda sudah memiliki layanan aktif di {brand.brandName}, tautkan menggunakan <strong>Kode Layanan</strong> atau <strong>Nomor Invoice</strong> di bawah ini.
+                Pesan layanan Web Hosting sekolah baru sekarang, atau tautkan layanan yang sudah aktif menggunakan <strong>Kode Layanan / Nomor Invoice</strong> di bawah ini.
               </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderPlanId(plans[0]?.id || null);
+                  setShowNewOrder(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold text-white shadow-sm transition hover:opacity-95"
+                style={{ background: `linear-gradient(135deg, ${brand.primaryColor}, ${brand.accentColor})` }}
+              >
+                <Plus className="w-4 h-4" />
+                Order Hosting Baru
+              </button>
             </div>
           ) : (
             <div className="space-y-4">
@@ -418,13 +459,18 @@ export default function EduHostaDashboard({
         </div>
       )}
 
-      {(renewTarget || payInvoiceNo) && (
+      {(showNewOrder || renewTarget || payInvoiceNo) && (
         <EduHostaPaymentModal
           brand={brand}
           plans={plans}
+          newOrderMode={showNewOrder}
+          initialPlanId={orderPlanId}
+          defaultSchoolName={user?.schoolName || user?.school_name || user?.name || ''}
           renewService={renewTarget}
           existingInvoiceNumber={payInvoiceNo}
           onClose={() => {
+            setShowNewOrder(false);
+            setOrderPlanId(null);
             setRenewTarget(null);
             setPayInvoiceNo(null);
           }}
