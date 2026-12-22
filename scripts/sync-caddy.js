@@ -15,6 +15,10 @@ if (!MAIN_DOMAIN) {
   console.log("CRITICAL ERROR: MAIN_DOMAIN is not defined in .env");
   process.exit(1);
 }
+const BRAND_DOMAINS = (process.env.BRAND_DOMAINS || 'eduhosta.id')
+  .split(',')
+  .map(d => d.trim().toLowerCase().replace(/^www\./, ''))
+  .filter(Boolean);
 
 const DISABLE_HTTPS = process.env.DISABLE_HTTPS === 'true';
 const CF_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
@@ -198,6 +202,9 @@ ${MAIN_DOMAIN}, www.${MAIN_DOMAIN} {
 api.${MAIN_DOMAIN} {
     reverse_proxy 127.0.0.1:5001
 }
+
+# Multi-Brand White-Label Client Portals (EduHosta, etc.)
+${BRAND_DOMAINS.map(bd => `${bd}, www.${bd} {\n    reverse_proxy 127.0.0.1:5001\n}`).join('\n\n')}
 
 # Local Supabase Kong Instance
 supabaselocal.${MAIN_DOMAIN} {

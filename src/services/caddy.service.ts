@@ -5,6 +5,10 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 const MAIN_DOMAIN = process.env.MAIN_DOMAIN || 'absenta.id';
+const BRAND_DOMAINS = (process.env.BRAND_DOMAINS || 'eduhosta.id')
+  .split(',')
+  .map(d => d.trim().toLowerCase().replace(/^www\./, ''))
+  .filter(Boolean);
 const isLinux = process.platform === 'linux';
 const caddyfilePath = isLinux ? '/etc/caddy/Caddyfile' : path.join(__dirname, '../../Caddyfile.generated');
 const caddySslBase = process.env.CADDY_SSL_BASE || '/var/lib/caddy/.local/share/caddy/certificates/acme-v02.api.letsencrypt.org-directory';
@@ -137,10 +141,8 @@ api.${MAIN_DOMAIN} {
     reverse_proxy 127.0.0.1:5001
 }
 
-# EduHosta White-Label Client Portal & Brand Gateway
-eduhosta.id, www.eduhosta.id {
-    reverse_proxy 127.0.0.1:5001
-}
+# Multi-Brand White-Label Client Portals (EduHosta, etc.)
+${BRAND_DOMAINS.map(bd => `${bd}, www.${bd} {\n    reverse_proxy 127.0.0.1:5001\n}`).join('\n\n')}
 
 # Central SaaS App Onboarding & Portal Gateway (Registrasi & RAB Calculator via WireGuard Tunnel)
 app.${MAIN_DOMAIN} {
