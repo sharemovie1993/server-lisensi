@@ -655,7 +655,7 @@ export default function InvoicesList() {
                   const invNo = selectedInvoice.invoice_number;
                   const school = (selectedInvoice.school_name || 'Bapak/Ibu Bendahara').split('|')[0].trim();
                   const amt = `Rp ${Number(selectedInvoice.amount || 0).toLocaleString('id-ID')}`;
-                  const prodId = String(selectedInvoice.product_id || selectedInvoice.productId || '').toLowerCase();
+                  const prodId = String(selectedInvoice.product_id || (selectedInvoice as any).productId || '').toLowerCase();
                   const isEduHosta = prodId === 'web-sekolah' || String(invNo).startsWith('INV-EDH-');
                   const baseUrl = isEduHosta ? 'https://eduhosta.id' : 'https://api.absenta.id';
                   const brandTitle = isEduHosta ? 'EDUHOSTA — Managed School Web Hosting' : 'Baraya Teknologi';
