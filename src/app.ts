@@ -12,6 +12,7 @@ import { revenueAdminRoutes } from './modules/revenue/routes/revenue-admin.route
 import { upgradeIntelligenceAdminRoutes } from './modules/upgrade-intelligence/routes/upgrade-intelligence-admin.routes';
 import { registerPortalRoutes } from './routes/portal/portal.routes';
 import { registerPublicPayRoutes } from './routes/portal/public-pay.routes';
+import { registerLegalPagesRoutes } from './routes/portal/legal-pages.routes';
 import { skkniRoutes } from './routes/skkni.routes';
 import { ptnRoutes } from './routes/ptn.routes';
 import { hotspotRoutes } from './routes/hotspot.routes';
@@ -119,6 +120,7 @@ export function buildApp(): FastifyInstance {
   app.register(upgradeIntelligenceAdminRoutes);
   app.register(registerPortalRoutes);
   app.register(registerPublicPayRoutes);
+  app.register(registerLegalPagesRoutes);
   app.register(skkniRoutes);
   app.register(ptnRoutes);
   app.register(hotspotRoutes);

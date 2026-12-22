@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowRight, LogOut, MapPin, Mail, Phone, Building2, ShieldCheck, X } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { ArrowRight, LogOut, MapPin, Mail, Phone, Building2, ShieldCheck } from 'lucide-react';
 import type { EduHostaBranding } from './types';
 
 interface EduHostaShellProps {
@@ -19,8 +19,6 @@ export default function EduHostaShell({
   onLogout,
   children,
 }: EduHostaShellProps) {
-  const [legalModal, setLegalModal] = useState<'sla' | 'privacy' | null>(null);
-
   useEffect(() => {
     const link =
       (document.getElementById('app-favicon') as HTMLLinkElement | null) ||
@@ -157,20 +155,18 @@ export default function EduHostaShell({
                 Legalitas &amp; Dokumen
               </div>
               <div className="flex flex-col items-start gap-1.5 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => setLegalModal('sla')}
+                <a
+                  href="/terms"
                   className="text-slate-600 hover:text-emerald-700 font-medium hover:underline"
                 >
                   Ketentuan Layanan &amp; SLA (99,9%)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLegalModal('privacy')}
+                </a>
+                <a
+                  href="/privacy"
                   className="text-slate-600 hover:text-emerald-700 font-medium hover:underline"
                 >
                   Kebijakan Privasi &amp; Keamanan Data
-                </button>
+                </a>
                 <button
                   type="button"
                   onClick={() => navigate('/portal')}
@@ -188,56 +184,6 @@ export default function EduHostaShell({
           </div>
         </div>
       </footer>
-
-      {/* Legal / SLA Modal */}
-      {legalModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-slate-900">
-                {legalModal === 'sla' ? 'Ketentuan Layanan & Komitmen SLA' : 'Kebijakan Privasi & Keamanan Data'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setLegalModal(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-6 overflow-y-auto text-xs text-slate-600 space-y-3 leading-relaxed">
-              {legalModal === 'sla' ? (
-                <>
-                  <p>
-                    Layanan <strong>{brand.brandName}</strong> dikelola oleh <strong>PT Baraya Teknologi Indonesia</strong> untuk menyediakan infrastruktur Managed Cloud Web Hosting, pengelolaan domain resmi <code className="font-mono">.sch.id</code>, sertifikat SSL/HTTPS otomatis, dan pemeliharaan server bagi satuan pendidikan.
-                  </p>
-                  <p>
-                    <strong>1. Komitmen Uptime (SLA 99,9%):</strong> Kami menjaga ketersediaan server 24/7 dengan pemantauan berkala dan backup harian otomatis.
-                  </p>
-                  <p>
-                    <strong>2. Pembayaran &amp; Dokumen SPJ:</strong> Seluruh transaksi diproses melalui Payment Gateway resmi TriPay (PT Trijaya Digital Grup). Invoice PDF dilengkapi QR Verifikasi TTE SHA-256 untuk keperluan administrasi dan audit SPJ BOS/RKAS.
-                  </p>
-                  <p>
-                    <strong>3. Masa Aktif &amp; Perpanjangan:</strong> Masa aktif layanan berlaku 365 hari sejak pembayaran terverifikasi lunas dan dapat diperpanjang melalui Client Area atau link pembayaran resmi.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p>
-                    <strong>PT Baraya Teknologi Indonesia</strong> berkomitmen melindungi data institusi sekolah, kontak operator, domain, serta riwayat tagihan pada platform <strong>{brand.brandName}</strong>.
-                  </p>
-                  <p>
-                    <strong>1. Penggunaan Data:</strong> Data sekolah (Nama Sekolah, NPSN, Domain, Email, dan Nomor Telepon) hanya digunakan untuk aktivasi layanan hosting, pendaftaran/perpanjangan domain <code className="font-mono">.sch.id</code>, penerbitan invoice SPJ, dan dukungan teknis.
-                  </p>
-                  <p>
-                    <strong>2. Keamanan Transaksi:</strong> EduHosta tidak menyimpan kredensial perbankan pelanggan. Seluruh pembayaran diproses terenkripsi oleh Payment Gateway TriPay yang berizin resmi.
-                  </p>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
