@@ -261,11 +261,16 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
     const rightBoxW = contentW * 0.42;
     const rightBoxX = margin + contentW - rightBoxW;
 
-    const taxLine = b.taxStatusNote || (!isPkp ? 'Status Pajak: Penyedia Non-PKP (tidak memungut PPN sesuai ketentuan UU PPN).' : 'Status Pajak: PKP.');
+    const taxLine =
+      b.taxStatusNote ||
+      (isPkp
+        ? `Status Pajak: Pengusaha Kena Pajak (PKP) — Termasuk ${ppnLabel} (Faktur Pajak tersedia).`
+        : 'Status Pajak: Penyedia Non-PKP (tidak memungut PPN sesuai ketentuan UU PPN).');
     const npwpLine = b.npwp ? `NPWP Penyedia: ${b.npwp}` : '';
-    const suketLine = suketImageBuffer
+    const attachSuket = !isPkp && Boolean(suketImageBuffer);
+    const suketLine = attachSuket
       ? 'Lampiran: Surat Keterangan PP 55/2022 (UMKM) terlampir pada Halaman 2.'
-      : b.suketUrl
+      : !isPkp && b.suketUrl
       ? `Lampiran Suket PP 55/2022: ${b.suketUrl}`
       : '';
     const gwLine = b.paymentGatewayNote ? `\n${b.paymentGatewayNote}` : '';
@@ -297,7 +302,7 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
       ry += 18;
     };
 
-    addSummaryRow('Subtotal Layanan', planPrice);
+    addSummaryRow(isPkp ? 'Subtotal (DPP)' : 'Subtotal Layanan', planPrice);
     if (adminFee && adminFee !== 'Rp 0') addSummaryRow('Biaya Gateway / Admin', adminFee);
     if (isPkp) addSummaryRow(ppnLabel, ppnAmount);
     if (discountAmount && discountAmount !== 'Rp 0') addSummaryRow('Diskon', `- ${discountAmount}`, true);
@@ -331,8 +336,8 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
     doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#475569').text(`${b.legalName} — ${b.tagline}`, margin, footY);
     doc.font('Helvetica').fontSize(7.5).fillColor('#64748b').text(`${b.email}  •  ${b.website}`, margin, footY, { width: contentW, align: 'right' });
 
-    // ── 7. Optional Page 2: Attached Suket PP 55/2022 (UMKM) Image ──
-    if (suketImageBuffer) {
+    // ── 7. Optional Page 2: Attached Suket PP 55/2022 (UMKM) Image (Non-PKP mode) ──
+    if (attachSuket && suketImageBuffer) {
       doc.addPage({ size: 'A4', margin: 40 });
       doc.rect(margin, margin, 4, 34).fill(primary);
       doc.font('Helvetica-Bold').fontSize(12).fillColor('#0f172a').text('LAMPIRAN INVOICE — SURAT KETERANGAN PP 55/2022 (UMKM)', margin + 14, margin + 2);

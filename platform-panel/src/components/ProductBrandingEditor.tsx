@@ -15,9 +15,11 @@ export const EDUHOSTA_PRESET: ProductBranding = {
   signerName: 'Billing & Finance Department',
   signerRole: 'EduHosta Cloud Services',
   paymentGatewayNote: 'Pembayaran resmi diproses melalui Payment Gateway TriPay (PT Trijaya Digital Grup).',
-  taxStatusNote: 'Status Pajak: Penyedia Non-PKP (tidak memungut PPN sesuai ketentuan UU PPN).',
+  taxStatusNote: '',
   npwp: '',
   suketUrl: '',
+  isPkp: null,
+  ppnRate: 11,
   footerNote: '',
   defaultProductDesc:
     'Layanan Managed Cloud Web Hosting untuk website resmi sekolah, termasuk sertifikat SSL/HTTPS, backup otomatis, optimasi performa, integrasi portal, dan pemeliharaan server.',
@@ -38,6 +40,8 @@ export const EMPTY_BRANDING: ProductBranding = {
   taxStatusNote: '',
   npwp: '',
   suketUrl: '',
+  isPkp: null,
+  ppnRate: 11,
   footerNote: '',
   defaultProductDesc: '',
 };
@@ -346,6 +350,42 @@ export default function ProductBrandingEditor({
               />
             </div>
             <div>
+              <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Status PKP (Pajak PPN)</label>
+              <select
+                value={branding.isPkp === true ? 'pkp' : branding.isPkp === false ? 'non_pkp' : 'global'}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  onChangeBranding((prev) => ({
+                    ...prev,
+                    isPkp: v === 'pkp' ? true : v === 'non_pkp' ? false : null,
+                  }));
+                }}
+                className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"
+              >
+                <option value="global">Ikuti Global (Konfigurasi Sistem)</option>
+                <option value="non_pkp">Non-PKP (Tanpa PPN)</option>
+                <option value="pkp">PKP (Pungut PPN Otomatis)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Tarif PPN (%) — Saat PKP</label>
+              <input
+                type="number"
+                min={0}
+                max={30}
+                step={0.5}
+                placeholder="11"
+                value={branding.ppnRate ?? 11}
+                onChange={(e) =>
+                  onChangeBranding((prev) => ({
+                    ...prev,
+                    ppnRate: e.target.value === '' ? null : Number(e.target.value),
+                  }))
+                }
+                className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white font-mono text-xs focus:border-teal-500 focus:outline-none"
+              />
+            </div>
+            <div>
               <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">NPWP Penyedia (Opsional)</label>
               <input
                 type="text"
@@ -356,10 +396,10 @@ export default function ProductBrandingEditor({
               />
             </div>
             <div>
-              <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Status Pajak (Non-PKP / PKP)</label>
+              <label className="block text-slate-400 text-[11px] font-bold uppercase mb-1">Catatan Pajak Kustom (Opsional)</label>
               <input
                 type="text"
-                placeholder="Status Pajak: Penyedia Non-PKP (tidak memungut PPN)."
+                placeholder="Kosongkan agar otomatis mengikuti toggle PKP / Non-PKP"
                 value={branding.taxStatusNote || ''}
                 onChange={(e) => onChangeBranding((prev) => ({ ...prev, taxStatusNote: e.target.value }))}
                 className="w-full h-10 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:border-teal-500 focus:outline-none"

@@ -26,6 +26,8 @@ export interface InvoiceBrandingConfig {
   npwp?: string;
   taxStatusNote?: string;
   suketUrl?: string;
+  isPkp?: boolean | null;
+  ppnRate?: number | null;
 }
 
 export interface ResolvedInvoiceBranding {
@@ -46,6 +48,8 @@ export interface ResolvedInvoiceBranding {
   npwp: string | null;
   taxStatusNote: string | null;
   suketUrl: string | null;
+  isPkp: boolean | null;
+  ppnRate: number | null;
 }
 
 export const DEFAULT_INVOICE_BRANDING: ResolvedInvoiceBranding = {
@@ -66,6 +70,8 @@ export const DEFAULT_INVOICE_BRANDING: ResolvedInvoiceBranding = {
   npwp: null,
   taxStatusNote: null,
   suketUrl: null,
+  isPkp: null,
+  ppnRate: null,
 };
 
 export const EDUHOSTA_BRANDING_PRESET: InvoiceBrandingConfig = {
@@ -79,7 +85,6 @@ export const EDUHOSTA_BRANDING_PRESET: InvoiceBrandingConfig = {
   signerName: 'Billing & Finance Department',
   signerRole: 'EduHosta Cloud Services',
   paymentGatewayNote: 'Pembayaran resmi diproses melalui Payment Gateway TriPay (PT Trijaya Digital Grup).',
-  taxStatusNote: 'Status Pajak: Penyedia Non-PKP (tidak memungut PPN sesuai ketentuan UU PPN).',
   defaultProductDesc:
     'Layanan Managed Cloud Web Hosting untuk website resmi sekolah, termasuk sertifikat SSL/HTTPS, backup otomatis, optimasi performa, integrasi portal, dan pemeliharaan server.',
 };
@@ -133,6 +138,13 @@ export function sanitizeBrandingPayload(raw: unknown): InvoiceBrandingConfig | n
     npwp: cleanText(src.npwp, 60),
     taxStatusNote: cleanText(src.taxStatusNote, 240),
     suketUrl: cleanText(src.suketUrl, 300),
+    isPkp: typeof src.isPkp === 'boolean' ? src.isPkp : undefined,
+    ppnRate:
+      typeof src.ppnRate === 'number' && Number.isFinite(src.ppnRate) && src.ppnRate >= 0 && src.ppnRate <= 30
+        ? src.ppnRate
+        : typeof src.ppnRate === 'string' && src.ppnRate.trim() !== '' && Number.isFinite(Number(src.ppnRate))
+        ? Math.min(30, Math.max(0, Number(src.ppnRate)))
+        : undefined,
   };
 
   // Strip undefined keys
@@ -189,5 +201,7 @@ export function resolveInvoiceBranding(
     npwp: custom.npwp || null,
     taxStatusNote: custom.taxStatusNote || null,
     suketUrl: custom.suketUrl || null,
+    isPkp: typeof custom.isPkp === 'boolean' ? custom.isPkp : null,
+    ppnRate: typeof custom.ppnRate === 'number' ? custom.ppnRate : null,
   };
 }

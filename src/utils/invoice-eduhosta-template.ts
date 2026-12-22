@@ -58,8 +58,12 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
 
   const resolvedSignerName = signerName || b.signerName;
   const resolvedSignerRole = signerRole || b.signerRole;
-  const taxStatusLine = b.taxStatusNote || (!isPkp ? 'Status Pajak: Penyedia Non-PKP (tidak memungut PPN sesuai ketentuan UU PPN).' : 'Status Pajak: PKP.');
-  const isSuketImage = Boolean(b.suketUrl && /\.(png|jpe?g|webp)$/i.test(b.suketUrl));
+  const taxStatusLine =
+    b.taxStatusNote ||
+    (isPkp
+      ? `Status Pajak: Pengusaha Kena Pajak (PKP) — Termasuk ${ppnLabel} (Faktur Pajak tersedia).`
+      : 'Status Pajak: Penyedia Non-PKP (tidak memungut PPN sesuai ketentuan UU PPN).');
+  const isSuketImage = !isPkp && Boolean(b.suketUrl && /\.(png|jpe?g|webp)$/i.test(b.suketUrl));
 
   return `<!DOCTYPE html>
 <html lang="id">
@@ -480,13 +484,13 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
         <p>Status: <strong>${statusLabel}</strong> via <strong>${payMethodLabel}</strong>.</p>
         ${b.paymentGatewayNote ? `<p style="margin-top:4px;">${b.paymentGatewayNote}</p>` : ''}
         <p style="margin-top:6px;color:#065f46;font-weight:600;">${taxStatusLine}${b.npwp ? ` &bull; NPWP: ${b.npwp}` : ''}</p>
-        ${b.suketUrl ? `<p style="margin-top:4px;font-size:10.5px;">Lampiran Suket PP 55/2022: ${isSuketImage ? '<strong>Terlampir pada Halaman 2</strong>' : `<a href="${b.suketUrl}" target="_blank" style="color:${primary};font-weight:700;">Unduh Suket UMKM</a>`}</p>` : ''}
+        ${!isPkp && b.suketUrl ? `<p style="margin-top:4px;font-size:10.5px;">Lampiran Suket PP 55/2022: ${isSuketImage ? '<strong>Terlampir pada Halaman 2</strong>' : `<a href="${b.suketUrl}" target="_blank" style="color:${primary};font-weight:700;">Unduh Suket UMKM</a>`}</p>` : ''}
         <p style="margin-top:8px;font-size:10px;color:#64748b;">
           Dokumen tagihan elektronik ini diterbitkan otomatis oleh sistem billing ${b.legalName} dan sah digunakan sebagai bukti administrasi/SPJ lembaga tanpa tanda tangan basah (UU ITE No. 11/2008).
         </p>
       </div>
       <div class="totals-list">
-        <div class="t-row"><span>Subtotal Layanan</span><strong>${planPrice}</strong></div>
+        <div class="t-row"><span>${isPkp ? 'Subtotal (DPP)' : 'Subtotal Layanan'}</span><strong>${planPrice}</strong></div>
         ${adminFee && adminFee !== 'Rp 0' ? `<div class="t-row"><span>Biaya Gateway / Admin</span><strong>${adminFee}</strong></div>` : ''}
         ${isPkp ? `<div class="t-row"><span>${ppnLabel}</span><strong>${ppnAmount}</strong></div>` : ''}
         ${discountAmount && discountAmount !== 'Rp 0' ? `<div class="t-row"><span>Diskon</span><strong style="color:#059669;">- ${discountAmount}</strong></div>` : ''}

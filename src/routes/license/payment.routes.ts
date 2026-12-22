@@ -864,7 +864,6 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         adminFeeVal = 0;
       }
 
-      const planPrice = `Rp ${basePriceVal.toLocaleString('id-ID')}`;
       const adminFee = `Rp ${adminFeeVal.toLocaleString('id-ID')}`;
       const totalPrice = `Rp ${inv.amount.toLocaleString('id-ID')}`;
 
@@ -893,7 +892,19 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
 
       const isPkpSetting = await getSystemSetting('is_pkp', '0');
       const ppnRateSetting = await getSystemSetting('ppn_rate', '11');
-      const isPkp = isPkpSetting === '1' || isPkpSetting === 'true';
+      const globalIsPkp = isPkpSetting === '1' || isPkpSetting === 'true';
+      const isPkp = branding.isPkp !== null ? branding.isPkp : globalIsPkp;
+      const ppnRateNum = branding.ppnRate !== null ? branding.ppnRate : (Number(ppnRateSetting) || 11);
+
+      let displaySubtotalVal = basePriceVal;
+      let ppnVal = 0;
+      if (isPkp && ppnRateNum > 0) {
+        displaySubtotalVal = Math.round(basePriceVal / (1 + ppnRateNum / 100));
+        ppnVal = Math.max(0, basePriceVal - displaySubtotalVal);
+      }
+
+      const finalPlanPrice = `Rp ${displaySubtotalVal.toLocaleString('id-ID')}`;
+      const ppnAmountStr = `Rp ${ppnVal.toLocaleString('id-ID')}`;
       const signedAtStr = paidAtStr || `${dateStr}`;
 
       const invoicePayload = {
@@ -911,7 +922,7 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         planDuration,
         capacityStr,
         qtyLabel: isWebHostProduct ? `${totalQty} Portal Web` : qtyLabel,
-        planPrice,
+        planPrice: finalPlanPrice,
         adminFee,
         totalPrice,
         verifyHash,
@@ -923,8 +934,8 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         paidAtStr,
         gatewayRef,
         isPkp,
-        ppnLabel: `PPN (${ppnRateSetting}%)`,
-        ppnAmount: 'Rp 0',
+        ppnLabel: `PPN (${ppnRateNum}%)`,
+        ppnAmount: ppnAmountStr,
         branding
       };
 

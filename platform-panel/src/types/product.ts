@@ -15,6 +15,8 @@ export interface ProductBranding {
   npwp?: string;
   taxStatusNote?: string;
   suketUrl?: string;
+  isPkp?: boolean | null;
+  ppnRate?: number | null;
 }
 
 export interface Product {

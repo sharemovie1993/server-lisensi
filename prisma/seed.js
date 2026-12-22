@@ -81,7 +81,6 @@ const products = [
       "signerName": "Billing & Finance Department",
       "signerRole": "EduHosta Cloud Services",
       "paymentGatewayNote": "Pembayaran resmi diproses melalui Payment Gateway TriPay (PT Trijaya Digital Grup).",
-      "taxStatusNote": "Status Pajak: Penyedia Non-PKP (tidak memungut PPN sesuai ketentuan UU PPN).",
       "defaultProductDesc": "Layanan Managed Cloud Web Hosting untuk website resmi sekolah, termasuk sertifikat SSL/HTTPS, backup otomatis, optimasi performa, integrasi portal, dan pemeliharaan server."
     }
   }
