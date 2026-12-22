@@ -3,7 +3,12 @@ import QRCode from 'qrcode';
 import fs from 'fs';
 import path from 'path';
 import type { InvoiceTemplateData } from './invoice-template';
-import { DEFAULT_INVOICE_BRANDING, type ResolvedInvoiceBranding } from './invoice-branding';
+import {
+  DEFAULT_INVOICE_BRANDING,
+  formatEduHostaItemTitle,
+  cleanDurationLabel,
+  type ResolvedInvoiceBranding,
+} from './invoice-branding';
 
 function loadUploadedFileBuffer(urlStr: string | null): { buffer: Buffer; ext: string } | null {
   if (!urlStr) return null;
@@ -47,27 +52,6 @@ function loadSuketImageBuffer(brand: ResolvedInvoiceBranding): Buffer | null {
   const loaded = loadUploadedFileBuffer(brand.suketUrl);
   if (!loaded || loaded.ext === '.pdf') return null;
   return loaded.buffer;
-}
-
-function cleanItemTitle(productName: string, planTitle: string): string {
-  const p = (productName || '').trim();
-  let t = (planTitle || '').trim();
-  // Remove redundant "- Tahunan (1 Tahun)" or "- Bulanan (1 Bulan)"
-  t = t.replace(/\s*-\s*Tahunan\s*\(1 Tahun\)/i, '').replace(/\s*-\s*Bulanan\s*\(1 Bulan\)/i, '').trim();
-  if (!t) return p;
-  if (!p) return t;
-  const pWord = p.split(/\s+/).slice(0, 2).join(' ').toLowerCase();
-  if (pWord && t.toLowerCase().includes(pWord)) {
-    return t;
-  }
-  return `${p} — ${t}`;
-}
-
-function cleanDurationLabel(dur: string): string {
-  const d = (dur || '').trim();
-  if (d === '365 Hari' || d === '366 Hari') return '1 Tahun';
-  if (d === '30 Hari') return '1 Bulan';
-  return d || '1 Tahun';
 }
 
 /**
@@ -248,7 +232,7 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
           }))
         : [
             {
-              title: cleanItemTitle(productName, planTitle),
+              title: formatEduHostaItemTitle(productName, planTitle, domain),
               desc: productDesc,
               dur: cleanDurationLabel(planDuration),
               qty: qtyLabel,

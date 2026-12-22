@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { prisma, getSystemSetting } from '../routes/license/helpers';
-import { computeInvoiceTteSignature } from './invoice-branding';
+import { computeInvoiceTteSignature, formatEduHostaItemTitle } from './invoice-branding';
 import { getTripayConfigByProductId } from '../services/tripay-resolver';
 
 export interface CreateWebhostPaymentParams {
@@ -8,6 +8,7 @@ export interface CreateWebhostPaymentParams {
     id: string;
     licenseKey: string;
     schoolName: string;
+    customDomain?: string | null;
     operatorPhone?: string | null;
   };
   member: {
@@ -45,7 +46,10 @@ export async function createWebhostInvoiceAndPayment(params: CreateWebhostPaymen
 
   const invoiceNumber = `INV-EDH-${Date.now().toString().slice(-8)}-${Math.floor(100 + Math.random() * 900)}`;
   const periodLabel = period === 'monthly' ? '1 Bulan' : '1 Tahun';
-  const planTitle = `${plan.name} (${periodLabel})`;
+  const rawPlanTitle = /(1\s*Tahun|1\s*Bulan|Tahunan|Bulanan)/i.test(plan.name)
+    ? plan.name
+    : `${plan.name} ${periodLabel}`;
+  const planTitle = formatEduHostaItemTitle(plan.name, rawPlanTitle, license.customDomain);
   const expiredUnix = Math.floor(Date.now() / 1000) + 24 * 3600;
   const cleanSchoolName = (license.schoolName || member.schoolName || 'Instansi Sekolah').split('|')[0].trim();
 

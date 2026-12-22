@@ -205,3 +205,44 @@ export function resolveInvoiceBranding(
     ppnRate: typeof custom.ppnRate === 'number' ? custom.ppnRate : null,
   };
 }
+
+/**
+ * SSOT formatter for EduHosta / Web Hosting invoice item title.
+ * Produces clean format: "Paket Web Terintegrasi 1 Tahun - smkn1plered.sch.id"
+ */
+export function formatEduHostaItemTitle(
+  productName?: string | null,
+  planTitle?: string | null,
+  domain?: string | null
+): string {
+  const p = (productName || '').trim();
+  let t = (planTitle || '').trim();
+  const cleanDomain = (domain || '').trim().toLowerCase();
+
+  // Normalize legacy verbose plan titles so existing invoices also render cleanly
+  if (/^Web Sekolah Integrated Custom/i.test(t)) {
+    t = /bulanan|1\s*bulan/i.test(t)
+      ? 'Paket Web Terintegrasi 1 Bulan'
+      : 'Paket Web Terintegrasi 1 Tahun';
+  } else {
+    t = t
+      .replace(/\s*-\s*Tahunan\s*\(1 Tahun\)/i, ' 1 Tahun')
+      .replace(/\s*-\s*Bulanan\s*\(1 Bulan\)/i, ' 1 Bulan')
+      .replace(/(1 Tahun)\s*\(1 Tahun\)/i, '$1')
+      .replace(/(1 Bulan)\s*\(1 Bulan\)/i, '$1')
+      .trim();
+  }
+
+  let base = t || p || 'Paket Web Terintegrasi 1 Tahun';
+  if (cleanDomain && !base.toLowerCase().includes(cleanDomain)) {
+    base = `${base} - ${cleanDomain}`;
+  }
+  return base;
+}
+
+export function cleanDurationLabel(dur?: string | null): string {
+  const d = (dur || '').trim();
+  if (d === '365 Hari' || d === '366 Hari') return '1 Tahun';
+  if (d === '30 Hari') return '1 Bulan';
+  return d || '1 Tahun';
+}

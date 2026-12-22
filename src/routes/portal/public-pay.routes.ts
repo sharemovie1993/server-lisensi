@@ -1,7 +1,7 @@
 import { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import crypto from 'crypto';
 import { prisma, getSystemSetting } from '../license/helpers';
-import { resolveInvoiceBranding, computeInvoiceTteSignature } from '../../utils/invoice-branding';
+import { resolveInvoiceBranding, computeInvoiceTteSignature, formatEduHostaItemTitle } from '../../utils/invoice-branding';
 import { getTripayConfigByProductId } from '../../services/tripay-resolver';
 
 function parseInstructions(raw: any): any {
@@ -56,6 +56,7 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
       const isExpired = inv.status !== 'paid' && inv.status !== 'cancelled' && expUnix > 0 && nowUnix > expUnix;
       const sig = computeInvoiceTteSignature(inv, inv.license.licenseKey);
       const schoolName = (inv.schoolName || inv.license.schoolName || 'Instansi Sekolah').split('|')[0].trim();
+      const invDomain = inv.license.customDomain || (inv.license.requestedSlug ? `${inv.license.requestedSlug}.absenta.id` : null);
 
       return reply.send({
         success: true,
@@ -63,9 +64,9 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
           invoiceNumber: inv.invoiceNumber,
           productId: brandProductId,
           schoolName,
-          domain: inv.license.customDomain || (inv.license.requestedSlug ? `${inv.license.requestedSlug}.absenta.id` : null),
+          domain: invDomain,
           licenseKey: inv.license.licenseKey,
-          planTitle: inv.planTitle,
+          planTitle: isWebSekolah ? formatEduHostaItemTitle(product?.name, inv.planTitle, invDomain) : inv.planTitle,
           amount: inv.amount,
           subtotalAmount: inv.subtotalAmount || inv.amount,
           status: inv.status,

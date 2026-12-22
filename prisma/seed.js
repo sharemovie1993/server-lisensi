@@ -68,7 +68,7 @@ const products = [
   },
   {
     "id": "web-sekolah",
-    "name": "Web Sekolah Terintegrasi (Hosting + Domain)",
+    "name": "Paket Web Terintegrasi",
     "prefix": "WEBS",
     "brandingJson": {
       "brandName": "EDUHOSTA",
@@ -2581,7 +2581,7 @@ const plans = [
   {
     "id": "WEBS-CUSTOM-SCH-TAHUNAN",
     "productId": "web-sekolah",
-    "name": "Web Sekolah Integrated Custom (.sch.id + Hosting + SSL) - Tahunan",
+    "name": "Paket Web Terintegrasi 1 Tahun",
     "type": "SOFTWARE_SUBSCRIPTION",
     "priceMonthly": 0,
     "priceYearly": 3500000,

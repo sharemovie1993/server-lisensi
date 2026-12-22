@@ -1,25 +1,5 @@
 import type { InvoiceTemplateData } from './invoice-template';
-import { DEFAULT_INVOICE_BRANDING } from './invoice-branding';
-
-function cleanItemTitle(productName: string, planTitle: string): string {
-  const p = (productName || '').trim();
-  let t = (planTitle || '').trim();
-  t = t.replace(/\s*-\s*Tahunan\s*\(1 Tahun\)/i, '').replace(/\s*-\s*Bulanan\s*\(1 Bulan\)/i, '').trim();
-  if (!t) return p;
-  if (!p) return t;
-  const pWord = p.split(/\s+/).slice(0, 2).join(' ').toLowerCase();
-  if (pWord && t.toLowerCase().includes(pWord)) {
-    return t;
-  }
-  return `${p} — ${t}`;
-}
-
-function cleanDurationLabel(dur: string): string {
-  const d = (dur || '').trim();
-  if (d === '365 Hari' || d === '366 Hari') return '1 Tahun';
-  if (d === '30 Hari') return '1 Bulan';
-  return d || '1 Tahun';
-}
+import { DEFAULT_INVOICE_BRANDING, formatEduHostaItemTitle, cleanDurationLabel } from './invoice-branding';
 
 /**
  * Clean, minimal Cloud-Hosting HTML Invoice for EduHosta / Custom Brand Persona.
@@ -222,7 +202,7 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
         `).join('') : `
         <tr>
           <td>
-            <div class="svc-title">${cleanItemTitle(productName, planTitle)}</div>
+            <div class="svc-title">${formatEduHostaItemTitle(productName, planTitle, domain)}</div>
             <div class="svc-desc">${productDesc}</div>
           </td>
           <td>${cleanDurationLabel(planDuration)}</td>

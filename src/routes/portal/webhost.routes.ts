@@ -1,6 +1,6 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '../license/helpers';
-import { computeInvoiceTteSignature } from '../../utils/invoice-branding';
+import { computeInvoiceTteSignature, formatEduHostaItemTitle } from '../../utils/invoice-branding';
 import { createWebhostInvoiceAndPayment, generateWebhostLicenseKey } from '../../utils/webhost-billing';
 
 type AuthenticateMemberFn = (request: FastifyRequest, reply: FastifyReply) => Promise<any | null>;
@@ -56,11 +56,12 @@ export function registerWebhostPortalRoutes(
         .flatMap((lic) =>
           lic.invoices.map((inv) => {
             const sig = computeInvoiceTteSignature(inv, lic.licenseKey);
+            const domain = lic.customDomain || (lic.requestedSlug ? `${lic.requestedSlug}.absenta.id` : null);
             return {
               invoiceNumber: inv.invoiceNumber,
               licenseKey: lic.licenseKey,
               schoolName: (inv.schoolName || lic.schoolName || '').split('|')[0].trim(),
-              planTitle: inv.planTitle,
+              planTitle: formatEduHostaItemTitle(lic.plan?.name, inv.planTitle, domain),
               amount: inv.amount,
               status: inv.status,
               paymentMethod: inv.paymentMethod,
@@ -184,11 +185,12 @@ export function registerWebhostPortalRoutes(
       }
 
       const sig = computeInvoiceTteSignature(inv, inv.license.licenseKey);
+      const invDomain = inv.license.customDomain || (inv.license.requestedSlug ? `${inv.license.requestedSlug}.absenta.id` : null);
       return reply.send({
         success: true,
         data: {
           invoiceNumber: inv.invoiceNumber,
-          planTitle: inv.planTitle,
+          planTitle: formatEduHostaItemTitle(null, inv.planTitle, invDomain),
           amount: inv.amount,
           status: inv.status,
           paymentMethod: inv.paymentMethod,
