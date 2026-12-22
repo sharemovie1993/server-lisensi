@@ -8,6 +8,7 @@ import {
   computeExclusiveTaxBreakdown,
 } from './invoice-branding';
 import { getTripayConfigByProductId } from '../services/tripay-resolver';
+import { sendEduHostaInvoiceEmail } from '../services/email.service';
 
 export interface CreateWebhostPaymentParams {
   license: {
@@ -184,6 +185,24 @@ export async function createWebhostInvoiceAndPayment(params: CreateWebhostPaymen
   });
 
   const sig = computeInvoiceTteSignature(created, license.licenseKey);
+
+  // Fire-and-forget automatic invoice email via Resend (non-blocking)
+  if (member.email && member.email.includes('@')) {
+    sendEduHostaInvoiceEmail({
+      to: member.email,
+      schoolName: cleanSchoolName,
+      domain: license.customDomain || null,
+      invoiceNumber: created.invoiceNumber,
+      planTitle: created.planTitle,
+      amount: created.amount,
+      status: 'unpaid',
+      payUrl: `https://eduhosta.id/pay/${encodeURIComponent(created.invoiceNumber)}`,
+      pdfUrl: `https://eduhosta.id/api/license/print-invoice/${encodeURIComponent(created.invoiceNumber)}`,
+      payCode: paymentInstructions?.pay_code || null,
+      paymentName: paymentInstructions?.payment_name || created.paymentMethod,
+    }).catch((err: any) => console.error('[Resend New Invoice Email Error]', err?.message));
+  }
+
   return {
     invoiceNumber: created.invoiceNumber,
     planTitle: created.planTitle,

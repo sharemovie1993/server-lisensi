@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '../license/helpers';
 import { verifyAdmin } from './middleware';
+import { sendResendEmail } from '../../services/email.service';
 
 export const registerSettingsRoutes = (fastify: FastifyInstance) => {
   // GET /api/admin/settings (Get system settings)
@@ -12,7 +13,12 @@ export const registerSettingsRoutes = (fastify: FastifyInstance) => {
       const list = await prisma.systemSetting.findMany();
       const settings: Record<string, string> = {};
       list.forEach(row => {
-        settings[row.key] = row.value;
+        if (row.key === 'resend_api_key') {
+          settings.resend_api_key_configured = row.value ? '1' : '0';
+          settings.resend_api_key_masked = row.value ? `${row.value.slice(0, 5)}••••${row.value.slice(-4)}` : '';
+        } else {
+          settings[row.key] = row.value;
+        }
       });
       return reply.send({ success: true, data: settings });
     } catch (err: any) {
@@ -29,6 +35,9 @@ export const registerSettingsRoutes = (fastify: FastifyInstance) => {
 
     try {
       for (const [key, value] of Object.entries(body)) {
+        if (key === 'resend_api_key_configured' || key === 'resend_api_key_masked') continue;
+        // Do not overwrite existing API key when left blank in UI
+        if (key === 'resend_api_key' && (!value || !String(value).trim())) continue;
         if (value !== undefined && value !== null) {
           await prisma.systemSetting.upsert({
             where: { key },
@@ -42,5 +51,35 @@ export const registerSettingsRoutes = (fastify: FastifyInstance) => {
     } catch (err: any) {
       return reply.status(500).send({ success: false, message: 'Gagal memperbarui pengaturan sistem.' });
     }
+  });
+
+  // POST /api/admin/settings/test-email (Send a live test email via Resend)
+  fastify.post('/api/admin/settings/test-email', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    const { to } = (request.body || {}) as { to?: string };
+    const recipient = (to || '').trim();
+    if (!recipient || !recipient.includes('@')) {
+      return reply.status(400).send({ success: false, message: 'Masukkan alamat email tujuan yang valid.' });
+    }
+
+    const result = await sendResendEmail({
+      to: recipient,
+      subject: 'Tes Koneksi Email Otomatis — EduHosta (Resend)',
+      html: `<div style="font-family:sans-serif;padding:20px;max-width:520px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;">
+        <img src="https://eduhosta.id/eduhosta-logo.png" alt="EduHosta" style="height:28px;margin-bottom:14px;" />
+        <h3 style="margin:0 0 8px;color:#065f46;">Email Otomatis EduHosta Aktif!</h3>
+        <p style="font-size:13px;color:#475569;line-height:1.6;">
+          Selamat! Server Lisensi berhasil terhubung dengan <strong>Resend API</strong> menggunakan domain <strong>eduhosta.id</strong>.
+          Setiap tagihan baru dan konfirmasi pembayaran lunas kini akan terkirim otomatis ke email sekolah.
+        </p>
+      </div>`,
+    });
+
+    if (!result.success) {
+      return reply.status(400).send({ success: false, message: result.error || 'Gagal mengirim email tes.' });
+    }
+    return reply.send({ success: true, message: `Email tes berhasil dikirim ke ${recipient} (ID: ${result.id}).` });
   });
 };

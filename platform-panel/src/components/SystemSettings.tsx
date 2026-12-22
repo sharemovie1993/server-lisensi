@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import apiClient from '../api/apiClient';
-import { Settings, Save, Power, RefreshCw } from 'lucide-react';
+import { Settings, Save, Power, RefreshCw, Mail, Send, CheckCircle2 } from 'lucide-react';
 
 export default function SystemSettings() {
   const [settings, setSettings] = useState<any>({});
@@ -18,6 +18,11 @@ export default function SystemSettings() {
   const [ppnRate, setPpnRate] = useState('11');
   const [invoiceSignerName, setInvoiceSignerName] = useState('Finance Department');
   const [invoiceSignerRole, setInvoiceSignerRole] = useState('PT Baraya Teknologi Indonesia');
+  const [resendApiKey, setResendApiKey] = useState('');
+  const [resendApiKeyMasked, setResendApiKeyMasked] = useState('');
+  const [resendFromEmail, setResendFromEmail] = useState('EduHosta Billing <billing@eduhosta.id>');
+  const [testEmailTo, setTestEmailTo] = useState('');
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -35,6 +40,9 @@ export default function SystemSettings() {
       setPpnRate(res.data?.data?.ppn_rate || '11');
       setInvoiceSignerName(res.data?.data?.invoice_signer_name || 'Finance Department');
       setInvoiceSignerRole(res.data?.data?.invoice_signer_role || 'PT Baraya Teknologi Indonesia');
+      setResendApiKeyMasked(res.data?.data?.resend_api_key_masked || '');
+      setResendFromEmail(res.data?.data?.resend_from_email || 'EduHosta Billing <billing@eduhosta.id>');
+      setResendApiKey('');
     } catch (e) {
       console.error('Failed to load settings data', e);
     } finally {
@@ -61,11 +69,29 @@ export default function SystemSettings() {
         ppn_rate: ppnRate || '11',
         invoice_signer_name: invoiceSignerName || 'Finance Department',
         invoice_signer_role: invoiceSignerRole || 'PT Baraya Teknologi Indonesia',
+        resend_from_email: resendFromEmail || 'EduHosta Billing <billing@eduhosta.id>',
+        ...(resendApiKey.trim() ? { resend_api_key: resendApiKey.trim() } : {}),
       });
       alert('Pengaturan umum berhasil disimpan.');
       loadData();
     } catch (e) {
       alert('Gagal menyimpan pengaturan umum.');
+    }
+  };
+
+  const handleSendTestEmail = async () => {
+    if (!testEmailTo.trim()) {
+      alert('Masukkan alamat email tujuan tes terlebih dahulu.');
+      return;
+    }
+    setSendingTestEmail(true);
+    try {
+      const res = await apiClient.post('/api/admin/settings/test-email', { to: testEmailTo.trim() });
+      alert(res.data?.message || 'Email tes berhasil dikirim!');
+    } catch (e: any) {
+      alert(e.response?.data?.message || 'Gagal mengirim email tes.');
+    } finally {
+      setSendingTestEmail(false);
     }
   };
 
@@ -238,6 +264,67 @@ export default function SystemSettings() {
               />
             </div>
           </div>
+          {/* Email Otomatis (Resend API) */}
+          <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-emerald-400" />
+                <div className="text-sm font-semibold text-white">Email Otomatis (Resend API)</div>
+              </div>
+              {resendApiKeyMasked && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Terpasang ({resendApiKeyMasked})
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-400">
+              Kirim otomatis email Tagihan Baru (link bayar Bendahara + PDF) dan Konfirmasi Lunas dari <code className="text-emerald-400">billing@eduhosta.id</code>.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">
+                  Resend API Key {resendApiKeyMasked ? '(Kosongkan jika tidak diganti)' : ''}
+                </label>
+                <input
+                  type="password"
+                  placeholder="re_xxxxxxxxxxxxxxxxx"
+                  value={resendApiKey}
+                  onChange={(e) => setResendApiKey(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Pengirim (From Email)</label>
+                <input
+                  type="text"
+                  placeholder="EduHosta Billing <billing@eduhosta.id>"
+                  value={resendFromEmail}
+                  onChange={(e) => setResendFromEmail(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+              <input
+                type="email"
+                placeholder="Email tujuan tes (mis. barayatekindo@gmail.com)"
+                value={testEmailTo}
+                onChange={(e) => setTestEmailTo(e.target.value)}
+                className="flex-1 px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs focus:border-emerald-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={sendingTestEmail}
+                onClick={handleSendTestEmail}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition shrink-0"
+              >
+                <Send className="w-3.5 h-3.5" />
+                {sendingTestEmail ? 'Mengirim...' : 'Tes Kirim Email'}
+              </button>
+            </div>
+          </div>
+
           <button
             type="submit"
             className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/20 transition w-full"

@@ -455,6 +455,27 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
             .catch((e: any) => console.error('[WA Owner Paid Notify Error]', e.message));
         }
 
+        // Fire-and-forget automatic PAID confirmation email via Resend for EduHosta / web-sekolah
+        if ((invoice.productId === 'web-sekolah' || lic.productId === 'web-sekolah') && lic.memberId) {
+          prisma.memberUser.findUnique({ where: { id: lic.memberId } }).then((mem) => {
+            if (mem?.email && mem.email.includes('@')) {
+              const { sendEduHostaInvoiceEmail } = require('../../services/email.service');
+              sendEduHostaInvoiceEmail({
+                to: mem.email,
+                schoolName: (invoice.schoolName || lic.schoolName || 'Instansi Sekolah').split('|')[0].trim(),
+                domain: lic.customDomain || null,
+                invoiceNumber: invoice.invoiceNumber,
+                planTitle: invoice.planTitle,
+                amount: Number(invoice.amount),
+                status: 'paid',
+                payUrl: `https://eduhosta.id/pay/${encodeURIComponent(invoice.invoiceNumber)}`,
+                pdfUrl: `https://eduhosta.id/api/license/print-invoice/${encodeURIComponent(invoice.invoiceNumber)}`,
+                expiresAtStr: expiresStr,
+              }).catch((e: any) => console.error('[Resend Paid Email Error]', e?.message));
+            }
+          }).catch(() => {});
+        }
+
         // Realtime webhook push to school client
         if (lic.requestedSlug) {
           const schoolDomain = `https://${lic.requestedSlug}.absenta.id`;
