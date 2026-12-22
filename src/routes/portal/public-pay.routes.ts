@@ -207,6 +207,7 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
       await prisma.invoice.update({
         where: { id: inv.id },
         data: {
+          status: 'unpaid',
           paymentMethod: method,
           amount: finalAmount,
           totalAmount: finalAmount,

@@ -698,7 +698,10 @@ export async function cleanupExpiredInvoices(): Promise<{ markedExpired: number,
     const deleteCandidates = await prisma.invoice.findMany({
       where: {
         status: 'expired',
-        createdAt: { lt: sevenDaysAgo }
+        createdAt: { lt: sevenDaysAgo },
+        // Lindungi invoice web-sekolah (EduHosta) dari auto-hapus 7 hari agar link bayar WA
+        // tetap bisa dibuka & di-refresh VA oleh bendahara sekolah 1-2 bulan kemudian (menunggu cair BOS/RKAS).
+        productId: { not: 'web-sekolah' }
       },
       include: { license: true }
     });
