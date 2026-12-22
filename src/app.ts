@@ -1,6 +1,7 @@
-import fastify, { FastifyInstance } from 'fastify';
+import fastify, { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fastifyCors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
+import fs from 'fs';
 import path from 'path';
 import { licenseRoutes } from './routes/license.routes';
 import { adminRoutes } from './routes/admin.routes';
@@ -47,58 +48,106 @@ export function buildApp(): FastifyInstance {
   });
 
   // 2. Register Static Folder (Serving Dashboards, Logos, QRIS)
+  const publicDir = path.join(__dirname, '../public');
   app.register(fastifyStatic, {
-    root: path.join(__dirname, '../public'),
-    prefix: '/'
+    root: publicDir,
+    prefix: '/',
+    index: false,
   });
 
-  // 3. Fallback redirects for admin & member portal HTML files (React Single Page App)
-  app.get('/admin', async (_request, reply) => {
-    return reply.sendFile('index.html');
+  // Helper: serve domain-aware SPA index.html with Open Graph metadata for WhatsApp/Telegram/SEO crawlers
+  let cachedIndexHtml: string | null = null;
+  const sendBrandAwareHtml = async (request: FastifyRequest, reply: FastifyReply, customTitle?: string, customDesc?: string) => {
+    try {
+      if (!cachedIndexHtml) {
+        cachedIndexHtml = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf-8');
+      }
+      const host = String(request.headers['x-forwarded-host'] || request.headers.host || '').toLowerCase();
+      if (host.includes('eduhosta')) {
+        const ogTitle = customTitle || 'EDUHOSTA — Managed School Web Hosting';
+        const ogDesc = customDesc || 'Layanan Managed Cloud Web Hosting, Domain .sch.id, SSL Otomatis, dan Portal Pembayaran SPJ Resmi Sekolah.';
+        const ogTags = [
+          `<meta name="description" content="${ogDesc}" />`,
+          `<meta property="og:type" content="website" />`,
+          `<meta property="og:site_name" content="EDUHOSTA" />`,
+          `<meta property="og:title" content="${ogTitle}" />`,
+          `<meta property="og:description" content="${ogDesc}" />`,
+          `<meta property="og:image" content="https://eduhosta.id/eduhosta-logo.png" />`,
+          `<meta name="twitter:card" content="summary_large_image" />`,
+          `<meta name="twitter:title" content="${ogTitle}" />`,
+          `<meta name="twitter:description" content="${ogDesc}" />`,
+          `<meta name="twitter:image" content="https://eduhosta.id/eduhosta-logo.png" />`,
+        ].join('\n    ');
+
+        const html = cachedIndexHtml
+          .replace(/<title>[\s\S]*?<\/title>/i, `<title>${ogTitle}</title>\n    ${ogTags}`)
+          .replace(/href="\/favicon\.svg"/i, 'type="image/png" href="/eduhosta-favicon.png"');
+
+        return reply.type('text/html; charset=utf-8').send(html);
+      }
+      return reply.type('text/html; charset=utf-8').send(cachedIndexHtml);
+    } catch {
+      return reply.sendFile('index.html');
+    }
+  };
+
+  // 3. Fallback routes for admin & member portal HTML files (React Single Page App)
+  app.get('/', async (request, reply) => {
+    return sendBrandAwareHtml(request, reply);
   });
 
-  app.get('/admin/*', async (_request, reply) => {
-    return reply.sendFile('index.html');
+  app.get('/admin', async (request, reply) => {
+    return sendBrandAwareHtml(request, reply);
   });
 
-  app.get('/login', async (_request, reply) => {
-    return reply.sendFile('index.html');
+  app.get('/admin/*', async (request, reply) => {
+    return sendBrandAwareHtml(request, reply);
   });
 
-  app.get('/register', async (_request, reply) => {
-    return reply.sendFile('index.html');
+  app.get('/login', async (request, reply) => {
+    return sendBrandAwareHtml(request, reply, 'Masuk Client Area — EDUHOSTA');
   });
 
-  app.get('/d', async (_request, reply) => {
-    return reply.sendFile('index.html');
+  app.get('/register', async (request, reply) => {
+    return sendBrandAwareHtml(request, reply, 'Daftar Client Area — EDUHOSTA');
   });
 
-  app.get('/d/*', async (_request, reply) => {
-    return reply.sendFile('index.html');
+  app.get('/d', async (request, reply) => {
+    return sendBrandAwareHtml(request, reply);
   });
 
-  app.get('/portal', async (_request, reply) => {
-    return reply.sendFile('index.html');
+  app.get('/d/*', async (request, reply) => {
+    return sendBrandAwareHtml(request, reply);
   });
 
-  app.get('/portal/*', async (_request, reply) => {
-    return reply.sendFile('index.html');
+  app.get('/portal', async (request, reply) => {
+    return sendBrandAwareHtml(request, reply, 'Client Area & Tagihan SPJ — EDUHOSTA');
   });
 
-  app.get('/client', async (_request, reply) => {
-    return reply.sendFile('index.html');
+  app.get('/portal/*', async (request, reply) => {
+    return sendBrandAwareHtml(request, reply, 'Client Area & Tagihan SPJ — EDUHOSTA');
   });
 
-  app.get('/client/*', async (_request, reply) => {
-    return reply.sendFile('index.html');
+  app.get('/client', async (request, reply) => {
+    return sendBrandAwareHtml(request, reply, 'Client Area & Tagihan SPJ — EDUHOSTA');
   });
 
-  app.get('/verify', async (_request, reply) => {
-    return reply.sendFile('index.html');
+  app.get('/client/*', async (request, reply) => {
+    return sendBrandAwareHtml(request, reply, 'Client Area & Tagihan SPJ — EDUHOSTA');
   });
 
-  app.get('/pay/:invoiceNumber', async (_request, reply) => {
-    return reply.sendFile('index.html');
+  app.get('/verify', async (request, reply) => {
+    return sendBrandAwareHtml(request, reply);
+  });
+
+  app.get('/pay/:invoiceNumber', async (request, reply) => {
+    const { invoiceNumber } = request.params as { invoiceNumber: string };
+    return sendBrandAwareHtml(
+      request,
+      reply,
+      `Pembayaran Invoice ${invoiceNumber} — EDUHOSTA`,
+      `Link pembayaran resmi Virtual Account / QRIS untuk Invoice ${invoiceNumber}. Tanpa login, verifikasi otomatis, siap SPJ BOS/RKAS.`
+    );
   });
 
   app.get('/hotspot-portal', async (_request, reply) => {
