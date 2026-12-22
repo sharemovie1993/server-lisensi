@@ -17,9 +17,10 @@ export const registerPaymentLicenseRoutes = (fastify: FastifyInstance) => {
     const productId = normalizeProductId(query.product_id || 'cakola');
 
     try {
+      const targetProductIds = productId === 'cakola' ? ['cakola', 'web-sekolah'] : [productId];
       const plans = await prisma.plan.findMany({
         where: {
-          productId: productId,
+          productId: { in: targetProductIds },
           isActive: true
         },
         orderBy: { id: 'asc' }
@@ -726,7 +727,13 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
 
       const dateStr = formatIndonesianDate(inv.createdAt.toISOString().slice(0, 10));
 
-      const product = await prisma.product.findUnique({ where: { id: inv.productId } });
+      const isWebSekolahPlan =
+        inv.plan?.moduleId === 'WEB_SEKOLAH' ||
+        inv.plan?.serviceCode === 'WEB_SEKOLAH' ||
+        inv.planId === 'WEBS-CUSTOM-SCH-TAHUNAN' ||
+        inv.productId === 'web-sekolah';
+      const brandProductId = isWebSekolahPlan ? 'web-sekolah' : inv.productId;
+      const product = await prisma.product.findUnique({ where: { id: brandProductId } });
       const productName = product ? product.name : 'Aplikasi Premium';
 
       const sysSignerName = await getSystemSetting('invoice_signer_name', 'Finance Department');
@@ -943,14 +950,19 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
     try {
       const inv = await prisma.invoice.findUnique({
         where: { invoiceNumber: invoiceNumber.trim() },
-        include: { license: true }
+        include: { license: true, plan: true }
       });
       if (!inv) {
         return reply.status(404).type('text/html').send(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verifikasi Invoice</title></head><body style="font-family:Inter,sans-serif;background:#f8fafc;padding:24px;display:flex;justify-content:center;"><div style="max-width:460px;width:100%;background:#fff;border:1px solid #fecaca;border-radius:16px;padding:24px;text-align:center;"><div style="font-size:32px;margin-bottom:8px;">&#10060;</div><h2 style="color:#b91c1c;margin:0 0 8px;">Dokumen Tidak Ditemukan</h2><p style="color:#475569;font-size:14px;">Nomor invoice <strong>${invoiceNumber}</strong> tidak terdaftar pada sistem verifikasi invoice.</p></div></body></html>`);
       }
       const expectedSig = computeInvoiceTteSignature(inv, inv.license.licenseKey);
       const isValid = Boolean(sig && sig.trim().toUpperCase() === expectedSig);
-      const product = await prisma.product.findUnique({ where: { id: inv.productId } });
+      const isWebSekolahVerify =
+        inv.plan?.moduleId === 'WEB_SEKOLAH' ||
+        inv.plan?.serviceCode === 'WEB_SEKOLAH' ||
+        inv.planId === 'WEBS-CUSTOM-SCH-TAHUNAN' ||
+        inv.productId === 'web-sekolah';
+      const product = await prisma.product.findUnique({ where: { id: isWebSekolahVerify ? 'web-sekolah' : inv.productId } });
       const sysSignerName = await getSystemSetting('invoice_signer_name', 'Finance Department');
       const sysSignerRole = await getSystemSetting('invoice_signer_role', 'PT Baraya Teknologi Indonesia');
       const branding = resolveInvoiceBranding((product as any)?.brandingJson, {

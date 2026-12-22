@@ -2580,7 +2580,7 @@ const plans = [
   },
   {
     "id": "WEBS-CUSTOM-SCH-TAHUNAN",
-    "productId": "cakola",
+    "productId": "web-sekolah",
     "name": "Web Sekolah Integrated Custom (.sch.id + Hosting + SSL) - Tahunan",
     "type": "SOFTWARE_SUBSCRIPTION",
     "priceMonthly": 0,
