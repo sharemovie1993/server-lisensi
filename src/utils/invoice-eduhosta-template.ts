@@ -171,12 +171,10 @@ export function renderEduHostaInvoiceHtml(data: InvoiceTemplateData): string {
     <div class="top-bar">
       <div class="brand-left">
         ${b.logoUrl
-          ? `<img src="${b.logoUrl}" alt="${b.brandName}" style="width:40px;height:40px;object-fit:contain;border-radius:8px;" />`
-          : `<div class="brand-mark">${b.brandName.slice(0, 2).toUpperCase()}</div>`}
-        <div>
-          <div class="brand-title">${b.brandName}</div>
-          <div class="brand-contact">${b.legalName} &bull; ${b.email} &bull; ${b.website}</div>
-        </div>
+          ? `<img src="${b.logoUrl}" alt="${b.brandName}" style="width:40px;height:40px;object-fit:contain;border-radius:8px;" /><div><div class="brand-title">${b.brandName}</div><div class="brand-contact">${b.legalName} &bull; ${b.email} &bull; ${b.website}</div></div>`
+          : b.brandName.toUpperCase().includes('EDUHOSTA')
+          ? `<div><img src="https://eduhosta.id/eduhosta-logo.png" alt="${b.brandName}" style="height:36px;width:auto;object-fit:contain;display:block;" /><div class="brand-contact" style="margin-top:6px;">${b.legalName} &bull; ${b.email} &bull; ${b.website}</div></div>`
+          : `<div class="brand-mark">${b.brandName.slice(0, 2).toUpperCase()}</div><div><div class="brand-title">${b.brandName}</div><div class="brand-contact">${b.legalName} &bull; ${b.email} &bull; ${b.website}</div></div>`}
       </div>
       <div class="doc-right">
         <div class="doc-tag">INVOICE</div>

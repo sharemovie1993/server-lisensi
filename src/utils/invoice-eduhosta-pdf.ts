@@ -23,10 +23,24 @@ function loadUploadedFileBuffer(urlStr: string | null): { buffer: Buffer; ext: s
   return null;
 }
 
-function loadBrandLogoBuffer(brand: ResolvedInvoiceBranding): Buffer | null {
+function loadBrandLogoBuffer(brand: ResolvedInvoiceBranding): { buffer: Buffer; isWideWordmark: boolean } | null {
   const loaded = loadUploadedFileBuffer(brand.logoUrl);
-  if (!loaded || loaded.ext === '.pdf') return null;
-  return loaded.buffer;
+  if (loaded && loaded.ext !== '.pdf') {
+    return { buffer: loaded.buffer, isWideWordmark: false };
+  }
+  if (brand.brandName.toUpperCase().includes('EDUHOSTA')) {
+    const candidates = [
+      path.join(__dirname, '../../public/eduhosta-logo.png'),
+      path.join(process.cwd(), 'public/eduhosta-logo.png'),
+      path.join(__dirname, '../public/eduhosta-logo.png'),
+    ];
+    for (const p of candidates) {
+      try {
+        if (fs.existsSync(p)) return { buffer: fs.readFileSync(p), isWideWordmark: true };
+      } catch {}
+    }
+  }
+  return null;
 }
 
 function loadSuketImageBuffer(brand: ResolvedInvoiceBranding): Buffer | null {
@@ -143,21 +157,28 @@ export async function renderEduHostaInvoicePdf(data: InvoiceTemplateData): Promi
 
     // ── 1. Header ──
     const topY = margin;
-    if (logoBuffer) {
+    if (logoBuffer && logoBuffer.isWideWordmark) {
       try {
-        doc.image(logoBuffer, margin, topY, { width: 38, height: 38 });
+        doc.image(logoBuffer.buffer, margin, topY - 2, { height: 34 });
+      } catch {}
+      doc.font('Helvetica').fontSize(8.2).fillColor('#64748b').text(`${b.legalName}  •  ${b.email}  •  ${b.website}`, margin, topY + 37);
+    } else if (logoBuffer) {
+      try {
+        doc.image(logoBuffer.buffer, margin, topY, { width: 38, height: 38 });
       } catch {
         doc.roundedRect(margin, topY, 38, 38, 8).fill(primary);
         doc.font('Helvetica-Bold').fontSize(14).fillColor('#ffffff').text(b.brandName.slice(0, 2).toUpperCase(), margin, topY + 12, { width: 38, align: 'center' });
       }
+      const brandX = margin + 48;
+      doc.font('Helvetica-Bold').fontSize(16).fillColor('#0f172a').text(b.brandName, brandX, topY + 2);
+      doc.font('Helvetica').fontSize(8.2).fillColor('#64748b').text(`${b.legalName}  •  ${b.email}  •  ${b.website}`, brandX, topY + 22);
     } else {
       doc.roundedRect(margin, topY, 38, 38, 8).fill(primary);
       doc.font('Helvetica-Bold').fontSize(14).fillColor('#ffffff').text(b.brandName.slice(0, 2).toUpperCase(), margin, topY + 12, { width: 38, align: 'center' });
+      const brandX = margin + 48;
+      doc.font('Helvetica-Bold').fontSize(16).fillColor('#0f172a').text(b.brandName, brandX, topY + 2);
+      doc.font('Helvetica').fontSize(8.2).fillColor('#64748b').text(`${b.legalName}  •  ${b.email}  •  ${b.website}`, brandX, topY + 22);
     }
-
-    const brandX = margin + 48;
-    doc.font('Helvetica-Bold').fontSize(16).fillColor('#0f172a').text(b.brandName, brandX, topY + 2);
-    doc.font('Helvetica').fontSize(8.2).fillColor('#64748b').text(`${b.legalName}  •  ${b.email}  •  ${b.website}`, brandX, topY + 22);
 
     // Top-right Invoice Number & Consistent Indonesian Status Pill
     doc.font('Helvetica-Bold').fontSize(8).fillColor('#64748b').text('INVOICE', margin, topY + 1, { width: contentW, align: 'right' });

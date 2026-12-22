@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe, ArrowRight, LogOut } from 'lucide-react';
+import { ArrowRight, LogOut } from 'lucide-react';
 import type { EduHostaBranding } from './types';
 
 interface EduHostaShellProps {
@@ -28,20 +28,11 @@ export default function EduHostaShell({
             onClick={() => navigate('/')}
             className="flex items-center gap-3 text-left group"
           >
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-white font-black text-base shadow-sm"
-              style={{ background: `linear-gradient(135deg, ${brand.primaryColor}, ${brand.accentColor})` }}
-            >
-              <Globe className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-sm sm:text-base font-black tracking-wide text-slate-900 leading-none">
-                {brand.brandName}
-              </div>
-              <div className="text-[11px] text-emerald-700 font-semibold tracking-wide mt-0.5">
-                {brand.legalName}
-              </div>
-            </div>
+            <img
+              src="/eduhosta-logo.png"
+              alt={brand.brandName}
+              className="h-9 w-auto object-contain"
+            />
           </button>
 
           <nav className="hidden md:flex items-center gap-7 text-xs font-semibold text-slate-600">
