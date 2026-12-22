@@ -32,6 +32,7 @@ export interface BrandPortalData {
     prefix: string;
   };
   branding: EduHostaBranding;
+  googleClientId?: string | null;
   plans: EduHostaPlan[];
 }
 

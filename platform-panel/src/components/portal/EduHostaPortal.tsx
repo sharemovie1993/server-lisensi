@@ -148,6 +148,7 @@ export default function EduHostaPortal({ currentPath, navigate }: EduHostaPortal
       ) : !authToken ? (
         <EduHostaAuthCard
           brand={brand}
+          googleClientId={portalData?.googleClientId || null}
           initialMode={currentPath.startsWith('/register') ? 'register' : 'login'}
           onAuthSuccess={handleAuthSuccess}
         />

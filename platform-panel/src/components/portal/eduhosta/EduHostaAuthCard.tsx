@@ -1,19 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, KeyRound, Loader2, LogIn, UserPlus } from 'lucide-react';
 import portalClient from '../../../api/portalClient';
 import type { EduHostaBranding, PortalUser } from './types';
 
 interface EduHostaAuthCardProps {
   brand: EduHostaBranding;
+  googleClientId?: string | null;
   initialMode: 'login' | 'register';
   onAuthSuccess: (token: string, user: PortalUser) => void;
 }
 
 export default function EduHostaAuthCard({
   brand,
+  googleClientId,
   initialMode,
   onAuthSuccess,
 }: EduHostaAuthCardProps) {
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'register'>(initialMode);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -28,6 +31,67 @@ export default function EduHostaAuthCard({
   useEffect(() => {
     setAuthMode(initialMode);
   }, [initialMode]);
+
+  // Load Google Identity Services button when googleClientId is configured
+  useEffect(() => {
+    if (!googleClientId || !googleBtnRef.current) return;
+
+    const handleCredentialResponse = async (response: { credential?: string }) => {
+      if (!response?.credential) return;
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await portalClient.post('/api/portal/auth/google', {
+          credential: response.credential,
+        });
+        if (res.data?.success && res.data?.token) {
+          onAuthSuccess(res.data.token, res.data.user);
+        } else {
+          setError(res.data?.message || 'Login dengan Google gagal.');
+        }
+      } catch (err: any) {
+        setError(err.response?.data?.message || 'Gagal memverifikasi akun Google.');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    const initGoogle = () => {
+      const g = (window as any).google?.accounts?.id;
+      if (!g || !googleBtnRef.current) return;
+      googleBtnRef.current.innerHTML = '';
+      g.initialize({
+        client_id: googleClientId,
+        callback: handleCredentialResponse,
+      });
+      g.renderButton(googleBtnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 340,
+        text: 'continue_with',
+        shape: 'rectangular',
+        locale: 'id',
+      });
+    };
+
+    const existingScript = document.getElementById('google-gsi-client') as HTMLScriptElement | null;
+    if (existingScript) {
+      if ((window as any).google?.accounts?.id) {
+        initGoogle();
+      } else {
+        existingScript.addEventListener('load', initGoogle, { once: true });
+      }
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.id = 'google-gsi-client';
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = initGoogle;
+    document.head.appendChild(script);
+  }, [googleClientId]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,6 +173,21 @@ export default function EduHostaAuthCard({
               : 'Buat akun untuk mengelola web hosting sekolah dan menautkan tagihan resmi.'}
           </p>
         </div>
+
+        {googleClientId && (
+          <div className="space-y-4">
+            <div className="flex justify-center">
+              <div ref={googleBtnRef} />
+            </div>
+            <div className="relative flex items-center justify-center">
+              <div className="border-t border-slate-200 w-full" />
+              <span className="bg-white px-3 text-[11px] font-medium text-slate-400 whitespace-nowrap">
+                atau gunakan email
+              </span>
+              <div className="border-t border-slate-200 w-full" />
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
           <button

@@ -232,6 +232,82 @@ export const registerPortalRoutes: FastifyPluginAsync = async (fastify: FastifyI
     }
   });
 
+  // 3b. Login / Register with Google Identity Services (ID Token)
+  fastify.post('/api/portal/auth/google', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { credential } = (request.body as { credential?: string }) || {};
+    if (!credential || typeof credential !== 'string') {
+      return reply.status(400).send({ success: false, message: 'Token Google tidak valid.' });
+    }
+
+    try {
+      const clientSetting = await prisma.systemSetting.findUnique({ where: { key: 'google_oauth_client_id' } });
+      const expectedClientId = (clientSetting?.value || process.env.GOOGLE_OAUTH_CLIENT_ID || '').trim();
+      if (!expectedClientId) {
+        return reply.status(503).send({ success: false, message: 'Login dengan Google belum dikonfigurasi oleh admin.' });
+      }
+
+      const fetchNode = require('node-fetch');
+      const verifyRes = await fetchNode(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
+        { timeout: 8000 }
+      );
+      if (!verifyRes.ok) {
+        return reply.status(401).send({ success: false, message: 'Verifikasi token Google gagal. Silakan coba lagi.' });
+      }
+
+      const tokenInfo = await verifyRes.json();
+      if (tokenInfo.aud !== expectedClientId) {
+        return reply.status(401).send({ success: false, message: 'Token Google tidak cocok dengan aplikasi ini.' });
+      }
+
+      const emailVerified = tokenInfo.email_verified === true || tokenInfo.email_verified === 'true';
+      const cleanEmail = String(tokenInfo.email || '').trim().toLowerCase();
+      if (!cleanEmail || !emailVerified) {
+        return reply.status(400).send({ success: false, message: 'Email Google Anda belum terverifikasi.' });
+      }
+
+      const displayName = String(tokenInfo.name || cleanEmail.split('@')[0]).trim();
+
+      let member = await prisma.memberUser.findUnique({ where: { email: cleanEmail } });
+      if (!member) {
+        const randomPassword = crypto.randomBytes(24).toString('hex');
+        member = await prisma.memberUser.create({
+          data: {
+            email: cleanEmail,
+            passwordHash: hashPortalPassword(randomPassword),
+            name: displayName,
+            schoolName: displayName,
+            isVerified: true,
+          }
+        });
+      }
+
+      const token = jwt.sign(
+        { memberId: member.id, email: member.email, role: member.role },
+        PORTAL_JWT_SECRET,
+        { expiresIn: '30d' }
+      );
+
+      return reply.send({
+        success: true,
+        message: 'Login dengan Google berhasil!',
+        token,
+        user: {
+          id: member.id,
+          email: member.email,
+          name: member.name,
+          school_name: member.schoolName,
+          npsn: member.npsn,
+          slots: member.slots,
+          is_verified: member.isVerified
+        }
+      });
+    } catch (err: any) {
+      console.error('[Portal Google Auth Error]', err);
+      return reply.status(500).send({ success: false, message: 'Gagal memproses login Google: ' + (err?.message || 'Internal error') });
+    }
+  });
+
   // 4. Get Current Member Profile & License Capacity Stats (Clone of Screenshot 1 Header & Slot Stats)
   fastify.get('/api/portal/auth/me', async (request: FastifyRequest, reply: FastifyReply) => {
     const member = await authenticateMember(request, reply);

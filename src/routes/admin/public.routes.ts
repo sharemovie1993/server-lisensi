@@ -93,13 +93,15 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
       }
 
       const rawBranding = resolveInvoiceBranding((matched as any).brandingJson);
-      const [isPkpRow, ppnRateRow] = await Promise.all([
+      const [isPkpRow, ppnRateRow, googleClientRow] = await Promise.all([
         prisma.systemSetting.findUnique({ where: { key: 'is_pkp' } }),
         prisma.systemSetting.findUnique({ where: { key: 'ppn_rate' } }),
+        prisma.systemSetting.findUnique({ where: { key: 'google_oauth_client_id' } }),
       ]);
       const globalIsPkp = isPkpRow?.value === '1' || isPkpRow?.value === 'true';
       const globalPpnRate = Number(ppnRateRow?.value) || 11;
       const effectiveTax = resolveEffectiveTaxConfig(rawBranding, globalIsPkp, globalPpnRate);
+      const googleClientId = (googleClientRow?.value || process.env.GOOGLE_OAUTH_CLIENT_ID || '').trim() || null;
       const branding = {
         ...rawBranding,
         isPkp: effectiveTax.isPkp,
@@ -114,6 +116,7 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
             prefix: matched.prefix,
           },
           branding,
+          googleClientId,
           plans: matched.plans.map(pl => ({
             id: pl.id,
             name: pl.name,

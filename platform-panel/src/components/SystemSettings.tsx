@@ -23,6 +23,7 @@ export default function SystemSettings() {
   const [resendFromEmail, setResendFromEmail] = useState('EduHosta Billing <billing@eduhosta.id>');
   const [testEmailTo, setTestEmailTo] = useState('');
   const [sendingTestEmail, setSendingTestEmail] = useState(false);
+  const [googleOAuthClientId, setGoogleOAuthClientId] = useState('');
 
   const loadData = async () => {
     setLoading(true);
@@ -43,6 +44,7 @@ export default function SystemSettings() {
       setResendApiKeyMasked(res.data?.data?.resend_api_key_masked || '');
       setResendFromEmail(res.data?.data?.resend_from_email || 'EduHosta Billing <billing@eduhosta.id>');
       setResendApiKey('');
+      setGoogleOAuthClientId(res.data?.data?.google_oauth_client_id || '');
     } catch (e) {
       console.error('Failed to load settings data', e);
     } finally {
@@ -70,6 +72,7 @@ export default function SystemSettings() {
         invoice_signer_name: invoiceSignerName || 'Finance Department',
         invoice_signer_role: invoiceSignerRole || 'PT Baraya Teknologi Indonesia',
         resend_from_email: resendFromEmail || 'EduHosta Billing <billing@eduhosta.id>',
+        google_oauth_client_id: googleOAuthClientId.trim(),
         ...(resendApiKey.trim() ? { resend_api_key: resendApiKey.trim() } : {}),
       });
       alert('Pengaturan umum berhasil disimpan.');
@@ -323,6 +326,21 @@ export default function SystemSettings() {
                 {sendingTestEmail ? 'Mengirim...' : 'Tes Kirim Email'}
               </button>
             </div>
+          </div>
+
+          {/* Google Sign-In OAuth Client ID */}
+          <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2.5">
+            <div className="text-sm font-semibold text-white">Login dengan Google (EduHosta Client Area)</div>
+            <p className="text-xs text-slate-400">
+              Masukkan <strong>OAuth 2.0 Client ID</strong> dari Google Cloud Console (Authorized JS Origin: <code className="text-emerald-400">https://eduhosta.id</code>). Tombol "Masuk dengan Google" akan muncul otomatis di portal.
+            </p>
+            <input
+              type="text"
+              placeholder="Contoh: 1234567890-abcdefg.apps.googleusercontent.com"
+              value={googleOAuthClientId}
+              onChange={(e) => setGoogleOAuthClientId(e.target.value)}
+              className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono focus:border-indigo-500 focus:outline-none"
+            />
           </div>
 
           <button
