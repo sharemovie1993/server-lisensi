@@ -226,12 +226,24 @@ pos.${MAIN_DOMAIN} {
 # --- DYNAMIC TENANT GATEWAYS ---
 `;
 
+    const emittedDomains = new Set([
+      MAIN_DOMAIN.toLowerCase(),
+      `www.${MAIN_DOMAIN.toLowerCase()}`,
+      `api.${MAIN_DOMAIN.toLowerCase()}`,
+      `supabaselocal.${MAIN_DOMAIN.toLowerCase()}`,
+      `pos.${MAIN_DOMAIN.toLowerCase()}`,
+      ...BRAND_DOMAINS,
+      ...BRAND_DOMAINS.map(bd => `www.${bd}`),
+    ]);
+
     upstreams.forEach(up => {
       const ports = PORT_EXCEPTIONS[up.slug.toLowerCase()] || { backend: 5002, frontend: 5174 };
 
       // Proses per domain secara terpisah agar kita bisa memberikan tls directive wildcard atau on-demand secara spesifik
       up.domains.forEach(domain => {
         const domainClean = domain.trim().toLowerCase();
+        if (!domainClean || emittedDomains.has(domainClean)) return;
+        emittedDomains.add(domainClean);
         
         // Deteksi apakah domain berakhiran .MAIN_DOMAIN (domain internal absenta.id)
         const isInternalSubdomain = domainClean.endsWith(`.${MAIN_DOMAIN.toLowerCase()}`);

@@ -95,13 +95,13 @@ export async function triggerCaddySync(): Promise<void> {
 
         const alreadyMapped = upstreams.some(u => u.slug.toLowerCase() === slugClean);
         if (!alreadyMapped) {
-          const domains = [`${slugClean}.${MAIN_DOMAIN}`];
+          const domainsSet = new Set<string>([`${slugClean}.${MAIN_DOMAIN}`]);
           if (lic.customDomain) {
-            domains.push(lic.customDomain.trim().toLowerCase());
+            domainsSet.add(lic.customDomain.trim().toLowerCase());
           }
           upstreams.push({
             slug: lic.requestedSlug,
-            domains,
+            domains: Array.from(domainsSet),
             wireguard_ip: lic.wireguardIp!,
             product_id: lic.productId,
             local_port: (lic.productId === 'easy-tunnel' || lic.productId === 'cakola') ? (lic.localPort || 80) : undefined
@@ -162,12 +162,24 @@ pos.${MAIN_DOMAIN} {
 # --- DYNAMIC TENANT GATEWAYS ---
 `;
 
+    const emittedDomains = new Set<string>([
+      MAIN_DOMAIN.toLowerCase(),
+      `www.${MAIN_DOMAIN.toLowerCase()}`,
+      `api.${MAIN_DOMAIN.toLowerCase()}`,
+      `app.${MAIN_DOMAIN.toLowerCase()}`,
+      `pos.${MAIN_DOMAIN.toLowerCase()}`,
+      ...BRAND_DOMAINS,
+      ...BRAND_DOMAINS.map(bd => `www.${bd}`),
+    ]);
+
     upstreams.forEach(up => {
       const ports = PORT_EXCEPTIONS[up.slug.toLowerCase()] || { backend: 5002, frontend: 5174 };
 
       // Proses per domain secara terpisah agar kita bisa memberikan tls directive wildcard atau on-demand secara spesifik
       up.domains.forEach(domain => {
         const domainClean = domain.trim().toLowerCase();
+        if (!domainClean || emittedDomains.has(domainClean)) return;
+        emittedDomains.add(domainClean);
         
         // Deteksi apakah domain berakhiran .MAIN_DOMAIN (domain internal absenta.id)
         const isInternalSubdomain = domainClean.endsWith(`.${MAIN_DOMAIN.toLowerCase()}`);
