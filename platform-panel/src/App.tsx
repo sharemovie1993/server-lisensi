@@ -26,6 +26,7 @@ import SstpVpnManager from './components/SstpVpnManager';
 import WireguardManager from './components/WireguardManager';
 import HotspotManager from './components/HotspotManager';
 import PtnCatalogManager from './components/PtnCatalogManager';
+import ClientAccountsManager from './components/ClientAccountsManager';
 
 // Member Portal Components
 import MemberRegister from './components/portal/MemberRegister';
@@ -79,6 +80,7 @@ const sidebarItems = [
   { id: 'tenants', label: 'Daftar Server', icon: Server },
   { id: 'sstp-vpn', label: 'SSTP VPN MikroTik', icon: ShieldCheck },
   { id: 'subscriptions', label: 'Langganan Sekolah', icon: Users },
+  { id: 'client-accounts', label: 'Akun Client Portal', icon: ShieldCheck },
   { id: 'privateer', label: 'Transaksi Privateer', icon: CreditCard },
   { id: 'invoices', label: 'Invoice', icon: DollarSign },
   { id: 'contracts', label: 'Kontrak Sekolah', icon: FileText },
@@ -422,6 +424,7 @@ export default function App() {
             {activeTab === 'tenants' && <TenantManager />}
             {activeTab === 'sstp-vpn' && <SstpVpnManager />}
             {activeTab === 'subscriptions' && <SubscriptionsList />}
+            {activeTab === 'client-accounts' && <ClientAccountsManager />}
 
             {activeTab === 'privateer' && <PrivateerTransactions />}
             {activeTab === 'invoices' && <InvoicesList />}

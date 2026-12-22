@@ -5,17 +5,9 @@ import { prisma } from '../license/helpers';
 import { waGateway } from '../../services/whatsapp.service';
 import { logLicenseActivity } from '../../utils/logger';
 import { registerWebhostPortalRoutes } from './webhost.routes';
+import { hashPortalPassword, verifyPortalPassword } from '../../utils/portal-auth';
 
 const PORTAL_JWT_SECRET = process.env.JWT_SECRET || 'portal_secret_key_2026';
-
-function hashPassword(password: string): string {
-  const salt = 'absenta_ecosystem_salt_2026';
-  return crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
-}
-
-function verifyPassword(password: string, hash: string): boolean {
-  return hashPassword(password) === hash;
-}
 
 // In-memory OTP storage for registration
 interface PortalOtpRecord {
@@ -137,7 +129,7 @@ export const registerPortalRoutes: FastifyPluginAsync = async (fastify: FastifyI
     const isOfficialSchoolDomain = cleanEmail.endsWith('.sch.id');
 
     const cleanSchoolName = (school_name || (npsn ? `Sekolah NPSN ${npsn}` : 'Institusi Belajar')).trim();
-    const passwordHash = hashPassword(cleanPassword);
+    const passwordHash = hashPortalPassword(cleanPassword);
 
     try {
       const newMember = await prisma.memberUser.create({
@@ -210,7 +202,7 @@ export const registerPortalRoutes: FastifyPluginAsync = async (fastify: FastifyI
         where: { email: cleanEmail }
       });
 
-      if (!member || !verifyPassword(cleanPassword, member.passwordHash)) {
+      if (!member || !verifyPortalPassword(cleanPassword, member.passwordHash)) {
         return reply.status(401).send({ success: false, message: 'Email atau kata sandi tidak sesuai.' });
       }
 

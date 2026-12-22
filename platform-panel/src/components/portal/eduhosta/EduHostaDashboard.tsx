@@ -16,11 +16,14 @@ import {
   RefreshCw,
   Server,
   ShieldCheck,
+  CreditCard,
 } from 'lucide-react';
 import portalClient from '../../../api/portalClient';
+import EduHostaPaymentModal from './EduHostaPaymentModal';
 import {
   formatRupiah,
   type EduHostaBranding,
+  type EduHostaPlan,
   type PortalUser,
   type WebHostInvoice,
   type WebHostService,
@@ -28,6 +31,7 @@ import {
 
 interface EduHostaDashboardProps {
   brand: EduHostaBranding;
+  plans: EduHostaPlan[];
   user: PortalUser | null;
   services: WebHostService[];
   invoices: WebHostInvoice[];
@@ -37,6 +41,7 @@ interface EduHostaDashboardProps {
 
 export default function EduHostaDashboard({
   brand,
+  plans,
   user,
   services,
   invoices,
@@ -47,6 +52,8 @@ export default function EduHostaDashboard({
   const [claimCode, setClaimCode] = useState('');
   const [claimLoading, setClaimLoading] = useState(false);
   const [claimMsg, setClaimMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [renewTarget, setRenewTarget] = useState<WebHostService | null>(null);
+  const [payInvoiceNo, setPayInvoiceNo] = useState<string | null>(null);
 
   const activeServicesCount = services.filter((s) => s.isActive).length;
   const paidInvoicesCount = invoices.filter((i) => i.status === 'paid').length;
@@ -223,6 +230,14 @@ export default function EduHostaDashboard({
                           <ExternalLink className="w-3 h-3" />
                         </a>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => setRenewTarget(svc)}
+                        className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1 shadow-2xs transition"
+                      >
+                        <CreditCard className="w-3 h-3" />
+                        Perpanjang
+                      </button>
                     </div>
                   </div>
 
@@ -335,6 +350,16 @@ export default function EduHostaDashboard({
                       </td>
                       <td className="py-3 px-4 text-right">
                         <div className="inline-flex items-center gap-2">
+                          {inv.status !== 'paid' && inv.status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              onClick={() => setPayInvoiceNo(inv.invoiceNumber)}
+                              className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold flex items-center gap-1 shadow-2xs transition"
+                            >
+                              <CreditCard className="w-3.5 h-3.5" />
+                              Bayar
+                            </button>
+                          )}
                           <a
                             href={inv.pdfUrl}
                             target="_blank"
@@ -391,6 +416,20 @@ export default function EduHostaDashboard({
             </p>
           </div>
         </div>
+      )}
+
+      {(renewTarget || payInvoiceNo) && (
+        <EduHostaPaymentModal
+          brand={brand}
+          plans={plans}
+          renewService={renewTarget}
+          existingInvoiceNumber={payInvoiceNo}
+          onClose={() => {
+            setRenewTarget(null);
+            setPayInvoiceNo(null);
+          }}
+          onSuccessRefresh={onRefresh}
+        />
       )}
     </section>
   );

@@ -140,6 +140,7 @@ export default function EduHostaPortal({ currentPath, navigate }: EduHostaPortal
       ) : (
         <EduHostaDashboard
           brand={brand}
+          plans={portalData?.plans || []}
           user={authUser}
           services={services}
           invoices={invoices}
