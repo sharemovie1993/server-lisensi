@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import {
   AlertCircle,
+  ArrowLeftRight,
   BookOpen,
   Building2,
   Check,
@@ -17,6 +18,7 @@ import {
   QrCode,
   RefreshCw,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import EduHostaShell from './EduHostaShell';
 import { DEFAULT_EDUHOSTA_BRANDING, formatRupiah, type EduHostaBranding } from './types';
@@ -216,6 +218,12 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
   const currentPpnAmount = Number(data?.ppnAmount ?? payInfo.ppn_amount ?? 0);
   const currentAdminFee = Number(data?.adminFee ?? payInfo.admin_fee ?? 0);
   const selectedSwitchChannel = channels.find((c) => c.code === selectedMethod) || null;
+  const activeChannel =
+    channels.find(
+      (c) =>
+        c.code.toUpperCase() === String(data?.paymentMethod || '').toUpperCase() ||
+        c.name.toLowerCase() === String(payInfo?.payment_name || '').toLowerCase()
+    ) || null;
   const switchPreview = calculateCheckoutBreakdown(currentSubtotal, brand, selectedSwitchChannel);
 
   return (
@@ -344,69 +352,214 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                     </div>
                   )}
 
-                  {/* Active VA / QRIS Box */}
+                  {/* Active VA / QRIS Card (Unified: Channel Logo + Ganti Metode Pembayaran + VA + Countdown) */}
                   {!effectiveExpired && (payInfo.pay_code || payInfo.qr_url) && (
-                    <div className="space-y-3">
-                      {formattedExpiryWib && remainingSec !== null && (
-                        <div
-                          className={`rounded-xl px-4 py-2.5 border flex flex-wrap items-center justify-between gap-2 text-xs ${
-                            remainingSec <= 3600
-                              ? 'bg-rose-50 border-rose-200 text-rose-800'
-                              : 'bg-amber-50/80 border-amber-200 text-amber-900'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2">
-                            <Clock className={`w-4 h-4 shrink-0 ${remainingSec <= 3600 ? 'text-rose-600' : 'text-amber-600'}`} />
-                            <span>
-                              Batas pembayaran: <strong>{formattedExpiryWib}</strong>
-                            </span>
+                    <div className="space-y-3.5">
+                      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+                        {/* Top Bar: Official Payment Channel Logo + Ganti Metode Pembayaran */}
+                        <div className="px-4 py-3 bg-slate-50/90 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {activeChannel?.icon_url ? (
+                              <div className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0 shadow-2xs">
+                                <img
+                                  src={activeChannel.icon_url}
+                                  alt={activeChannel.name}
+                                  className="h-5 w-auto max-w-[72px] object-contain"
+                                />
+                              </div>
+                            ) : (
+                              <div className="h-8 w-8 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+                                <CreditCard className="w-4 h-4" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                Metode Pembayaran
+                              </div>
+                              <div className="text-xs font-extrabold text-slate-800 truncate">
+                                {payInfo.payment_name || activeChannel?.name || data.paymentMethod}
+                              </div>
+                            </div>
                           </div>
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full font-mono text-[11px] font-extrabold ${
-                              remainingSec <= 3600
-                                ? 'bg-rose-100 text-rose-700 border border-rose-200'
-                                : 'bg-amber-100 text-amber-800 border border-amber-200'
+
+                          <button
+                            type="button"
+                            onClick={() => setShowMethodPicker((prev) => !prev)}
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1.5 transition shrink-0 cursor-pointer ${
+                              showMethodPicker
+                                ? 'bg-slate-800 text-white border-slate-800'
+                                : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-200 hover:border-emerald-300'
                             }`}
                           >
-                            Sisa {formatCountdown(remainingSec)}
-                          </span>
+                            {showMethodPicker ? (
+                              <>
+                                <X className="w-3.5 h-3.5" />
+                                Tutup Pilihan
+                              </>
+                            ) : (
+                              <>
+                                <ArrowLeftRight className="w-3.5 h-3.5" />
+                                Ganti Metode Pembayaran
+                              </>
+                            )}
+                          </button>
                         </div>
-                      )}
-                      {payInfo.qr_url && (
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-center space-y-2">
-                          <div className="text-xs font-bold text-slate-700">Scan QRIS ({payInfo.payment_name || 'QRIS'})</div>
-                          <img
-                            src={payInfo.qr_url}
-                            alt="QRIS"
-                            className="w-52 h-52 mx-auto rounded-xl border border-slate-200 p-2 bg-white"
-                          />
-                        </div>
-                      )}
 
-                      {payInfo.pay_code && (
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div>
-                            <div className="text-[11px] font-semibold text-slate-500">
-                              Nomor Virtual Account ({payInfo.payment_name || data.paymentMethod})
+                        {/* Middle Body: VA Number / QRIS */}
+                        <div className="p-4 sm:p-5 space-y-4">
+                          {payInfo.qr_url && (
+                            <div className="text-center space-y-2">
+                              <div className="text-xs font-bold text-slate-700">
+                                Scan QRIS ({payInfo.payment_name || 'QRIS'})
+                              </div>
+                              <img
+                                src={payInfo.qr_url}
+                                alt="QRIS"
+                                className="w-52 h-52 mx-auto rounded-xl border border-slate-200 p-2 bg-white shadow-2xs"
+                              />
                             </div>
-                            <div className="text-xl font-black font-mono text-slate-900 tracking-wider mt-0.5 select-all">
-                              {payInfo.pay_code}
+                          )}
+
+                          {payInfo.pay_code && (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="text-[11px] font-semibold text-slate-500">
+                                  Nomor Virtual Account
+                                </div>
+                                <div className="text-xl sm:text-2xl font-black font-mono text-slate-900 tracking-wider mt-0.5 select-all break-all">
+                                  {payInfo.pay_code}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => copyCode(payInfo.pay_code)}
+                                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition shrink-0 cursor-pointer"
+                              >
+                                {copiedCode ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                                {copiedCode ? 'Tersalin' : 'Salin Nomor VA'}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Docked Expiry & Countdown Strip */}
+                        {formattedExpiryWib && remainingSec !== null && (
+                          <div
+                            className={`px-4 py-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-xs ${
+                              remainingSec <= 3600
+                                ? 'bg-rose-50/90 border-rose-200/80 text-rose-800'
+                                : 'bg-amber-50/80 border-amber-200/70 text-amber-900'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <Clock className={`w-3.5 h-3.5 shrink-0 ${remainingSec <= 3600 ? 'text-rose-600' : 'text-amber-600'}`} />
+                              <span className="text-[11px]">
+                                Batas pembayaran: <strong>{formattedExpiryWib}</strong>
+                              </span>
+                            </div>
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full font-mono text-[11px] font-extrabold ${
+                                remainingSec <= 3600
+                                  ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                                  : 'bg-amber-100 text-amber-800 border border-amber-200'
+                              }`}
+                            >
+                              Sisa {formatCountdown(remainingSec)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Inline Payment Method Picker (tampil tepat di bawah kotak VA saat diklik) */}
+                      {showMethodPicker && (
+                        <div className="space-y-3 bg-slate-50 border border-emerald-200/90 rounded-2xl p-4 shadow-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold text-slate-800">
+                              Pilih Metode Pembayaran Baru (VA / QRIS)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setShowMethodPicker(false)}
+                              className="text-[11px] font-bold text-slate-500 hover:text-slate-700 cursor-pointer"
+                            >
+                              Batal
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {channels.map((ch) => {
+                              const fee = calculateChannelFee(switchPreview.amountBeforeGateway, ch);
+                              const max = Number(ch.maximum_amount || 0);
+                              const min = Number(ch.minimum_amount || 0);
+                              const eligible =
+                                (min <= 0 || switchPreview.amountBeforeGateway >= min) &&
+                                (max <= 0 || switchPreview.amountBeforeGateway <= max);
+                              return (
+                                <button
+                                  key={ch.code}
+                                  type="button"
+                                  disabled={!eligible}
+                                  onClick={() => setSelectedMethod(ch.code)}
+                                  className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition cursor-pointer ${
+                                    !eligible
+                                      ? 'bg-slate-50 border-slate-200 opacity-45 cursor-not-allowed'
+                                      : selectedMethod === ch.code
+                                      ? 'bg-emerald-50 border-emerald-500 text-emerald-900 ring-1 ring-emerald-500/30'
+                                      : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-300'
+                                  }`}
+                                >
+                                  {ch.icon_url && (
+                                    <div className="w-11 h-7 rounded-md bg-white border border-slate-100 flex items-center justify-center p-1 shrink-0">
+                                      <img src={ch.icon_url} alt={ch.code} className="max-w-full max-h-full object-contain" />
+                                    </div>
+                                  )}
+                                  <div className="min-w-0">
+                                    <div className="text-[11px] font-bold truncate">{ch.name}</div>
+                                    <div className={`text-[10px] font-semibold ${!eligible ? 'text-rose-500' : fee.isFreeForCustomer ? 'text-emerald-600' : 'text-slate-500'}`}>
+                                      {!eligible ? `Maks ${formatRupiah(max)}` : fee.badgeText}
+                                    </div>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-1 text-[11px] text-slate-600">
+                            <div className="flex justify-between">
+                              <span>{switchPreview.isPkp ? 'Harga Layanan (DPP)' : 'Harga Layanan'}</span>
+                              <span className="font-semibold text-slate-900">{formatRupiah(switchPreview.subtotal)}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>{switchPreview.isPkp ? `PPN (${switchPreview.ppnRate}%)` : 'Pajak (Non-PKP)'}</span>
+                              <span className="font-semibold text-slate-900">
+                                {switchPreview.isPkp ? formatRupiah(switchPreview.ppnAmount) : 'Rp 0'}
+                              </span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>Biaya Admin Gateway ({selectedMethod})</span>
+                              <span className={switchPreview.isFreeForCustomer ? 'font-bold text-emerald-700' : 'font-semibold text-slate-900'}>
+                                {switchPreview.isFreeForCustomer ? 'Rp 0 (Ditanggung EduHosta)' : `+ ${formatRupiah(switchPreview.customerFee)}`}
+                              </span>
+                            </div>
+                            <div className="flex justify-between pt-1.5 border-t border-slate-200 text-xs font-extrabold text-emerald-800">
+                              <span>Total Baru yang Dibayar</span>
+                              <span>{formatRupiah(switchPreview.grandTotal)}</span>
                             </div>
                           </div>
                           <button
                             type="button"
-                            onClick={() => copyCode(payInfo.pay_code)}
-                            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shrink-0"
+                            disabled={refreshingVa || channels.length === 0}
+                            onClick={handleRefreshPayment}
+                            className="w-full h-11 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 shadow-sm transition hover:opacity-95 disabled:opacity-60 cursor-pointer"
+                            style={{ background: `linear-gradient(135deg, ${brand.primaryColor}, ${brand.accentColor})` }}
                           >
-                            {copiedCode ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                            {copiedCode ? 'Tersalin' : 'Salin Nomor VA'}
+                            {refreshingVa ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
+                            Terbitkan Nomor Pembayaran ({selectedMethod})
                           </button>
                         </div>
                       )}
 
                       {Array.isArray(payInfo.instructions) && payInfo.instructions.length > 0 && (
-                        <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-200 bg-white">
-                          <div className="px-3.5 py-2.5 bg-slate-50/80 flex items-center gap-2 text-[11px] font-bold text-slate-600">
+                        <div className="border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-200 bg-white">
+                          <div className="px-4 py-2.5 bg-slate-50/80 flex items-center gap-2 text-[11px] font-bold text-slate-600">
                             <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
                             Panduan Pembayaran ({payInfo.instructions.length} kanal)
                           </div>
@@ -417,7 +570,7 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                                 <button
                                   type="button"
                                   onClick={() => setOpenGuideIdx(isOpen ? null : i)}
-                                  className="w-full px-3.5 py-2.5 flex items-center justify-between text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 transition"
+                                  className="w-full px-4 py-2.5 flex items-center justify-between text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 transition cursor-pointer"
                                 >
                                   <span>{grp.title}</span>
                                   <ChevronDown
@@ -441,95 +594,83 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                     </div>
                   )}
 
-                  {/* Switch Bank / Refresh Expired VA Section */}
-                  <div className="border-t border-slate-100 pt-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-700">
-                        {effectiveExpired || (!payInfo.pay_code && !payInfo.qr_url)
-                          ? 'Pilih Bank Virtual Account / QRIS untuk Membayar:'
-                          : 'Ingin ganti Bank VA atau nomor VA sudah kedaluwarsa?'}
+                  {/* Picker Otomatis saat VA Expired atau Belum Punya Nomor VA */}
+                  {(effectiveExpired || (!payInfo.pay_code && !payInfo.qr_url)) && (
+                    <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-2xl p-4">
+                      <span className="block text-xs font-extrabold text-slate-800">
+                        Pilih Bank Virtual Account / QRIS untuk Membayar:
                       </span>
-                      {!showMethodPicker && (
-                        <button
-                          type="button"
-                          onClick={() => setShowMethodPicker(true)}
-                          className="text-xs font-bold text-emerald-700 hover:underline"
-                        >
-                          Ganti Metode / Perbarui VA
-                        </button>
-                      )}
-                    </div>
-
-                    {showMethodPicker && (
-                      <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {channels.map((ch) => {
-                            const fee = calculateChannelFee(switchPreview.amountBeforeGateway, ch);
-                            const max = Number(ch.maximum_amount || 0);
-                            const min = Number(ch.minimum_amount || 0);
-                            const eligible =
-                              (min <= 0 || switchPreview.amountBeforeGateway >= min) &&
-                              (max <= 0 || switchPreview.amountBeforeGateway <= max);
-                            return (
-                              <button
-                                key={ch.code}
-                                type="button"
-                                disabled={!eligible}
-                                onClick={() => setSelectedMethod(ch.code)}
-                                className={`p-2.5 rounded-xl border text-left flex items-center gap-2 transition ${
-                                  !eligible
-                                    ? 'bg-slate-50 border-slate-200 opacity-45 cursor-not-allowed'
-                                    : selectedMethod === ch.code
-                                    ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
-                                    : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
-                                }`}
-                              >
-                                {ch.icon_url && <img src={ch.icon_url} alt={ch.code} className="w-7 h-5 object-contain shrink-0" />}
-                                <div className="min-w-0">
-                                  <div className="text-[11px] font-bold truncate">{ch.name}</div>
-                                  <div className={`text-[10px] font-semibold ${!eligible ? 'text-rose-500' : fee.isFreeForCustomer ? 'text-emerald-600' : 'text-slate-500'}`}>
-                                    {!eligible ? `Maks ${formatRupiah(max)}` : fee.badgeText}
-                                  </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {channels.map((ch) => {
+                          const fee = calculateChannelFee(switchPreview.amountBeforeGateway, ch);
+                          const max = Number(ch.maximum_amount || 0);
+                          const min = Number(ch.minimum_amount || 0);
+                          const eligible =
+                            (min <= 0 || switchPreview.amountBeforeGateway >= min) &&
+                            (max <= 0 || switchPreview.amountBeforeGateway <= max);
+                          return (
+                            <button
+                              key={ch.code}
+                              type="button"
+                              disabled={!eligible}
+                              onClick={() => setSelectedMethod(ch.code)}
+                              className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition cursor-pointer ${
+                                !eligible
+                                  ? 'bg-slate-50 border-slate-200 opacity-45 cursor-not-allowed'
+                                  : selectedMethod === ch.code
+                                  ? 'bg-emerald-50 border-emerald-500 text-emerald-900 ring-1 ring-emerald-500/30'
+                                  : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-300'
+                              }`}
+                            >
+                              {ch.icon_url && (
+                                <div className="w-11 h-7 rounded-md bg-white border border-slate-100 flex items-center justify-center p-1 shrink-0">
+                                  <img src={ch.icon_url} alt={ch.code} className="max-w-full max-h-full object-contain" />
                                 </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-1 text-[11px] text-slate-600">
-                          <div className="flex justify-between">
-                            <span>{switchPreview.isPkp ? 'Harga Layanan (DPP)' : 'Harga Layanan'}</span>
-                            <span className="font-semibold text-slate-900">{formatRupiah(switchPreview.subtotal)}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span>{switchPreview.isPkp ? `PPN (${switchPreview.ppnRate}%)` : 'Pajak (Non-PKP)'}</span>
-                            <span className="font-semibold text-slate-900">
-                              {switchPreview.isPkp ? formatRupiah(switchPreview.ppnAmount) : 'Rp 0'}
-                            </span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span>Biaya Admin Gateway ({selectedMethod})</span>
-                            <span className={switchPreview.isFreeForCustomer ? 'font-bold text-emerald-700' : 'font-semibold text-slate-900'}>
-                              {switchPreview.isFreeForCustomer ? 'Rp 0 (Ditanggung EduHosta)' : `+ ${formatRupiah(switchPreview.customerFee)}`}
-                            </span>
-                          </div>
-                          <div className="flex justify-between pt-1.5 border-t border-slate-200 text-xs font-extrabold text-emerald-800">
-                            <span>Total Baru yang Dibayar</span>
-                            <span>{formatRupiah(switchPreview.grandTotal)}</span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={refreshingVa || channels.length === 0}
-                          onClick={handleRefreshPayment}
-                          className="w-full h-11 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 shadow-sm transition hover:opacity-95 disabled:opacity-60"
-                          style={{ background: `linear-gradient(135deg, ${brand.primaryColor}, ${brand.accentColor})` }}
-                        >
-                          {refreshingVa ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
-                          Terbitkan Nomor Pembayaran ({selectedMethod})
-                        </button>
+                              )}
+                              <div className="min-w-0">
+                                <div className="text-[11px] font-bold truncate">{ch.name}</div>
+                                <div className={`text-[10px] font-semibold ${!eligible ? 'text-rose-500' : fee.isFreeForCustomer ? 'text-emerald-600' : 'text-slate-500'}`}>
+                                  {!eligible ? `Maks ${formatRupiah(max)}` : fee.badgeText}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
                       </div>
-                    )}
-                  </div>
+                      <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-1 text-[11px] text-slate-600">
+                        <div className="flex justify-between">
+                          <span>{switchPreview.isPkp ? 'Harga Layanan (DPP)' : 'Harga Layanan'}</span>
+                          <span className="font-semibold text-slate-900">{formatRupiah(switchPreview.subtotal)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>{switchPreview.isPkp ? `PPN (${switchPreview.ppnRate}%)` : 'Pajak (Non-PKP)'}</span>
+                          <span className="font-semibold text-slate-900">
+                            {switchPreview.isPkp ? formatRupiah(switchPreview.ppnAmount) : 'Rp 0'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Biaya Admin Gateway ({selectedMethod})</span>
+                          <span className={switchPreview.isFreeForCustomer ? 'font-bold text-emerald-700' : 'font-semibold text-slate-900'}>
+                            {switchPreview.isFreeForCustomer ? 'Rp 0 (Ditanggung EduHosta)' : `+ ${formatRupiah(switchPreview.customerFee)}`}
+                          </span>
+                        </div>
+                        <div className="flex justify-between pt-1.5 border-t border-slate-200 text-xs font-extrabold text-emerald-800">
+                          <span>Total Baru yang Dibayar</span>
+                          <span>{formatRupiah(switchPreview.grandTotal)}</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={refreshingVa || channels.length === 0}
+                        onClick={handleRefreshPayment}
+                        className="w-full h-11 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 shadow-sm transition hover:opacity-95 disabled:opacity-60 cursor-pointer"
+                        style={{ background: `linear-gradient(135deg, ${brand.primaryColor}, ${brand.accentColor})` }}
+                      >
+                        {refreshingVa ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
+                        Terbitkan Nomor Pembayaran ({selectedMethod})
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
