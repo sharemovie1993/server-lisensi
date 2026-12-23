@@ -225,6 +225,7 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
       isAuthenticated={false}
       navigate={navigate}
       onLogout={() => navigate('/')}
+      hideFooter={true}
     >
       <section className="max-w-2xl mx-auto px-4 py-8 sm:py-12 space-y-5">
         {loading && !data ? (

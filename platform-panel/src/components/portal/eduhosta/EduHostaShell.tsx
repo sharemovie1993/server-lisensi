@@ -8,6 +8,7 @@ interface EduHostaShellProps {
   isAuthenticated: boolean;
   navigate: (path: string) => void;
   onLogout: () => void;
+  hideFooter?: boolean;
   children: React.ReactNode;
 }
 
@@ -17,6 +18,7 @@ export default function EduHostaShell({
   isAuthenticated,
   navigate,
   onLogout,
+  hideFooter = false,
   children,
 }: EduHostaShellProps) {
   useEffect(() => {
@@ -99,6 +101,7 @@ export default function EduHostaShell({
 
       <main className="flex-1">{children}</main>
 
+      {!hideFooter && (
       <footer className="border-t border-slate-200 bg-white pt-10 pb-8">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 text-xs text-slate-600">
@@ -184,6 +187,7 @@ export default function EduHostaShell({
           </div>
         </div>
       </footer>
+      )}
     </div>
   );
 }
