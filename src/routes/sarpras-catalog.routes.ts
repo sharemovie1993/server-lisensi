@@ -1,4 +1,7 @@
 import { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
 import { prisma } from './license/helpers';
 import { verifyAdmin } from './admin/middleware';
 
@@ -751,6 +754,141 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
         message: 'Gagal menghapus varian katalog',
         error: err?.message,
       });
+    }
+  });
+
+  /**
+   * POST /api/admin/catalog/sarpras/upload-image
+   * Menerima gambar base64 (hasil kompresi klien / paste / drag file lokal) dan menyimpan
+   * dengan deduplikasi SHA-256 di public/uploads/sarpras-catalog/.
+   */
+  fastify.post('/api/admin/catalog/sarpras/upload-image', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const { base64Data } = (request.body || {}) as { base64Data?: string };
+      if (!base64Data || typeof base64Data !== 'string') {
+        return reply.status(400).send({ success: false, message: 'base64Data wajib diisi.' });
+      }
+
+      const matchImg = base64Data.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
+      if (!matchImg) {
+        return reply.status(400).send({ success: false, message: 'Format data gambar base64 tidak valid.' });
+      }
+
+      const rawType = matchImg[1].toLowerCase();
+      const ext = rawType === 'jpeg' ? 'jpg' : rawType === 'webp' ? 'webp' : rawType === 'png' ? 'png' : 'jpg';
+      const buffer = Buffer.from(matchImg[2], 'base64');
+      if (buffer.length > 5 * 1024 * 1024) {
+        return reply.status(400).send({ success: false, message: 'Ukuran gambar melebihi batas 5 MB.' });
+      }
+
+      const uploadsDir = path.join(__dirname, '../../public/uploads/sarpras-catalog');
+      if (!fs.existsSync(uploadsDir)) {
+        fs.mkdirSync(uploadsDir, { recursive: true });
+      }
+
+      const hash = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 24);
+      const fileName = `${hash}.${ext}`;
+      const filePath = path.join(uploadsDir, fileName);
+      if (!fs.existsSync(filePath)) {
+        fs.writeFileSync(filePath, buffer);
+      }
+
+      const BASE_URL = (process.env.BASE_URL || 'https://api.absenta.id').replace(/\/+$/, '');
+      const imageUrl = `${BASE_URL}/uploads/sarpras-catalog/${fileName}`;
+
+      return reply.send({
+        success: true,
+        imageUrl,
+        sizeBytes: buffer.length,
+        message: 'Foto katalog berhasil diunggah.',
+      });
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        message: 'Gagal mengunggah foto katalog',
+        error: err?.message,
+      });
+    }
+  });
+
+  /**
+   * POST /api/admin/catalog/sarpras/mirror-image
+   * Menyimpan (mirror) foto yang di-drag langsung dari situs marketplace (Tokopedia/Shopee/SIPLah/dll.)
+   * ke storage lokal Server Lisensi agar bebas hotlink block & permanen untuk semua sekolah Absenta.
+   * Jika CDN sumber memblokir fetch server, fallback aman ke URL asli.
+   */
+  fastify.post('/api/admin/catalog/sarpras/mirror-image', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    const { url } = (request.body || {}) as { url?: string };
+    const cleanUrl = String(url || '').trim();
+    if (!/^https?:\/\//i.test(cleanUrl)) {
+      return reply.status(400).send({ success: false, message: 'URL gambar harus diawali http:// atau https://' });
+    }
+
+    const BASE_URL = (process.env.BASE_URL || 'https://api.absenta.id').replace(/\/+$/, '');
+    if (cleanUrl.startsWith(`${BASE_URL}/uploads/sarpras-catalog/`)) {
+      return reply.send({ success: true, mirrored: true, imageUrl: cleanUrl });
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 9000);
+      const res = await fetch(cleanUrl, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+        },
+      }).finally(() => clearTimeout(timeout));
+
+      if (!res.ok) {
+        return reply.send({ success: true, mirrored: false, imageUrl: cleanUrl });
+      }
+
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.startsWith('image/')) {
+        return reply.send({ success: true, mirrored: false, imageUrl: cleanUrl });
+      }
+
+      const arrBuf = await res.arrayBuffer();
+      const buffer = Buffer.from(arrBuf);
+      if (buffer.length === 0 || buffer.length > 8 * 1024 * 1024) {
+        return reply.send({ success: true, mirrored: false, imageUrl: cleanUrl });
+      }
+
+      const ext = contentType.includes('webp')
+        ? 'webp'
+        : contentType.includes('png')
+        ? 'png'
+        : contentType.includes('gif')
+        ? 'gif'
+        : 'jpg';
+
+      const uploadsDir = path.join(__dirname, '../../public/uploads/sarpras-catalog');
+      if (!fs.existsSync(uploadsDir)) {
+        fs.mkdirSync(uploadsDir, { recursive: true });
+      }
+
+      const hash = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 24);
+      const fileName = `${hash}.${ext}`;
+      const filePath = path.join(uploadsDir, fileName);
+      if (!fs.existsSync(filePath)) {
+        fs.writeFileSync(filePath, buffer);
+      }
+
+      return reply.send({
+        success: true,
+        mirrored: true,
+        imageUrl: `${BASE_URL}/uploads/sarpras-catalog/${fileName}`,
+        sizeBytes: buffer.length,
+      });
+    } catch {
+      return reply.send({ success: true, mirrored: false, imageUrl: cleanUrl });
     }
   });
 };

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import apiClient from '../api/apiClient';
+import { MarketplaceImageDropzone, MarketplaceTextDropArea } from './CatalogDropWidgets';
 import {
   Package,
   Search,
@@ -931,32 +932,19 @@ export default function SarprasCatalogManager() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">URL Foto Produk (Opsional)</label>
-                <input
-                  type="url"
-                  value={form.image_url}
-                  onChange={(e) => setForm((p) => ({ ...p, image_url: e.target.value }))}
-                  placeholder="https://..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"
-                />
-                {form.image_url.trim() && (
-                  <div className="mt-2 h-24 w-36 rounded-xl overflow-hidden border border-slate-700 bg-slate-950">
-                    <img src={form.image_url} alt="Preview" className="w-full h-full object-cover" />
-                  </div>
-                )}
-              </div>
+              <MarketplaceImageDropzone
+                label="Foto Produk (Drag dari Marketplace / Paste / Upload)"
+                value={form.image_url}
+                onChange={(url) => setForm((p) => ({ ...p, image_url: url }))}
+              />
 
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">Deskripsi Singkat</label>
-                <textarea
-                  rows={3}
-                  value={form.deskripsi}
-                  onChange={(e) => setForm((p) => ({ ...p, deskripsi: e.target.value }))}
-                  placeholder="Spesifikasi singkat barang..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"
-                />
-              </div>
+              <MarketplaceTextDropArea
+                label="Deskripsi & Spesifikasi Produk"
+                value={form.deskripsi}
+                onChange={(val) => setForm((p) => ({ ...p, deskripsi: val }))}
+                placeholder="Blok & drag teks deskripsi/spesifikasi langsung dari Tokopedia/Shopee/SIPLah ke sini, atau ketik manual..."
+                rows={4}
+              />
 
               <div className="flex items-center gap-6 pt-1">
                 <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
@@ -1078,27 +1066,21 @@ export default function SarprasCatalogManager() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-300 mb-1">Spesifikasi Ringkas</label>
-                    <input
-                      type="text"
-                      value={variantForm.spesifikasi}
-                      onChange={(e) => setVariantForm((p) => ({ ...p, spesifikasi: e.target.value }))}
-                      placeholder="Contoh: 3600 Lumens, XGA, HDMI"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-300 mb-1">URL Foto Varian (Opsional)</label>
-                    <input
-                      type="url"
-                      value={variantForm.image_url}
-                      onChange={(e) => setVariantForm((p) => ({ ...p, image_url: e.target.value }))}
-                      placeholder="https://..."
-                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
+                <div className="grid grid-cols-1 gap-3">
+                  <MarketplaceImageDropzone
+                    label="Foto Varian Seri (Drag dari Marketplace / Paste / Upload)"
+                    value={variantForm.image_url}
+                    onChange={(url) => setVariantForm((p) => ({ ...p, image_url: url }))}
+                    compact={true}
+                  />
+                  <MarketplaceTextDropArea
+                    label="Spesifikasi Seri"
+                    value={variantForm.spesifikasi}
+                    onChange={(val) => setVariantForm((p) => ({ ...p, spesifikasi: val }))}
+                    placeholder="Blok & drag spesifikasi seri dari marketplace ke sini (mis. 3600 Lumens, XGA, HDMI)..."
+                    rows={2}
+                    compactSingleLine={true}
+                  />
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
