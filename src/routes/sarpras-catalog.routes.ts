@@ -10,6 +10,7 @@ export interface SarprasCatalogVariantInput {
   seri: string;
   spesifikasi?: string | null;
   image_url?: string | null;
+  product_url?: string | null;
   harga_online?: number | string | null;
   is_active?: boolean;
 }
@@ -22,6 +23,7 @@ export interface SarprasCatalogPresetItem {
   is_loanable?: boolean;
   deskripsi?: string | null;
   image_url?: string | null;
+  product_url?: string | null;
   harga_online?: number | string | null;
   is_active?: boolean;
   variants?: SarprasCatalogVariantInput[];
@@ -248,6 +250,7 @@ function serializeVariantRow(
     seri: string;
     spesifikasi: string | null;
     imageUrl: string | null;
+    productUrl?: string | null;
     hargaOnline?: number | null;
     isActive: boolean;
     createdAt: Date;
@@ -263,7 +266,9 @@ function serializeVariantRow(
     seri: v.seri,
     spesifikasi: v.spesifikasi,
     image_url: v.imageUrl,
-    ...(opts?.includeHargaOnline ? { harga_online: v.hargaOnline ?? null } : {}),
+    ...(opts?.includeHargaOnline
+      ? { harga_online: v.hargaOnline ?? null, product_url: v.productUrl ?? null }
+      : {}),
     harga_estimasi: computeAbsentaHarga(effectiveOnline),
     is_active: v.isActive,
     created_at: v.createdAt,
@@ -281,6 +286,7 @@ function serializeCatalogRow(
     isLoanable: boolean;
     deskripsi: string | null;
     imageUrl: string | null;
+    productUrl?: string | null;
     hargaOnline?: number | null;
     isActive: boolean;
     createdAt: Date;
@@ -292,6 +298,7 @@ function serializeCatalogRow(
       seri: string;
       spesifikasi: string | null;
       imageUrl: string | null;
+      productUrl?: string | null;
       hargaOnline?: number | null;
       isActive: boolean;
       createdAt: Date;
@@ -309,7 +316,9 @@ function serializeCatalogRow(
     is_loanable: row.isLoanable,
     deskripsi: row.deskripsi,
     image_url: row.imageUrl,
-    ...(opts?.includeHargaOnline ? { harga_online: row.hargaOnline ?? null } : {}),
+    ...(opts?.includeHargaOnline
+      ? { harga_online: row.hargaOnline ?? null, product_url: row.productUrl ?? null }
+      : {}),
     harga_estimasi: computeAbsentaHarga(row.hargaOnline ?? null),
     is_active: row.isActive,
     created_at: row.createdAt,
@@ -340,12 +349,14 @@ async function upsertCatalogVariants(catalogId: string, variants?: SarprasCatalo
         seri,
         spesifikasi: v.spesifikasi?.trim() || null,
         imageUrl: v.image_url?.trim() || null,
+        productUrl: v.product_url?.trim() || null,
         hargaOnline: parseHargaOnline(v.harga_online),
         isActive: v.is_active ?? true,
       },
       update: {
         spesifikasi: v.spesifikasi?.trim() || null,
         ...(v.image_url !== undefined ? { imageUrl: v.image_url?.trim() || null } : {}),
+        ...(v.product_url !== undefined ? { productUrl: v.product_url?.trim() || null } : {}),
         ...(v.harga_online !== undefined ? { hargaOnline: parseHargaOnline(v.harga_online) } : {}),
         ...(v.is_active !== undefined ? { isActive: Boolean(v.is_active) } : {}),
       },
@@ -598,6 +609,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
               isLoanable: raw.is_loanable ?? true,
               deskripsi: raw.deskripsi ?? null,
               imageUrl: raw.image_url ?? null,
+              ...(raw.product_url !== undefined ? { productUrl: raw.product_url?.trim() || null } : {}),
               ...(raw.harga_online !== undefined ? { hargaOnline: parseHargaOnline(raw.harga_online) } : {}),
               isActive: raw.is_active ?? true,
             },
@@ -614,6 +626,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
               isLoanable: raw.is_loanable ?? true,
               deskripsi: raw.deskripsi ?? null,
               imageUrl: raw.image_url ?? null,
+              productUrl: raw.product_url?.trim() || null,
               hargaOnline: parseHargaOnline(raw.harga_online),
               isActive: raw.is_active ?? true,
             },
@@ -659,6 +672,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
           isLoanable: body.is_loanable ?? true,
           deskripsi: body.deskripsi?.trim() || null,
           imageUrl: body.image_url?.trim() || null,
+          productUrl: body.product_url?.trim() || null,
           hargaOnline: parseHargaOnline(body.harga_online),
           isActive: body.is_active ?? true,
         },
@@ -691,6 +705,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
           ...(body.is_loanable !== undefined ? { isLoanable: Boolean(body.is_loanable) } : {}),
           ...(body.deskripsi !== undefined ? { deskripsi: body.deskripsi?.trim() || null } : {}),
           ...(body.image_url !== undefined ? { imageUrl: body.image_url?.trim() || null } : {}),
+          ...(body.product_url !== undefined ? { productUrl: body.product_url?.trim() || null } : {}),
           ...(body.harga_online !== undefined ? { hargaOnline: parseHargaOnline(body.harga_online) } : {}),
           ...(body.is_active !== undefined ? { isActive: Boolean(body.is_active) } : {}),
         },
@@ -745,6 +760,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
           seri: body.seri.trim(),
           spesifikasi: body.spesifikasi?.trim() || null,
           imageUrl: body.image_url?.trim() || null,
+          productUrl: body.product_url?.trim() || null,
           hargaOnline: parseHargaOnline(body.harga_online),
           isActive: body.is_active ?? true,
         },
@@ -774,6 +790,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
           ...(body.seri !== undefined ? { seri: body.seri.trim() } : {}),
           ...(body.spesifikasi !== undefined ? { spesifikasi: body.spesifikasi?.trim() || null } : {}),
           ...(body.image_url !== undefined ? { imageUrl: body.image_url?.trim() || null } : {}),
+          ...(body.product_url !== undefined ? { productUrl: body.product_url?.trim() || null } : {}),
           ...(body.harga_online !== undefined ? { hargaOnline: parseHargaOnline(body.harga_online) } : {}),
           ...(body.is_active !== undefined ? { isActive: Boolean(body.is_active) } : {}),
         },

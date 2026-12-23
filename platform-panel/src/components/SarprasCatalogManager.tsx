@@ -22,6 +22,7 @@ import {
   ToggleRight,
   Layers,
   Tag,
+  ExternalLink,
 } from 'lucide-react';
 
 interface SarprasCatalogVariantItem {
@@ -31,6 +32,7 @@ interface SarprasCatalogVariantItem {
   seri: string;
   spesifikasi?: string | null;
   image_url?: string | null;
+  product_url?: string | null;
   harga_online?: number | null;
   harga_estimasi?: number | null;
   is_active: boolean;
@@ -45,6 +47,7 @@ interface SarprasCatalogItem {
   is_loanable: boolean;
   deskripsi?: string | null;
   image_url?: string | null;
+  product_url?: string | null;
   harga_online?: number | null;
   harga_estimasi?: number | null;
   is_active: boolean;
@@ -145,6 +148,7 @@ export default function SarprasCatalogManager() {
     is_loanable: true,
     deskripsi: '',
     image_url: '',
+    product_url: '',
     harga_online: '',
     is_active: true,
   });
@@ -163,6 +167,7 @@ export default function SarprasCatalogManager() {
     seri: '',
     spesifikasi: '',
     image_url: '',
+    product_url: '',
     harga_online: '',
     is_active: true,
   });
@@ -337,6 +342,7 @@ export default function SarprasCatalogManager() {
       is_loanable: true,
       deskripsi: '',
       image_url: '',
+      product_url: '',
       harga_online: '',
       is_active: true,
     });
@@ -353,6 +359,7 @@ export default function SarprasCatalogManager() {
       is_loanable: item.is_loanable,
       deskripsi: item.deskripsi || '',
       image_url: item.image_url || '',
+      product_url: item.product_url || '',
       harga_online: item.harga_online ? String(item.harga_online) : '',
       is_active: item.is_active,
     });
@@ -414,6 +421,7 @@ export default function SarprasCatalogManager() {
       seri: '',
       spesifikasi: '',
       image_url: '',
+      product_url: item.product_url || '',
       harga_online: item.harga_online ? String(item.harga_online) : '',
       is_active: true,
     });
@@ -433,7 +441,7 @@ export default function SarprasCatalogManager() {
         setBanner({ type: 'success', message: `Varian ${variantForm.brand} ${variantForm.seri} ditambahkan.` });
       }
       setEditingVariantId(null);
-      setVariantForm((prev) => ({ ...prev, seri: '', spesifikasi: '', image_url: '', harga_online: '', is_active: true }));
+      setVariantForm((prev) => ({ ...prev, seri: '', spesifikasi: '', image_url: '', product_url: '', harga_online: '', is_active: true }));
       await fetchCatalog();
     } catch (err: any) {
       setBanner({
@@ -827,16 +835,32 @@ export default function SarprasCatalogManager() {
                       {item.deskripsi && (
                         <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">{item.deskripsi}</p>
                       )}
-                      {item.harga_online && item.harga_online > 0 && (
-                        <div className="pt-1.5 flex items-center justify-between gap-2 text-[11px] border-t border-slate-800/70">
-                          <span className="text-slate-400">
-                            Online: <strong className="text-slate-200">{formatRupiah(item.harga_online)}</strong>
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">
-                            Absenta +30%: {formatRupiah(item.harga_estimasi || Math.round(item.harga_online * 1.3))}
-                          </span>
+                      {(item.harga_online && item.harga_online > 0) || item.product_url ? (
+                        <div className="pt-1.5 flex items-center justify-between gap-2 text-[11px] border-t border-slate-800/70 flex-wrap">
+                          {item.harga_online && item.harga_online > 0 ? (
+                            <>
+                              <span className="text-slate-400">
+                                Online: <strong className="text-slate-200">{formatRupiah(item.harga_online)}</strong>
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">
+                                Absenta +30%: {formatRupiah(item.harga_estimasi || Math.round(item.harga_online * 1.3))}
+                              </span>
+                            </>
+                          ) : null}
+                          {item.product_url && (
+                            <a
+                              href={item.product_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-400 hover:text-sky-300"
+                              title="Buka halaman sumber marketplace (internal HQ)"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              Link Sumber
+                            </a>
+                          )}
                         </div>
-                      )}
+                      ) : null}
                     </div>
                   </div>
 
@@ -995,6 +1019,39 @@ export default function SarprasCatalogManager() {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">
+                  Link Produk Marketplace (Internal HQ — tidak tampil ke sekolah)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="url"
+                    value={form.product_url}
+                    onChange={(e) => setForm((p) => ({ ...p, product_url: e.target.value }))}
+                    onDrop={(e) => {
+                      const uri = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+                      if (uri && /^https?:\/\//i.test(uri.trim())) {
+                        e.preventDefault();
+                        setForm((p) => ({ ...p, product_url: uri.trim().split(/\r?\n/)[0] }));
+                      }
+                    }}
+                    placeholder="Tempel atau drag link Tokopedia / Shopee / SIPLah..."
+                    className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  />
+                  {form.product_url.trim() && (
+                    <a
+                      href={form.product_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-xs font-bold inline-flex items-center gap-1 shrink-0"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Buka
+                    </a>
+                  )}
+                </div>
+              </div>
+
               <MarketplaceImageDropzone
                 label="Foto Produk (Drag dari Marketplace / Paste / Upload)"
                 value={form.image_url}
@@ -1089,7 +1146,7 @@ export default function SarprasCatalogManager() {
                       type="button"
                       onClick={() => {
                         setEditingVariantId(null);
-                        setVariantForm({ brand: '', seri: '', spesifikasi: '', image_url: '', harga_online: '', is_active: true });
+                        setVariantForm({ brand: '', seri: '', spesifikasi: '', image_url: '', product_url: '', harga_online: '', is_active: true });
                       }}
                       className="text-[11px] text-slate-400 hover:text-white"
                     >
@@ -1159,6 +1216,39 @@ export default function SarprasCatalogManager() {
                           ? `${formatRupiah(activeVariantParent.harga_estimasi)} (ikut induk)`
                           : 'Belum diisi'}
                     </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                    Link Produk Seri (Internal HQ — bisa drag URL dari browser)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="url"
+                      value={variantForm.product_url}
+                      onChange={(e) => setVariantForm((p) => ({ ...p, product_url: e.target.value }))}
+                      onDrop={(e) => {
+                        const uri = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+                        if (uri && /^https?:\/\//i.test(uri.trim())) {
+                          e.preventDefault();
+                          setVariantForm((p) => ({ ...p, product_url: uri.trim().split(/\r?\n/)[0] }));
+                        }
+                      }}
+                      placeholder="https://tokopedia.com/... atau https://shopee.co.id/..."
+                      className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    />
+                    {variantForm.product_url.trim() && (
+                      <a
+                        href={variantForm.product_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Buka
+                      </a>
+                    )}
                   </div>
                 </div>
 
@@ -1232,13 +1322,24 @@ export default function SarprasCatalogManager() {
                                 {v.spesifikasi && (
                                   <p className="text-[11px] text-slate-400 truncate">{v.spesifikasi}</p>
                                 )}
-                                {(v.harga_online || v.harga_estimasi) && (
+                                {(v.harga_online || v.harga_estimasi || v.product_url) && (
                                   <p className="text-[10px] text-slate-400 mt-0.5 flex items-center gap-2 flex-wrap">
                                     {v.harga_online ? (
                                       <span>Online: <strong className="text-slate-200">{formatRupiah(v.harga_online)}</strong></span>
                                     ) : null}
                                     {v.harga_estimasi ? (
                                       <span className="text-emerald-400 font-bold">Absenta (+30%): {formatRupiah(v.harga_estimasi)}</span>
+                                    ) : null}
+                                    {v.product_url ? (
+                                      <a
+                                        href={v.product_url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-0.5 text-sky-400 hover:text-sky-300 font-bold"
+                                      >
+                                        <ExternalLink className="w-2.5 h-2.5" />
+                                        Link
+                                      </a>
                                     ) : null}
                                   </p>
                                 )}
@@ -1254,6 +1355,7 @@ export default function SarprasCatalogManager() {
                                     seri: v.seri,
                                     spesifikasi: v.spesifikasi || '',
                                     image_url: v.image_url || '',
+                                    product_url: v.product_url || '',
                                     harga_online: v.harga_online ? String(v.harga_online) : '',
                                     is_active: v.is_active,
                                   });

@@ -708,6 +708,7 @@ model SarprasCatalogMaster {
   isLoanable   Boolean                 @default(true) @map("is_loanable")
   deskripsi    String?                 @db.Text
   imageUrl     String?                 @map("image_url")
+  productUrl   String?                 @map("product_url")
   hargaOnline  Int?                    @map("harga_online")
   isActive     Boolean                 @default(true) @map("is_active")
   createdAt    DateTime                @default(now()) @map("created_at")
@@ -726,6 +727,7 @@ model SarprasCatalogVariant {
   seri        String
   spesifikasi String?              @db.Text
   imageUrl    String?              @map("image_url")
+  productUrl  String?              @map("product_url")
   hargaOnline Int?                 @map("harga_online")
   isActive    Boolean              @default(true) @map("is_active")
   createdAt   DateTime             @default(now()) @map("created_at")
