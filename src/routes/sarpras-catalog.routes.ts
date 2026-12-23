@@ -10,6 +10,7 @@ export interface SarprasCatalogVariantInput {
   seri: string;
   spesifikasi?: string | null;
   image_url?: string | null;
+  harga_online?: number | string | null;
   is_active?: boolean;
 }
 
@@ -21,8 +22,27 @@ export interface SarprasCatalogPresetItem {
   is_loanable?: boolean;
   deskripsi?: string | null;
   image_url?: string | null;
+  harga_online?: number | string | null;
   is_active?: boolean;
   variants?: SarprasCatalogVariantInput[];
+}
+
+const ABSENTA_PRICE_MARKUP_MULTIPLIER = 1.3; // +30% otomatis saat tampil di platform Absenta
+
+function parseHargaOnline(raw?: number | string | null): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw > 0 ? Math.round(raw) : null;
+  }
+  const digits = String(raw).replace(/[^\d]/g, '');
+  if (!digits) return null;
+  const num = Number(digits);
+  return Number.isFinite(num) && num > 0 ? Math.round(num) : null;
+}
+
+function computeAbsentaHarga(hargaOnline?: number | null): number | null {
+  if (!hargaOnline || hargaOnline <= 0) return null;
+  return Math.round(hargaOnline * ABSENTA_PRICE_MARKUP_MULTIPLIER);
 }
 
 export const JURUSAN_SCOPE_PRESETS = [
@@ -220,17 +240,22 @@ const DEFAULT_SARPRAS_CATALOG_SEED: SarprasCatalogPresetItem[] = [
   { nama: 'Foto Presiden & Wapres RI Bingkai Jati', brand: 'Standar', jurusan_scope: 'UMUM', category_name: 'Meubelair & Kelas', is_loanable: false, deskripsi: 'Satu pasang bingkai foto Presiden & Wakil Presiden RI.' },
 ];
 
-function serializeVariantRow(v: {
-  id: string;
-  catalogId: string;
-  brand: string;
-  seri: string;
-  spesifikasi: string | null;
-  imageUrl: string | null;
-  isActive: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-}) {
+function serializeVariantRow(
+  v: {
+    id: string;
+    catalogId: string;
+    brand: string;
+    seri: string;
+    spesifikasi: string | null;
+    imageUrl: string | null;
+    hargaOnline?: number | null;
+    isActive: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+  },
+  opts?: { includeHargaOnline?: boolean; parentHargaOnline?: number | null }
+) {
+  const effectiveOnline = v.hargaOnline ?? opts?.parentHargaOnline ?? null;
   return {
     id: v.id,
     catalog_id: v.catalogId,
@@ -238,36 +263,43 @@ function serializeVariantRow(v: {
     seri: v.seri,
     spesifikasi: v.spesifikasi,
     image_url: v.imageUrl,
+    ...(opts?.includeHargaOnline ? { harga_online: v.hargaOnline ?? null } : {}),
+    harga_estimasi: computeAbsentaHarga(effectiveOnline),
     is_active: v.isActive,
     created_at: v.createdAt,
     updated_at: v.updatedAt,
   };
 }
 
-function serializeCatalogRow(row: {
-  id: string;
-  nama: string;
-  brand: string;
-  jurusanScope: string;
-  categoryName: string;
-  isLoanable: boolean;
-  deskripsi: string | null;
-  imageUrl: string | null;
-  isActive: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-  variants?: Array<{
+function serializeCatalogRow(
+  row: {
     id: string;
-    catalogId: string;
+    nama: string;
     brand: string;
-    seri: string;
-    spesifikasi: string | null;
+    jurusanScope: string;
+    categoryName: string;
+    isLoanable: boolean;
+    deskripsi: string | null;
     imageUrl: string | null;
+    hargaOnline?: number | null;
     isActive: boolean;
     createdAt: Date;
     updatedAt: Date;
-  }>;
-}) {
+    variants?: Array<{
+      id: string;
+      catalogId: string;
+      brand: string;
+      seri: string;
+      spesifikasi: string | null;
+      imageUrl: string | null;
+      hargaOnline?: number | null;
+      isActive: boolean;
+      createdAt: Date;
+      updatedAt: Date;
+    }>;
+  },
+  opts?: { includeHargaOnline?: boolean }
+) {
   return {
     id: row.id,
     nama: row.nama,
@@ -277,10 +309,19 @@ function serializeCatalogRow(row: {
     is_loanable: row.isLoanable,
     deskripsi: row.deskripsi,
     image_url: row.imageUrl,
+    ...(opts?.includeHargaOnline ? { harga_online: row.hargaOnline ?? null } : {}),
+    harga_estimasi: computeAbsentaHarga(row.hargaOnline ?? null),
     is_active: row.isActive,
     created_at: row.createdAt,
     updated_at: row.updatedAt,
-    variants: Array.isArray(row.variants) ? row.variants.map(serializeVariantRow) : [],
+    variants: Array.isArray(row.variants)
+      ? row.variants.map((v) =>
+          serializeVariantRow(v, {
+            includeHargaOnline: opts?.includeHargaOnline,
+            parentHargaOnline: row.hargaOnline ?? null,
+          })
+        )
+      : [],
     source: 'CENTRAL_LICENSE_SERVER',
   };
 }
@@ -299,11 +340,13 @@ async function upsertCatalogVariants(catalogId: string, variants?: SarprasCatalo
         seri,
         spesifikasi: v.spesifikasi?.trim() || null,
         imageUrl: v.image_url?.trim() || null,
+        hargaOnline: parseHargaOnline(v.harga_online),
         isActive: v.is_active ?? true,
       },
       update: {
         spesifikasi: v.spesifikasi?.trim() || null,
         ...(v.image_url !== undefined ? { imageUrl: v.image_url?.trim() || null } : {}),
+        ...(v.harga_online !== undefined ? { hargaOnline: parseHargaOnline(v.harga_online) } : {}),
         ...(v.is_active !== undefined ? { isActive: Boolean(v.is_active) } : {}),
       },
     });
@@ -420,7 +463,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
         source: 'CENTRAL_LICENSE_SERVER',
         total: rows.length,
         jurusan_presets: JURUSAN_SCOPE_PRESETS,
-        data: rows.map(serializeCatalogRow),
+        data: rows.map((r) => serializeCatalogRow(r, { includeHargaOnline: false })),
       });
     } catch (err: any) {
       return reply.status(500).send({
@@ -489,7 +532,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
         jurusan_presets: JURUSAN_SCOPE_PRESETS,
         jurusan_counts: groupedJurusan.map((g) => ({ code: g.jurusanScope, count: g._count._all })),
         categories: groupedCats.map((g) => ({ name: g.categoryName, count: g._count._all })),
-        data: rows.map(serializeCatalogRow),
+        data: rows.map((r) => serializeCatalogRow(r, { includeHargaOnline: true })),
       });
     } catch (err: any) {
       return reply.status(500).send({
@@ -555,6 +598,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
               isLoanable: raw.is_loanable ?? true,
               deskripsi: raw.deskripsi ?? null,
               imageUrl: raw.image_url ?? null,
+              ...(raw.harga_online !== undefined ? { hargaOnline: parseHargaOnline(raw.harga_online) } : {}),
               isActive: raw.is_active ?? true,
             },
           });
@@ -570,6 +614,7 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
               isLoanable: raw.is_loanable ?? true,
               deskripsi: raw.deskripsi ?? null,
               imageUrl: raw.image_url ?? null,
+              hargaOnline: parseHargaOnline(raw.harga_online),
               isActive: raw.is_active ?? true,
             },
           });
@@ -614,10 +659,11 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
           isLoanable: body.is_loanable ?? true,
           deskripsi: body.deskripsi?.trim() || null,
           imageUrl: body.image_url?.trim() || null,
+          hargaOnline: parseHargaOnline(body.harga_online),
           isActive: body.is_active ?? true,
         },
       });
-      return reply.status(201).send({ success: true, data: serializeCatalogRow(created) });
+      return reply.status(201).send({ success: true, data: serializeCatalogRow(created, { includeHargaOnline: true }) });
     } catch (err: any) {
       return reply.status(400).send({
         success: false,
@@ -645,10 +691,11 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
           ...(body.is_loanable !== undefined ? { isLoanable: Boolean(body.is_loanable) } : {}),
           ...(body.deskripsi !== undefined ? { deskripsi: body.deskripsi?.trim() || null } : {}),
           ...(body.image_url !== undefined ? { imageUrl: body.image_url?.trim() || null } : {}),
+          ...(body.harga_online !== undefined ? { hargaOnline: parseHargaOnline(body.harga_online) } : {}),
           ...(body.is_active !== undefined ? { isActive: Boolean(body.is_active) } : {}),
         },
       });
-      return reply.send({ success: true, data: serializeCatalogRow(updated) });
+      return reply.send({ success: true, data: serializeCatalogRow(updated, { includeHargaOnline: true }) });
     } catch (err: any) {
       return reply.status(400).send({
         success: false,
@@ -698,10 +745,11 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
           seri: body.seri.trim(),
           spesifikasi: body.spesifikasi?.trim() || null,
           imageUrl: body.image_url?.trim() || null,
+          hargaOnline: parseHargaOnline(body.harga_online),
           isActive: body.is_active ?? true,
         },
       });
-      return reply.status(201).send({ success: true, data: serializeVariantRow(created) });
+      return reply.status(201).send({ success: true, data: serializeVariantRow(created, { includeHargaOnline: true }) });
     } catch (err: any) {
       return reply.status(400).send({
         success: false,
@@ -726,10 +774,11 @@ export const sarprasCatalogRoutes: FastifyPluginAsync = async (fastify: FastifyI
           ...(body.seri !== undefined ? { seri: body.seri.trim() } : {}),
           ...(body.spesifikasi !== undefined ? { spesifikasi: body.spesifikasi?.trim() || null } : {}),
           ...(body.image_url !== undefined ? { imageUrl: body.image_url?.trim() || null } : {}),
+          ...(body.harga_online !== undefined ? { hargaOnline: parseHargaOnline(body.harga_online) } : {}),
           ...(body.is_active !== undefined ? { isActive: Boolean(body.is_active) } : {}),
         },
       });
-      return reply.send({ success: true, data: serializeVariantRow(updated) });
+      return reply.send({ success: true, data: serializeVariantRow(updated, { includeHargaOnline: true }) });
     } catch (err: any) {
       return reply.status(400).send({
         success: false,

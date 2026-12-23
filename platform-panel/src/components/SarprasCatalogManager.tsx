@@ -31,6 +31,8 @@ interface SarprasCatalogVariantItem {
   seri: string;
   spesifikasi?: string | null;
   image_url?: string | null;
+  harga_online?: number | null;
+  harga_estimasi?: number | null;
   is_active: boolean;
 }
 
@@ -43,11 +45,23 @@ interface SarprasCatalogItem {
   is_loanable: boolean;
   deskripsi?: string | null;
   image_url?: string | null;
+  harga_online?: number | null;
+  harga_estimasi?: number | null;
   is_active: boolean;
   variants?: SarprasCatalogVariantItem[];
   created_at?: string;
   updated_at?: string;
 }
+
+const formatRupiah = (val?: number | null): string => {
+  if (!val || val <= 0) return '-';
+  return `Rp ${Math.round(val).toLocaleString('id-ID')}`;
+};
+
+const parseDraggedPrice = (raw: string): string => {
+  const digits = (raw || '').replace(/[^\d]/g, '');
+  return digits ? String(Number(digits)) : '';
+};
 
 interface JurusanPreset {
   code: string;
@@ -131,6 +145,7 @@ export default function SarprasCatalogManager() {
     is_loanable: true,
     deskripsi: '',
     image_url: '',
+    harga_online: '',
     is_active: true,
   });
 
@@ -148,6 +163,7 @@ export default function SarprasCatalogManager() {
     seri: '',
     spesifikasi: '',
     image_url: '',
+    harga_online: '',
     is_active: true,
   });
 
@@ -321,6 +337,7 @@ export default function SarprasCatalogManager() {
       is_loanable: true,
       deskripsi: '',
       image_url: '',
+      harga_online: '',
       is_active: true,
     });
     setEditorOpen(true);
@@ -336,6 +353,7 @@ export default function SarprasCatalogManager() {
       is_loanable: item.is_loanable,
       deskripsi: item.deskripsi || '',
       image_url: item.image_url || '',
+      harga_online: item.harga_online ? String(item.harga_online) : '',
       is_active: item.is_active,
     });
     setEditorOpen(true);
@@ -396,6 +414,7 @@ export default function SarprasCatalogManager() {
       seri: '',
       spesifikasi: '',
       image_url: '',
+      harga_online: item.harga_online ? String(item.harga_online) : '',
       is_active: true,
     });
   };
@@ -414,7 +433,7 @@ export default function SarprasCatalogManager() {
         setBanner({ type: 'success', message: `Varian ${variantForm.brand} ${variantForm.seri} ditambahkan.` });
       }
       setEditingVariantId(null);
-      setVariantForm((prev) => ({ ...prev, seri: '', spesifikasi: '', image_url: '', is_active: true }));
+      setVariantForm((prev) => ({ ...prev, seri: '', spesifikasi: '', image_url: '', harga_online: '', is_active: true }));
       await fetchCatalog();
     } catch (err: any) {
       setBanner({
@@ -808,6 +827,16 @@ export default function SarprasCatalogManager() {
                       {item.deskripsi && (
                         <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">{item.deskripsi}</p>
                       )}
+                      {item.harga_online && item.harga_online > 0 && (
+                        <div className="pt-1.5 flex items-center justify-between gap-2 text-[11px] border-t border-slate-800/70">
+                          <span className="text-slate-400">
+                            Online: <strong className="text-slate-200">{formatRupiah(item.harga_online)}</strong>
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">
+                            Absenta +30%: {formatRupiah(item.harga_estimasi || Math.round(item.harga_online * 1.3))}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -932,6 +961,40 @@ export default function SarprasCatalogManager() {
                 </div>
               </div>
 
+              {/* Harga Online + Preview Otomatis Markup +30% Absenta */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                    Harga Online / Marketplace (Rp)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={form.harga_online}
+                    onChange={(e) => setForm((p) => ({ ...p, harga_online: parseDraggedPrice(e.target.value) }))}
+                    onDrop={(e) => {
+                      const txt = e.dataTransfer.getData('text/plain');
+                      if (txt) {
+                        e.preventDefault();
+                        setForm((p) => ({ ...p, harga_online: parseDraggedPrice(txt) }));
+                      }
+                    }}
+                    placeholder="Ketik atau drag harga (mis. 1250000)"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm font-mono text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div className="flex flex-col justify-center px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                    Harga Tayang di Absenta (+30%)
+                  </span>
+                  <span className="text-base font-black text-emerald-300 mt-0.5">
+                    {form.harga_online && Number(form.harga_online) > 0
+                      ? formatRupiah(Math.round(Number(form.harga_online) * 1.3))
+                      : 'Belum diisi'}
+                  </span>
+                </div>
+              </div>
+
               <MarketplaceImageDropzone
                 label="Foto Produk (Drag dari Marketplace / Paste / Upload)"
                 value={form.image_url}
@@ -1026,7 +1089,7 @@ export default function SarprasCatalogManager() {
                       type="button"
                       onClick={() => {
                         setEditingVariantId(null);
-                        setVariantForm({ brand: '', seri: '', spesifikasi: '', image_url: '', is_active: true });
+                        setVariantForm({ brand: '', seri: '', spesifikasi: '', image_url: '', harga_online: '', is_active: true });
                       }}
                       className="text-[11px] text-slate-400 hover:text-white"
                     >
@@ -1063,6 +1126,39 @@ export default function SarprasCatalogManager() {
                       placeholder="Contoh: EB-X500 / RB951Ui-2HnD / Falcon 160e"
                       className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
                     />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                      Harga Online Seri (Rp) — <span className="font-normal text-slate-400">bisa drag dari marketplace</span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={variantForm.harga_online}
+                      onChange={(e) => setVariantForm((p) => ({ ...p, harga_online: parseDraggedPrice(e.target.value) }))}
+                      onDrop={(e) => {
+                        const txt = e.dataTransfer.getData('text/plain');
+                        if (txt) {
+                          e.preventDefault();
+                          setVariantForm((p) => ({ ...p, harga_online: parseDraggedPrice(txt) }));
+                        }
+                      }}
+                      placeholder="Contoh: 4500000 (kosong = ikut harga produk induk)"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-white focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div className="flex flex-col justify-center px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+                    <span className="text-[10px] font-bold text-emerald-400">Harga Tayang Absenta (+30%)</span>
+                    <span className="text-sm font-black text-emerald-300">
+                      {variantForm.harga_online && Number(variantForm.harga_online) > 0
+                        ? formatRupiah(Math.round(Number(variantForm.harga_online) * 1.3))
+                        : activeVariantParent.harga_estimasi
+                          ? `${formatRupiah(activeVariantParent.harga_estimasi)} (ikut induk)`
+                          : 'Belum diisi'}
+                    </span>
                   </div>
                 </div>
 
@@ -1136,6 +1232,16 @@ export default function SarprasCatalogManager() {
                                 {v.spesifikasi && (
                                   <p className="text-[11px] text-slate-400 truncate">{v.spesifikasi}</p>
                                 )}
+                                {(v.harga_online || v.harga_estimasi) && (
+                                  <p className="text-[10px] text-slate-400 mt-0.5 flex items-center gap-2 flex-wrap">
+                                    {v.harga_online ? (
+                                      <span>Online: <strong className="text-slate-200">{formatRupiah(v.harga_online)}</strong></span>
+                                    ) : null}
+                                    {v.harga_estimasi ? (
+                                      <span className="text-emerald-400 font-bold">Absenta (+30%): {formatRupiah(v.harga_estimasi)}</span>
+                                    ) : null}
+                                  </p>
+                                )}
                               </div>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
@@ -1148,6 +1254,7 @@ export default function SarprasCatalogManager() {
                                     seri: v.seri,
                                     spesifikasi: v.spesifikasi || '',
                                     image_url: v.image_url || '',
+                                    harga_online: v.harga_online ? String(v.harga_online) : '',
                                     is_active: v.is_active,
                                   });
                                 }}
