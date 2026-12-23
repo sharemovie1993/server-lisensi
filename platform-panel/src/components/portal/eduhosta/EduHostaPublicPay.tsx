@@ -63,6 +63,46 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
   const [showMethodPicker, setShowMethodPicker] = useState(false);
   const [openGuideIdx, setOpenGuideIdx] = useState<number | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const parseExpiryMs = (raw?: string | number | null): number | null => {
+    if (raw === null || raw === undefined || raw === '') return null;
+    const num = Number(raw);
+    if (Number.isFinite(num) && num > 0) {
+      return num > 1e12 ? num : num * 1000;
+    }
+    const parsed = Date.parse(String(raw));
+    return Number.isNaN(parsed) ? null : parsed;
+  };
+
+  const expiryMs = parseExpiryMs(data?.expiredTime || data?.paymentInstructions?.expired_time);
+  const remainingSec = expiryMs ? Math.max(0, Math.floor((expiryMs - nowMs) / 1000)) : null;
+  const effectiveExpired = Boolean(
+    data &&
+      data.status !== 'paid' &&
+      data.status !== 'cancelled' &&
+      (data.isExpired || (expiryMs !== null && nowMs >= expiryMs))
+  );
+
+  const formattedExpiryWib = expiryMs
+    ? new Intl.DateTimeFormat('id-ID', {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Asia/Jakarta',
+      }).format(new Date(expiryMs)) + ' WIB'
+    : null;
+
+  const formatCountdown = (totalSec: number): string => {
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${pad(hrs)}j ${pad(mins)}m ${pad(secs)}d`;
+  };
 
   const loadInvoice = useCallback(async (silent = false) => {
     if (!silent) {
@@ -96,16 +136,30 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
     loadInvoice();
   }, [loadInvoice]);
 
+  // Live 1-second countdown ticker while awaiting payment
+  useEffect(() => {
+    if (!data || data.status === 'paid' || data.status === 'cancelled' || effectiveExpired || !expiryMs) return;
+    const tick = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, [data?.status, effectiveExpired, expiryMs]);
+
+  // Automatically open payment method picker as soon as VA/QRIS expires
+  useEffect(() => {
+    if (effectiveExpired && !showMethodPicker) {
+      setShowMethodPicker(true);
+    }
+  }, [effectiveExpired, showMethodPicker]);
+
   // Silent auto-polling every 5s while awaiting payment (stops automatically once paid or expired)
   useEffect(() => {
-    if (!data || data.status === 'paid' || data.status === 'cancelled' || data.isExpired) return;
+    if (!data || data.status === 'paid' || data.status === 'cancelled' || effectiveExpired) return;
     const timer = window.setInterval(() => {
       if (!document.hidden) {
         loadInvoice(true);
       }
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [data?.status, data?.isExpired, loadInvoice]);
+  }, [data?.status, effectiveExpired, loadInvoice]);
 
   useEffect(() => {
     if (!data || data.status === 'paid') return;
@@ -275,9 +329,48 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                 </div>
               ) : (
                 <div className="space-y-4">
+                  {/* Expired Banner when VA/QRIS has passed deadline */}
+                  {effectiveExpired && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-start gap-2.5 text-xs text-amber-900">
+                      <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="font-bold">Waktu Pembayaran VA / QRIS Sudah Kedaluwarsa</div>
+                        <p className="text-[11px] text-amber-800 mt-0.5">
+                          {formattedExpiryWib ? `Batas waktu berakhir pada ${formattedExpiryWib}. ` : ''}
+                          Silakan pilih ulang metode pembayaran di bawah untuk menerbitkan nomor VA / QRIS baru secara instan.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Active VA / QRIS Box */}
-                  {!data.isExpired && (payInfo.pay_code || payInfo.qr_url) && (
+                  {!effectiveExpired && (payInfo.pay_code || payInfo.qr_url) && (
                     <div className="space-y-3">
+                      {formattedExpiryWib && remainingSec !== null && (
+                        <div
+                          className={`rounded-xl px-4 py-2.5 border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                            remainingSec <= 3600
+                              ? 'bg-rose-50 border-rose-200 text-rose-800'
+                              : 'bg-amber-50/80 border-amber-200 text-amber-900'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Clock className={`w-4 h-4 shrink-0 ${remainingSec <= 3600 ? 'text-rose-600' : 'text-amber-600'}`} />
+                            <span>
+                              Batas pembayaran: <strong>{formattedExpiryWib}</strong>
+                            </span>
+                          </div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full font-mono text-[11px] font-extrabold ${
+                              remainingSec <= 3600
+                                ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                                : 'bg-amber-100 text-amber-800 border border-amber-200'
+                            }`}
+                          >
+                            Sisa {formatCountdown(remainingSec)}
+                          </span>
+                        </div>
+                      )}
                       {payInfo.qr_url && (
                         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-center space-y-2">
                           <div className="text-xs font-bold text-slate-700">Scan QRIS ({payInfo.payment_name || 'QRIS'})</div>
@@ -351,7 +444,7 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                   <div className="border-t border-slate-100 pt-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-700">
-                        {data.isExpired || (!payInfo.pay_code && !payInfo.qr_url)
+                        {effectiveExpired || (!payInfo.pay_code && !payInfo.qr_url)
                           ? 'Pilih Bank Virtual Account / QRIS untuk Membayar:'
                           : 'Ingin ganti Bank VA atau nomor VA sudah kedaluwarsa?'}
                       </span>
