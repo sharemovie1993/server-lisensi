@@ -191,11 +191,9 @@ ${(CF_TOKEN && !DISABLE_HTTPS) ? `*.${MAIN_DOMAIN} {
     respond "Not Found" 404
 }` : ''}
 
-# Central Landing/Portal Page
+# Central Product Landing Page (Absenta — served independently by Licensing Server)
 ${MAIN_DOMAIN}, www.${MAIN_DOMAIN} {
-    root * /var/www/${MAIN_DOMAIN}
-    file_server
-    try_files {path} {path}/ /index.html${tlsBlock}
+    reverse_proxy 127.0.0.1:5001${tlsBlock}
 }
 
 # Central License Server API & admin UI

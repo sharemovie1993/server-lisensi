@@ -128,11 +128,9 @@ export async function triggerCaddySync(): Promise<void> {
 
 # --- STATIC CENTRAL ROUTES ---
 
-# Central Landing/Portal Page
+# Central Product Landing Page (Absenta — served independently by Licensing Server)
 ${MAIN_DOMAIN}, www.${MAIN_DOMAIN} {
-    root * /var/www/${MAIN_DOMAIN}
-    file_server
-    try_files {path} {path}/ /index.html
+    reverse_proxy 127.0.0.1:5001
 }
 
 # Central License Server API & admin UI

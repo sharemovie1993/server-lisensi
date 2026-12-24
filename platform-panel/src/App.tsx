@@ -36,6 +36,7 @@ import MemberDashboard from './components/portal/MemberDashboard';
 import EduHostaPortal from './components/portal/EduHostaPortal';
 import EduHostaPublicPay from './components/portal/eduhosta/EduHostaPublicPay';
 import BarayaTeknologiLanding from './components/portal/baraya/BarayaTeknologiLanding';
+import AbsentaProductLanding from './components/portal/absenta/AbsentaProductLanding';
 
 // Icons
 import {
@@ -215,6 +216,10 @@ export default function App() {
     currentHostname === 'www.barayateknologi.id' ||
     currentHostname.endsWith('.barayateknologi.id') ||
     urlBrandParam === 'baraya';
+  const isAbsentaLandingDomain =
+    currentHostname === 'absenta.id' ||
+    currentHostname === 'www.absenta.id' ||
+    urlBrandParam === 'absenta';
 
   // 0. Public Instant Payment Page (/pay/:invoiceNumber) works on any domain
   const publicPayMatch = currentPath.match(/^\/pay\/([^/]+)$/);
@@ -224,6 +229,10 @@ export default function App() {
 
   if (isBarayaDomain && !currentPath.startsWith('/admin')) {
     return <BarayaTeknologiLanding />;
+  }
+
+  if (isAbsentaLandingDomain && !currentPath.startsWith('/admin')) {
+    return <AbsentaProductLanding />;
   }
 
   if (isEduHostaDomain && !currentPath.startsWith('/admin')) {
