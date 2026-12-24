@@ -26,8 +26,9 @@ const PRODUCTS = [
     tagline: 'Ekosistem Digitalisasi Sekolah Terpadu',
     url: 'https://absenta.id',
     badge: 'Flagship EdTech SaaS',
-    accent: 'from-blue-600 to-indigo-600',
-    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+    accent: 'from-sky-600 to-blue-700',
+    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+    btnClass: 'bg-sky-600 hover:bg-sky-700 text-white shadow-sky-600/20',
     icon: GraduationCap,
     description:
       'Platform manajemen sekolah end-to-end berbasis cloud & hybrid: Presensi Gerbang & KBM, Kurikulum Merdeka & Rapor, UKK, PKL/Hubin, Sarpras, BPBK, Ketarunaan, Portal Web Resmi Sekolah, serta Aplikasi Android Guru, Siswa & Orang Tua.',
@@ -42,8 +43,9 @@ const PRODUCTS = [
     tagline: 'Managed School Web Hosting & Domain .sch.id',
     url: 'https://eduhosta.id',
     badge: 'Managed Cloud Infrastructure',
-    accent: 'from-emerald-600 to-teal-600',
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    accent: 'from-orange-500 to-amber-600',
+    badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+    btnClass: 'bg-orange-500 hover:bg-orange-600 text-white shadow-orange-500/20',
     icon: Cloud,
     description:
       'Layanan infrastruktur hosting terkelola khusus satuan pendidikan Indonesia. Mencakup pendaftaran & perpanjangan domain resmi .sch.id, SSL otomatis, backup harian, hingga administrasi invoice & dokumen SPJ lengkap untuk pelaporan BOS/RKAS.',
@@ -58,8 +60,9 @@ const PRODUCTS = [
     tagline: 'Solusi Server Lokal, VPN Tunnel & Perangkat Keras',
     url: 'https://wa.me/6287779937341?text=Halo%20PT%20Baraya%20Teknologi%20Indonesia%2C%20saya%20ingin%20konsultasi%20solusi%20infrastruktur%20server%20%26%20jaringan%20sekolah.',
     badge: 'Enterprise & Hardware',
-    accent: 'from-slate-700 to-slate-900',
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    accent: 'from-blue-600 to-orange-500',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+    btnClass: 'bg-blue-600 hover:bg-blue-700 text-white shadow-blue-600/20',
     icon: Network,
     description:
       'Perancangan arsitektur jaringan sekolah, instalasi server hybrid on-premise dengan WireGuard/SSTP VPN Tunneling, integrasi terminal presensi wajah/RFID, manajemen hotspot MikroTik, dan pengadaan perangkat TI sekolah.',
@@ -74,21 +77,25 @@ const PRODUCTS = [
 const SERVICES = [
   {
     icon: Layers,
+    iconBox: 'bg-sky-50 border-sky-200 text-sky-600',
     title: 'Pengembangan Sistem Informasi',
     desc: 'Rancang bangun aplikasi web & mobile (Android/iOS) berstandar industri untuk institusi pendidikan, koperasi, dan instansi daerah.',
   },
   {
     icon: Server,
+    iconBox: 'bg-orange-50 border-orange-200 text-orange-600',
     title: 'Managed Cloud & DevOps',
     desc: 'Pengelolaan VPS, cluster container, reverse proxy SSL otomatis, backup database terjadwal, dan pemantauan keamanan 24/7.',
   },
   {
     icon: Cpu,
+    iconBox: 'bg-sky-50 border-sky-200 text-sky-600',
     title: 'Integrasi IoT & Perangkat Keras',
     desc: 'Integrasi mesin absensi biometrik, pembaca kartu RFID/NFC, smart kiosk, dan papan informasi digital sekolah secara real-time.',
   },
   {
     icon: FileCheck2,
+    iconBox: 'bg-orange-50 border-orange-200 text-orange-600',
     title: 'Kepatuhan SPJ & Pengadaan Resmi',
     desc: 'Seluruh layanan dilengkapi faktur resmi, dokumen serah terima elektronik, dan dukungan administrasi pengadaan instansi pendidikan.',
   },
@@ -104,9 +111,12 @@ export default function BarayaTeknologiLanding() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans antialiased overflow-x-hidden">
-      {/* Sticky Navbar */}
-      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+    <div className="min-h-screen flex flex-col bg-white text-slate-900 font-sans antialiased overflow-x-hidden">
+      {/* Top Brand Accent Line */}
+      <div className="h-1 w-full bg-gradient-to-r from-sky-600 via-blue-600 to-orange-500" />
+
+      {/* Sticky Navbar (Light Theme) */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <a href="/" className="flex items-center gap-3 min-w-0">
             <img
@@ -125,19 +135,19 @@ export default function BarayaTeknologiLanding() {
           </a>
 
           <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-600">
-            <button type="button" onClick={() => scrollTo('tentang')} className="hover:text-blue-600 transition cursor-pointer">
+            <button type="button" onClick={() => scrollTo('tentang')} className="hover:text-sky-600 transition cursor-pointer">
               Tentang Kami
             </button>
-            <button type="button" onClick={() => scrollTo('produk')} className="hover:text-blue-600 transition cursor-pointer">
+            <button type="button" onClick={() => scrollTo('produk')} className="hover:text-sky-600 transition cursor-pointer">
               Produk &amp; Ekosistem
             </button>
-            <button type="button" onClick={() => scrollTo('layanan')} className="hover:text-blue-600 transition cursor-pointer">
+            <button type="button" onClick={() => scrollTo('layanan')} className="hover:text-sky-600 transition cursor-pointer">
               Layanan
             </button>
-            <button type="button" onClick={() => scrollTo('legalitas')} className="hover:text-blue-600 transition cursor-pointer">
+            <button type="button" onClick={() => scrollTo('legalitas')} className="hover:text-sky-600 transition cursor-pointer">
               Legalitas
             </button>
-            <button type="button" onClick={() => scrollTo('kontak')} className="hover:text-blue-600 transition cursor-pointer">
+            <button type="button" onClick={() => scrollTo('kontak')} className="hover:text-sky-600 transition cursor-pointer">
               Kontak
             </button>
           </nav>
@@ -146,96 +156,97 @@ export default function BarayaTeknologiLanding() {
             href="https://wa.me/6287779937341?text=Halo%20PT%20Baraya%20Teknologi%20Indonesia%2C%20saya%20ingin%20berkonsultasi%20terkait%20layanan%20digitalisasi%20sekolah."
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-2 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 text-white text-xs font-bold shadow-sm shadow-sky-600/20 transition shrink-0"
           >
-            <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
+            <MessageCircle className="w-3.5 h-3.5" />
             <span>Hubungi Kami</span>
           </a>
         </div>
       </header>
 
       <main className="flex-1">
-        {/* Hero Section */}
-        <section className="relative bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 text-white overflow-hidden">
+        {/* Hero Section (Clean Full Light Theme with Blue & Orange Brand Accents) */}
+        <section className="relative bg-gradient-to-br from-sky-50/90 via-white to-orange-50/70 border-b border-slate-200/80 overflow-hidden">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-32 -right-32 w-96 h-96 rounded-full bg-blue-600/20 blur-3xl"
+            className="pointer-events-none absolute -top-28 -right-28 w-96 h-96 rounded-full bg-sky-200/40 blur-3xl"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-32 -left-32 w-96 h-96 rounded-full bg-orange-500/15 blur-3xl"
+            className="pointer-events-none absolute -bottom-28 -left-28 w-96 h-96 rounded-full bg-orange-200/40 blur-3xl"
           />
 
-          <div className="relative max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-24 space-y-12">
+          <div className="relative max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20 space-y-12">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-8 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-sky-200">
-                <Sparkles className="w-3.5 h-3.5 text-orange-400" />
-                <span>Perusahaan Teknologi Pendidikan &amp; Infrastruktur Cloud Indonesia</span>
+              <div className="lg:col-span-8 space-y-6">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-sky-200 shadow-2xs text-xs font-bold text-sky-700">
+                  <Sparkles className="w-3.5 h-3.5 text-orange-500" />
+                  <span>Perusahaan Teknologi Pendidikan &amp; Infrastruktur Cloud Indonesia</span>
+                </div>
+
+                <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-[1.12] text-slate-900">
+                  Membangun Ekosistem Digital Sekolah yang{' '}
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-600 via-blue-600 to-orange-500">
+                    Terintegrasi, Andal &amp; Siap Masa Depan
+                  </span>
+                </h1>
+
+                <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl">
+                  <strong className="text-slate-900">PT Baraya Teknologi Indonesia</strong> menghadirkan solusi perangkat
+                  lunak manajemen pendidikan (<strong className="text-sky-700">Absenta</strong>), layanan managed cloud
+                  hosting &amp; domain resmi <code className="text-orange-600 font-mono font-bold">.sch.id</code> (
+                  <strong className="text-orange-600">EduHosta</strong>), serta infrastruktur jaringan dan perangkat keras
+                  modern bagi satuan pendidikan di seluruh Indonesia.
+                </p>
+
+                <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => scrollTo('produk')}
+                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-sky-600/20 transition cursor-pointer"
+                  >
+                    <span>Jelajahi Produk Kami</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                  <a
+                    href="https://wa.me/6287779937341?text=Halo%20PT%20Baraya%20Teknologi%20Indonesia%2C%20saya%20ingin%20menjadwalkan%20demo%20atau%20konsultasi."
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-white hover:bg-orange-50 border border-orange-300 text-orange-700 text-xs sm:text-sm font-bold shadow-2xs transition"
+                  >
+                    <MessageCircle className="w-4 h-4 text-orange-500" />
+                    <span>Konsultasi via WhatsApp</span>
+                  </a>
+                </div>
               </div>
 
-              <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-[1.12] text-white">
-                Membangun Ekosistem Digital Sekolah yang{' '}
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-400 to-orange-400">
-                  Terintegrasi, Andal &amp; Siap Masa Depan
-                </span>
-              </h1>
-
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-                <strong className="text-white">PT Baraya Teknologi Indonesia</strong> menghadirkan solusi perangkat
-                lunak manajemen pendidikan (<strong className="text-white">Absenta</strong>), layanan managed cloud
-                hosting &amp; domain resmi <code className="text-emerald-300 font-mono">.sch.id</code> (
-                <strong className="text-white">EduHosta</strong>), serta infrastruktur jaringan dan perangkat keras
-                modern bagi satuan pendidikan di seluruh Indonesia.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => scrollTo('produk')}
-                  className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-600/25 transition cursor-pointer"
-                >
-                  <span>Jelajahi Produk Kami</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-                <a
-                  href="https://wa.me/6287779937341?text=Halo%20PT%20Baraya%20Teknologi%20Indonesia%2C%20saya%20ingin%20menjadwalkan%20demo%20atau%20konsultasi."
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs sm:text-sm font-bold transition"
-                >
-                  <MessageCircle className="w-4 h-4 text-emerald-400" />
-                  <span>Konsultasi via WhatsApp</span>
-                </a>
+              <div className="lg:col-span-4 hidden lg:flex justify-center">
+                <div className="w-64 h-64 rounded-3xl bg-white p-7 shadow-xl shadow-sky-900/10 border border-slate-200/80 flex items-center justify-center relative">
+                  <div className="absolute inset-x-6 top-0 h-1 rounded-b-full bg-gradient-to-r from-sky-500 to-orange-500" />
+                  <img
+                    src="/baraya-logo.png"
+                    alt="Logo Resmi PT Baraya Teknologi Indonesia"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
               </div>
-            </div>
-
-            <div className="lg:col-span-4 hidden lg:flex justify-center">
-              <div className="w-60 h-60 rounded-3xl bg-white p-6 shadow-2xl shadow-black/40 border border-white/20 flex items-center justify-center">
-                <img
-                  src="/baraya-logo.png"
-                  alt="Logo Resmi PT Baraya Teknologi Indonesia"
-                  className="w-full h-full object-contain"
-                />
-              </div>
-            </div>
             </div>
 
             {/* 4 Pilar Angka / Keunggulan */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-2">
               {[
-                { label: 'Uptime Infrastruktur', val: '99,9%', sub: 'Managed Cloud & SSL' },
-                { label: 'Ekosistem Terpadu', val: '30+ Modul', sub: 'Akademik, Presensi & Tata Usaha' },
-                { label: 'Kepatuhan Dokumen', val: '100% SPJ', sub: 'Invoice Resmi & TTE UU ITE' },
-                { label: 'Dukungan Teknis', val: 'Responsif', sub: 'Tim Engineer & CS Langsung' },
+                { label: 'Uptime Infrastruktur', val: '99,9%', sub: 'Managed Cloud & SSL', valColor: 'text-sky-700' },
+                { label: 'Ekosistem Terpadu', val: '30+ Modul', sub: 'Akademik, Presensi & Tata Usaha', valColor: 'text-orange-600' },
+                { label: 'Kepatuhan Dokumen', val: '100% SPJ', sub: 'Invoice Resmi & TTE UU ITE', valColor: 'text-sky-700' },
+                { label: 'Dukungan Teknis', val: 'Responsif', sub: 'Tim Engineer & CS Langsung', valColor: 'text-orange-600' },
               ].map((stat) => (
                 <div
                   key={stat.label}
-                  className="p-4 sm:p-5 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-xs space-y-1"
+                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-1"
                 >
-                  <div className="text-xl sm:text-2xl font-black text-white">{stat.val}</div>
-                  <div className="text-xs font-bold text-blue-200">{stat.label}</div>
-                  <div className="text-[11px] text-slate-400">{stat.sub}</div>
+                  <div className={`text-xl sm:text-2xl font-black ${stat.valColor}`}>{stat.val}</div>
+                  <div className="text-xs font-extrabold text-slate-900">{stat.label}</div>
+                  <div className="text-[11px] text-slate-500">{stat.sub}</div>
                 </div>
               ))}
             </div>
@@ -246,15 +257,15 @@ export default function BarayaTeknologiLanding() {
         <section id="tentang" className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-7 space-y-4">
-              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-blue-600">
-                <Building2 className="w-4 h-4" />
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-sky-600">
+                <Building2 className="w-4 h-4 text-orange-500" />
                 <span>Tentang Perusahaan</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                 Mitra Transformasi Digital Terpercaya untuk Dunia Pendidikan
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Berbasis di Kabupaten Purwakarta, Jawa Barat, <strong>PT Baraya Teknologi Indonesia</strong> didirikan
+                Berbasis di Kabupaten Purwakarta, Jawa Barat, <strong className="text-slate-900">PT Baraya Teknologi Indonesia</strong> didirikan
                 dengan visi menjembatani kesenjangan teknologi di lingkungan sekolah — mulai dari SD, SMP, SMA, hingga
                 SMK. Kami merancang sistem yang tidak hanya canggih secara arsitektur, tetapi juga praktis dipakai oleh
                 kepala sekolah, guru, operator, siswa, dan orang tua setiap hari.
@@ -266,9 +277,9 @@ export default function BarayaTeknologiLanding() {
               </p>
             </div>
 
-            <div className="lg:col-span-5 rounded-3xl bg-white border border-slate-200 p-6 shadow-sm space-y-4">
+            <div className="lg:col-span-5 rounded-3xl bg-gradient-to-br from-sky-50/70 to-orange-50/50 border border-slate-200 p-6 shadow-xs space-y-4">
               <h3 className="text-sm font-extrabold text-slate-900">Komitmen Standar Industri Kami</h3>
-              <ul className="space-y-3 text-xs text-slate-600">
+              <ul className="space-y-3 text-xs text-slate-700">
                 {[
                   'Arsitektur Multi-Tenant & Hybrid Server yang aman dan terisolasi per sekolah.',
                   'Integrasi langsung dengan Dapodik, Payment Gateway resmi, dan WhatsApp Gateway.',
@@ -276,7 +287,7 @@ export default function BarayaTeknologiLanding() {
                   'Pendampingan implementasi, migrasi data, dan dukungan teknis berkelanjutan.',
                 ].map((item) => (
                   <li key={item} className="flex items-start gap-2.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
                     <span className="leading-relaxed">{item}</span>
                   </li>
                 ))}
@@ -286,11 +297,11 @@ export default function BarayaTeknologiLanding() {
         </section>
 
         {/* Produk & Ekosistem */}
-        <section id="produk" className="bg-white border-y border-slate-200/80 py-16 sm:py-20">
+        <section id="produk" className="bg-slate-50/80 border-y border-slate-200/80 py-16 sm:py-20">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
             <div className="text-center max-w-2xl mx-auto space-y-2">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold">
-                <Globe className="w-3.5 h-3.5" />
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-sky-700 text-xs font-bold">
+                <Globe className="w-3.5 h-3.5 text-orange-500" />
                 <span>Ekosistem Produk</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
@@ -307,7 +318,7 @@ export default function BarayaTeknologiLanding() {
                 return (
                   <div
                     key={prod.name}
-                    className="rounded-3xl bg-slate-50/70 border border-slate-200/90 hover:border-blue-300 hover:shadow-xl transition-all p-6 flex flex-col justify-between gap-6"
+                    className="rounded-3xl bg-white border border-slate-200/90 hover:border-sky-300 hover:shadow-xl transition-all p-6 flex flex-col justify-between gap-6"
                   >
                     <div className="space-y-4">
                       <div className="flex items-center justify-between gap-2">
@@ -323,7 +334,7 @@ export default function BarayaTeknologiLanding() {
 
                       <div>
                         <h3 className="text-lg font-black text-slate-900">{prod.name}</h3>
-                        <p className="text-xs font-bold text-blue-600 mt-0.5">{prod.tagline}</p>
+                        <p className="text-xs font-bold text-sky-600 mt-0.5">{prod.tagline}</p>
                       </div>
 
                       <p className="text-xs text-slate-600 leading-relaxed">{prod.description}</p>
@@ -331,7 +342,7 @@ export default function BarayaTeknologiLanding() {
                       <ul className="space-y-2 pt-1">
                         {prod.highlights.map((h) => (
                           <li key={h} className="flex items-start gap-2 text-xs text-slate-700 font-medium">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                            <CheckCircle2 className="w-3.5 h-3.5 text-orange-500 shrink-0 mt-0.5" />
                             <span>{h}</span>
                           </li>
                         ))}
@@ -342,7 +353,7 @@ export default function BarayaTeknologiLanding() {
                       href={prod.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-blue-700 text-white text-xs font-bold transition w-full"
+                      className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm transition w-full ${prod.btnClass}`}
                     >
                       <span>Kunjungi {prod.name}</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -357,8 +368,8 @@ export default function BarayaTeknologiLanding() {
         {/* Layanan */}
         <section id="layanan" className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 space-y-10">
           <div className="text-center max-w-2xl mx-auto space-y-2">
-            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-600">
-              <Cpu className="w-4 h-4" />
+            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-orange-600">
+              <Cpu className="w-4 h-4 text-sky-600" />
               <span>Kapabilitas &amp; Layanan</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
@@ -372,9 +383,9 @@ export default function BarayaTeknologiLanding() {
               return (
                 <div
                   key={svc.title}
-                  className="p-5 rounded-3xl bg-white border border-slate-200/90 shadow-2xs space-y-3"
+                  className="p-5 rounded-3xl bg-white border border-slate-200/90 hover:border-orange-300 hover:shadow-md transition shadow-2xs space-y-3"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center">
+                  <div className={`w-10 h-10 rounded-xl border flex items-center justify-center ${svc.iconBox}`}>
                     <Icon className="w-5 h-5" />
                   </div>
                   <h3 className="text-sm font-extrabold text-slate-900">{svc.title}</h3>
@@ -385,59 +396,59 @@ export default function BarayaTeknologiLanding() {
           </div>
         </section>
 
-        {/* Legalitas & Kontak */}
-        <section id="legalitas" className="bg-slate-900 text-white py-16 sm:py-20">
+        {/* Legalitas & Kontak (Light Theme with Blue & Orange Brand Surface) */}
+        <section id="legalitas" className="bg-gradient-to-br from-sky-50 via-white to-orange-50 border-t border-slate-200/80 py-16 sm:py-20">
           <div id="kontak" className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-6 space-y-4">
-              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-400">
-                <ShieldCheck className="w-4 h-4" />
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-sky-700">
+                <ShieldCheck className="w-4 h-4 text-orange-500" />
                 <span>Legalitas &amp; Identitas Resmi</span>
               </div>
-              <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
                 PT Baraya Teknologi Indonesia
               </h2>
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                 Badan usaha resmi penyedia perangkat lunak, managed cloud hosting, dan solusi teknologi informasi
                 pendidikan dengan dukungan dokumen elektronik yang sah sesuai UU ITE No. 11 Tahun 2008.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1">
+                <div className="p-4 rounded-2xl bg-white border border-sky-200/80 shadow-2xs space-y-1">
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">NPWP Perusahaan</div>
-                  <div className="text-sm font-mono font-bold text-white">0128484128409000</div>
+                  <div className="text-sm font-mono font-bold text-slate-900">0128484128409000</div>
                 </div>
-                <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1">
+                <div className="p-4 rounded-2xl bg-white border border-orange-200/80 shadow-2xs space-y-1">
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Status Layanan</div>
-                  <div className="text-sm font-bold text-emerald-400">Aktif • Dukungan SPJ / BOS</div>
+                  <div className="text-sm font-bold text-orange-600">Aktif • Dukungan SPJ / BOS</div>
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-6 rounded-3xl bg-white/5 border border-white/10 p-6 sm:p-7 space-y-4">
-              <h3 className="text-base font-extrabold text-white">Kantor &amp; Kontak Resmi</h3>
-              <div className="space-y-3 text-xs sm:text-sm text-slate-300">
+            <div className="lg:col-span-6 rounded-3xl bg-white border border-slate-200 p-6 sm:p-7 shadow-sm space-y-4">
+              <h3 className="text-base font-extrabold text-slate-900">Kantor &amp; Kontak Resmi</h3>
+              <div className="space-y-3 text-xs sm:text-sm text-slate-600">
                 <div className="flex items-start gap-3">
-                  <MapPin className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <MapPin className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
                   <span>Jl. Cibogo Girang, Plered, Kab. Purwakarta, Jawa Barat 41162</span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <Phone className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <Phone className="w-4 h-4 text-sky-600 shrink-0" />
                   <a
                     href="https://wa.me/6287779937341"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="hover:text-emerald-300 font-semibold transition"
+                    className="hover:text-sky-700 font-semibold text-slate-800 transition"
                   >
                     0877-7993-7341 (WhatsApp Support &amp; Kemitraan)
                   </a>
                 </div>
                 <div className="flex items-center gap-3">
-                  <Mail className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <Mail className="w-4 h-4 text-orange-500 shrink-0" />
                   <a
-                    href="mailto:billing@eduhosta.id"
-                    className="hover:text-emerald-300 font-semibold transition"
+                    href="mailto:info@barayateknologi.id"
+                    className="hover:text-orange-600 font-semibold text-slate-800 transition"
                   >
-                    billing@eduhosta.id
+                    info@barayateknologi.id
                   </a>
                 </div>
               </div>
@@ -447,7 +458,7 @@ export default function BarayaTeknologiLanding() {
                   href="https://wa.me/6287779937341?text=Halo%20PT%20Baraya%20Teknologi%20Indonesia%2C%20saya%20ingin%20berdiskusi%20tentang%20kerja%20sama."
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition"
+                  className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white text-xs font-bold shadow-sm transition"
                 >
                   <MessageCircle className="w-4 h-4" />
                   <span>Chat WhatsApp Resmi</span>
@@ -456,7 +467,7 @@ export default function BarayaTeknologiLanding() {
                   href="https://eduhosta.id"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold transition"
+                  className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 text-xs font-bold transition"
                 >
                   <span>Portal EduHosta</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -467,18 +478,21 @@ export default function BarayaTeknologiLanding() {
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="bg-slate-950 text-slate-400 border-t border-slate-800 py-6">
+      {/* Footer (Clean Light Theme) */}
+      <footer className="bg-white text-slate-500 border-t border-slate-200 py-6">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-          <span>&copy; {new Date().getFullYear()} PT Baraya Teknologi Indonesia. Seluruh hak cipta dilindungi.</span>
-          <div className="flex items-center gap-4">
-            <a href="https://absenta.id" target="_blank" rel="noopener noreferrer" className="hover:text-white transition">
+          <div className="flex items-center gap-2.5">
+            <img src="/baraya-logo.png" alt="PT Baraya Teknologi Indonesia" className="h-6 w-auto object-contain" />
+            <span>&copy; {new Date().getFullYear()} PT Baraya Teknologi Indonesia. Seluruh hak cipta dilindungi.</span>
+          </div>
+          <div className="flex items-center gap-4 font-semibold">
+            <a href="https://absenta.id" target="_blank" rel="noopener noreferrer" className="hover:text-sky-600 transition">
               Absenta
             </a>
-            <a href="https://eduhosta.id" target="_blank" rel="noopener noreferrer" className="hover:text-white transition">
+            <a href="https://eduhosta.id" target="_blank" rel="noopener noreferrer" className="hover:text-orange-600 transition">
               EduHosta
             </a>
-            <a href="https://api.absenta.id" target="_blank" rel="noopener noreferrer" className="hover:text-white transition">
+            <a href="https://api.absenta.id" target="_blank" rel="noopener noreferrer" className="hover:text-sky-600 transition">
               Client Portal
             </a>
           </div>
