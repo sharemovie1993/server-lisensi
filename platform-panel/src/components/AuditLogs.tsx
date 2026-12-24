@@ -1,6 +1,35 @@
 import React, { useState, useEffect } from 'react';
 import apiClient from '../api/apiClient';
-import { ShieldAlert, RefreshCw, FileText, CheckCircle2, Users, Search } from 'lucide-react';
+import { ShieldAlert, ShieldCheck, RefreshCw, FileText, CheckCircle2, Users, Search, Lock, Unlock, Server } from 'lucide-react';
+
+interface SecurityOverview {
+  fail2ban: {
+    supported: boolean;
+    active: boolean;
+    currentlyFailed: number;
+    totalFailed: number;
+    currentlyBanned: number;
+    totalBanned: number;
+    bannedIps: string[];
+    error: string | null;
+  };
+  activeLockouts: Array<{
+    bucketKey: string;
+    scope: 'ADMIN_CONSOLE' | 'PORTAL_MEMBER';
+    ipAddress: string;
+    target: string;
+    attempts: number;
+    remainingMinutes: number;
+    retryAfterSec: number;
+  }>;
+  securityEvents: AuditLog[];
+  summary: {
+    totalEvents: number;
+    totalLockoutEvents: number;
+    totalFailedEvents: number;
+    uniqueAttackerIps: number;
+  };
+}
 
 interface AuditLog {
   id: string;
@@ -173,10 +202,14 @@ const getHumanReadableAction = (action: string) => {
 };
 
 export default function AuditLogs() {
+  const [activeTab, setActiveTab] = useState<'all' | 'security'>('all');
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [products, setProducts] = useState<any[]>([]);
+  const [securityData, setSecurityData] = useState<SecurityOverview | null>(null);
   const [selectedProductId, setSelectedProductId] = useState<string>('all');
   const [loading, setLoading] = useState(false);
+  const [unbanningTarget, setUnbanningTarget] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   
   // New states for search and advanced filtering
   const [searchQuery, setSearchQuery] = useState('');
@@ -185,12 +218,14 @@ export default function AuditLogs() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [logsRes, productsRes] = await Promise.all([
+      const [logsRes, productsRes, secRes] = await Promise.all([
         apiClient.get('/api/admin/logs'),
-        apiClient.get('/api/admin/products')
+        apiClient.get('/api/admin/products'),
+        apiClient.get('/api/admin/security/overview').catch(() => ({ data: { data: null } })),
       ]);
       setLogs(logsRes.data?.data || logsRes.data || []);
       setProducts(productsRes.data?.data || []);
+      setSecurityData(secRes.data?.data || null);
     } catch (e) {
       console.error('Failed to load audit logs', e);
     } finally {
@@ -198,9 +233,37 @@ export default function AuditLogs() {
     }
   };
 
+  const handleUnban = async (type: 'fail2ban' | 'login_guard', target: string) => {
+    setUnbanningTarget(`${type}:${target}`);
+    setActionNotice(null);
+    try {
+      const res = await apiClient.post('/api/admin/security/unban', { type, target });
+      setActionNotice({ type: 'success', text: res.data?.message || 'Berhasil dibuka.' });
+      await loadData();
+    } catch (err: any) {
+      setActionNotice({
+        type: 'error',
+        text: err?.response?.data?.message || 'Gagal membuka blokir IP/akun.',
+      });
+    } finally {
+      setUnbanningTarget(null);
+    }
+  };
+
   useEffect(() => {
     loadData();
   }, []);
+
+  const isSecurityAction = (action: string) =>
+    action.startsWith('ADMIN_LOGIN_') ||
+    action.startsWith('PORTAL_LOGIN_') ||
+    action === 'VERIFY_FAILED_DEVICE_UNAUTHORIZED' ||
+    action === 'ACTIVATE_FAILED_NOT_FOUND' ||
+    action === 'REQUEST_UNKNOWN_PRODUCT_ID';
+
+  const securityLogsList = logs.filter((log) => isSecurityAction(log.action));
+  const activeBlockBadge =
+    (securityData?.fail2ban?.currentlyBanned || 0) + (securityData?.activeLockouts?.length || 0);
 
   const filteredLogs = logs.filter(log => {
     // 1. Filter by Product
@@ -218,9 +281,12 @@ export default function AuditLogs() {
         log.action === 'RECEIPT_UPLOAD_SUCCESS' ||
         log.action === 'WA_RESEND_LICENSE_SUCCESS' ||
         log.action === 'WA_LOCAL_FREE_ACTIVATION_SENT';
+    } else if (eventFilter === 'security') {
+      matchEvent = isSecurityAction(log.action);
     } else if (eventFilter === 'failed') {
       matchEvent = 
         log.action.includes('FAILED') || 
+        log.action.includes('LOCKED') ||
         log.action.includes('MISSING') ||
         log.action.includes('UNKNOWN') ||
         log.action.includes('MISMATCH');
@@ -255,6 +321,7 @@ export default function AuditLogs() {
 
   const failedCount = filteredLogs.filter(log => 
     log.action.includes('FAILED') || 
+    log.action.includes('LOCKED') ||
     log.action.includes('MISSING') ||
     log.action.includes('UNKNOWN') ||
     log.action.includes('MISMATCH')
@@ -264,19 +331,309 @@ export default function AuditLogs() {
 
   return (
     <div className="space-y-6 text-left">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
         <div>
-          <h2 className="text-white text-2xl font-bold">Log Audit Trail</h2>
-          <p className="text-slate-400 text-sm">Rekaman audit aktivitas check-in lisensi, validasi perangkat, dan tindakan administrasi.</p>
+          <h2 className="text-white text-2xl font-bold">Log Audit Trail & Security Center</h2>
+          <p className="text-slate-400 text-sm">Rekaman aktivitas lisensi, proteksi brute-force login, dan pemantauan blokir Fail2Ban SSH VPS.</p>
         </div>
-        <button
-          onClick={loadData}
-          className="p-2.5 bg-slate-800 border border-slate-700 hover:bg-slate-755 text-slate-300 rounded-xl transition"
-        >
-          <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
-        </button>
+        <div className="flex items-center gap-2.5">
+          <div className="inline-flex bg-slate-900 border border-slate-800 rounded-xl p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('all')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${
+                activeTab === 'all'
+                  ? 'bg-indigo-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Semua Log
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('security')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${
+                activeTab === 'security'
+                  ? 'bg-rose-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              Security Center
+              {activeBlockBadge > 0 && (
+                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  activeTab === 'security' ? 'bg-white/20 text-white' : 'bg-rose-500/20 text-rose-400'
+                }`}>
+                  {activeBlockBadge}
+                </span>
+              )}
+            </button>
+          </div>
+          <button
+            onClick={loadData}
+            className="p-2.5 bg-slate-800 border border-slate-700 hover:bg-slate-755 text-slate-300 rounded-xl transition"
+            title="Muat ulang data"
+          >
+            <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
       </div>
 
+      {actionNotice && (
+        <div className={`px-4 py-3 rounded-xl border text-sm font-medium flex items-center justify-between ${
+          actionNotice.type === 'success'
+            ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+            : 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+        }`}>
+          <span>{actionNotice.text}</span>
+          <button onClick={() => setActionNotice(null)} className="text-xs opacity-70 hover:opacity-100">Tutup</button>
+        </div>
+      )}
+
+      {activeTab === 'security' ? (
+        <div className="space-y-6">
+          {/* SECURITY KPI CARDS */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex items-center justify-between">
+              <div className="space-y-1">
+                <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">Fail2Ban SSH Aktif</span>
+                <div className="text-2xl font-black text-rose-400">
+                  {securityData?.fail2ban?.currentlyBanned ?? 0} IP
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Total diblokir: {securityData?.fail2ban?.totalBanned ?? 0} IP
+                </p>
+              </div>
+              <div className="w-12 h-12 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-400">
+                <Server className="w-6 h-6" />
+              </div>
+            </div>
+
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex items-center justify-between">
+              <div className="space-y-1">
+                <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">Lockout Login Aktif</span>
+                <div className="text-2xl font-black text-amber-400">
+                  {securityData?.activeLockouts?.length ?? 0}
+                </div>
+                <p className="text-[11px] text-slate-500">Beku sementara 15 menit</p>
+              </div>
+              <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-400">
+                <Lock className="w-6 h-6" />
+              </div>
+            </div>
+
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex items-center justify-between">
+              <div className="space-y-1">
+                <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">Insiden Keamanan</span>
+                <div className="text-2xl font-black text-white">
+                  {securityLogsList.length}
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Brute-force & akses ditolak
+                </p>
+              </div>
+              <div className="w-12 h-12 rounded-xl bg-indigo-500/10 flex items-center justify-center text-indigo-400">
+                <ShieldAlert className="w-6 h-6" />
+              </div>
+            </div>
+
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex items-center justify-between">
+              <div className="space-y-1">
+                <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">IP Penyerang Unik</span>
+                <div className="text-2xl font-black text-sky-400">
+                  {securityData?.summary?.uniqueAttackerIps ?? 0} IP
+                </div>
+                <p className="text-[11px] text-slate-500">Gabungan SSH & Aplikasi</p>
+              </div>
+              <div className="w-12 h-12 rounded-xl bg-sky-500/10 flex items-center justify-center text-sky-400">
+                <Users className="w-6 h-6" />
+              </div>
+            </div>
+          </div>
+
+          {/* LIVE PROTECTION PANELS */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* FAIL2BAN SSH PANEL */}
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-white font-bold text-base flex items-center gap-2">
+                    <Server className="w-4 h-4 text-rose-400" />
+                    Live Fail2Ban SSH (VPS Gateway)
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    IP publik yang otomatis diblokir setelah 3x gagal login SSH.
+                  </p>
+                </div>
+                <span className={`px-2.5 py-1 rounded-full text-xs font-bold border ${
+                  securityData?.fail2ban?.active
+                    ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'
+                    : 'text-slate-400 bg-slate-800 border-slate-700'
+                }`}>
+                  {securityData?.fail2ban?.active ? 'Aktif' : 'Tidak Aktif'}
+                </span>
+              </div>
+
+              {!securityData?.fail2ban?.supported ? (
+                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
+                  Pemantauan Fail2Ban hanya berjalan di lingkungan server Linux produksi.
+                </div>
+              ) : securityData.fail2ban.bannedIps.length === 0 ? (
+                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-emerald-400 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4" />
+                  Tidak ada IP SSH yang sedang diblokir saat ini.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  {securityData.fail2ban.bannedIps.map((ip) => (
+                    <div
+                      key={ip}
+                      className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800/80"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-2 h-2 rounded-full bg-rose-500" />
+                        <span className="font-mono text-sm text-rose-300 font-semibold">{ip}</span>
+                        <span className="text-[11px] text-slate-500">jail: sshd</span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={unbanningTarget === `fail2ban:${ip}`}
+                        onClick={() => handleUnban('fail2ban', ip)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 transition disabled:opacity-50"
+                      >
+                        <Unlock className="w-3 h-3" />
+                        {unbanningTarget === `fail2ban:${ip}` ? 'Membuka...' : 'Unban'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* ACTIVE APP LOCKOUTS PANEL */}
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-white font-bold text-base flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-amber-400" />
+                    Lockout Brute-Force Login Aktif
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    IP / akun yang sedang dibekukan 15 menit di Admin Console & Portal Klien.
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-xs font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20">
+                  {securityData?.activeLockouts?.length ?? 0} Aktif
+                </span>
+              </div>
+
+              {!securityData?.activeLockouts || securityData.activeLockouts.length === 0 ? (
+                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-emerald-400 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4" />
+                  Tidak ada akun atau IP yang sedang terkunci saat ini.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  {securityData.activeLockouts.map((item) => (
+                    <div
+                      key={item.bucketKey}
+                      className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800/80 gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs text-amber-300 font-semibold">{item.ipAddress}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">
+                            {item.scope === 'ADMIN_CONSOLE' ? 'ADMIN' : 'PORTAL'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                          Target: {item.target} • {item.attempts}x gagal • sisa ~{item.remainingMinutes} menit
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={unbanningTarget === `login_guard:${item.bucketKey}`}
+                        onClick={() => handleUnban('login_guard', item.bucketKey)}
+                        className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 transition disabled:opacity-50"
+                      >
+                        <Unlock className="w-3 h-3" />
+                        Buka Kunci
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* FILTERED SECURITY EVENTS TABLE */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-white font-bold text-sm">Riwayat Insiden Keamanan & Percobaan Serangan</h3>
+                <p className="text-xs text-slate-400">Hanya menampilkan percobaan brute-force login, pemblokiran, dan akses lisensi tidak sah.</p>
+              </div>
+              <span className="text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2.5 py-1 rounded-lg">
+                {securityLogsList.length} Insiden
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-800 bg-slate-950 text-slate-400 text-xs font-semibold uppercase tracking-wider">
+                    <th className="px-6 py-3.5">Waktu</th>
+                    <th className="px-6 py-3.5">Cakupan</th>
+                    <th className="px-6 py-3.5">Target / Detail</th>
+                    <th className="px-6 py-3.5">Jenis Insiden</th>
+                    <th className="px-6 py-3.5">IP Asli Penyerang</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800 text-slate-300 text-sm">
+                  {securityLogsList.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-6 py-10 text-center text-slate-500">
+                        Belum ada insiden serangan aplikasi yang tercatat.
+                      </td>
+                    </tr>
+                  ) : (
+                    securityLogsList.map((log) => {
+                      const info = getHumanReadableAction(log.action);
+                      return (
+                        <tr key={log.id} className="hover:bg-slate-800/40 transition">
+                          <td className="px-6 py-3.5 text-xs text-slate-400 whitespace-nowrap">
+                            {new Date(log.createdAt).toLocaleString('id-ID')}
+                          </td>
+                          <td className="px-6 py-3.5 text-xs font-bold text-slate-200">
+                            {log.productId}
+                          </td>
+                          <td className="px-6 py-3.5">
+                            <div className="text-xs font-semibold text-white">
+                              {log.license?.schoolName || log.licenseKey}
+                            </div>
+                            {log.license?.requestedSlug && (
+                              <div className="text-[11px] text-slate-400">{log.license.requestedSlug}</div>
+                            )}
+                          </td>
+                          <td className="px-6 py-3.5">
+                            <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold border ${info.color}`}>
+                              {info.label}
+                            </span>
+                          </td>
+                          <td className="px-6 py-3.5 font-mono text-xs text-rose-300">
+                            {log.ipAddress || '-'}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : (
+      <>
       {/* ANALYTICS CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Activity */}
@@ -348,6 +705,7 @@ export default function AuditLogs() {
                 className="w-full px-4 py-2.5 bg-slate-950 border border-slate-850 hover:border-slate-800 focus:border-indigo-500 focus:outline-none rounded-xl text-sm text-slate-300 font-medium cursor-pointer transition"
               >
                 <option value="all">⚡ Semua Aktivitas</option>
+                <option value="security">🛡️ Hanya Insiden Keamanan</option>
                 <option value="success">🟢 Hanya Berhasil/Sukses</option>
                 <option value="failed">🔴 Hanya Gagal/Ditolak</option>
                 <option value="ACTIVATE_RESTORED">🔄 Pemulihan Sesi (Restored)</option>
@@ -467,6 +825,8 @@ export default function AuditLogs() {
           </table>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

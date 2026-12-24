@@ -1,5 +1,6 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
+import net from 'net';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -10,7 +11,7 @@ import { getSetting } from '../../config/settings.service';
 import { checkExpirations } from '../../services/cron.service';
 import { waGateway } from '../../services/whatsapp.service';
 import { networkTelemetryService } from '../../services/network-telemetry.service';
-import { getSecurityAuditEvents } from '../../utils/login-guard';
+import { getSecurityAuditEvents, getActiveLoginLockouts, clearLoginFailures } from '../../utils/login-guard';
 
 export const registerSystemRoutes = (fastify: FastifyInstance) => {
   // GET /api/admin/logs (Get Audit Logs)
@@ -386,5 +387,124 @@ export const registerSystemRoutes = (fastify: FastifyInstance) => {
     } catch (err: any) {
       return reply.status(500).send({ success: false, message: 'Gagal memicu cron job: ' + err.message });
     }
+  });
+
+  // GET /api/admin/security/overview (Security Center: Live Fail2Ban SSH + Active App Lockouts + Security Audit)
+  fastify.get('/api/admin/security/overview', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    const fail2ban = {
+      supported: process.platform === 'linux',
+      active: false,
+      currentlyFailed: 0,
+      totalFailed: 0,
+      currentlyBanned: 0,
+      totalBanned: 0,
+      bannedIps: [] as string[],
+      error: null as string | null,
+    };
+
+    if (process.platform === 'linux') {
+      await new Promise<void>((resolve) => {
+        execFile('fail2ban-client', ['status', 'sshd'], { timeout: 5000 }, (err, stdout) => {
+          if (err || !stdout) {
+            fail2ban.error = err ? err.message : 'Fail2Ban sshd jail tidak merespons.';
+            return resolve();
+          }
+          fail2ban.active = true;
+          const grabNum = (pattern: RegExp) => {
+            const m = stdout.match(pattern);
+            return m ? parseInt(m[1], 10) || 0 : 0;
+          };
+          fail2ban.currentlyFailed = grabNum(/Currently failed:\s+(\d+)/i);
+          fail2ban.totalFailed = grabNum(/Total failed:\s+(\d+)/i);
+          fail2ban.currentlyBanned = grabNum(/Currently banned:\s+(\d+)/i);
+          fail2ban.totalBanned = grabNum(/Total banned:\s+(\d+)/i);
+
+          const ipMatch = stdout.match(/Banned IP list:\s*(.*)/i);
+          if (ipMatch && ipMatch[1]) {
+            fail2ban.bannedIps = ipMatch[1]
+              .trim()
+              .split(/\s+/)
+              .map((ip) => ip.trim())
+              .filter((ip) => net.isIP(ip) !== 0);
+          }
+          resolve();
+        });
+      });
+    }
+
+    try {
+      const [securityEvents] = await Promise.all([getSecurityAuditEvents()]);
+      const activeLockouts = getActiveLoginLockouts();
+      const totalLockoutEvents = securityEvents.filter((e) => e.action.includes('LOCKED')).length;
+      const totalFailedEvents = securityEvents.filter((e) => e.action.includes('FAILED')).length;
+      const uniqueAttackerIps = new Set([
+        ...securityEvents.map((e) => e.ipAddress).filter(Boolean),
+        ...fail2ban.bannedIps,
+      ]).size;
+
+      return reply.send({
+        success: true,
+        data: {
+          fail2ban,
+          activeLockouts,
+          securityEvents,
+          summary: {
+            totalEvents: securityEvents.length,
+            totalLockoutEvents,
+            totalFailedEvents,
+            uniqueAttackerIps,
+          },
+        },
+      });
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        message: 'Gagal memuat data Security Center: ' + err.message,
+      });
+    }
+  });
+
+  // POST /api/admin/security/unban (Unban Fail2Ban IP or unlock Login Guard bucket)
+  fastify.post('/api/admin/security/unban', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    const { type, target } = (request.body as { type?: string; target?: string }) || {};
+    const cleanTarget = String(target || '').trim();
+
+    if (!cleanTarget) {
+      return reply.status(400).send({ success: false, message: 'Target unban wajib diisi.' });
+    }
+
+    if (type === 'login_guard') {
+      clearLoginFailures(cleanTarget);
+      return reply.send({ success: true, message: `Kunci login untuk ${cleanTarget} berhasil dibuka.` });
+    }
+
+    if (type === 'fail2ban') {
+      if (process.platform !== 'linux') {
+        return reply.status(400).send({ success: false, message: 'Fail2Ban hanya tersedia di server Linux.' });
+      }
+      if (net.isIP(cleanTarget) === 0) {
+        return reply.status(400).send({ success: false, message: 'Format alamat IP tidak valid.' });
+      }
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          execFile('fail2ban-client', ['set', 'sshd', 'unbanip', cleanTarget], { timeout: 5000 }, (err) => {
+            if (err) return reject(err);
+            resolve();
+          });
+        });
+        return reply.send({ success: true, message: `IP ${cleanTarget} berhasil di-unban dari Fail2Ban SSH.` });
+      } catch (err: any) {
+        return reply.status(500).send({ success: false, message: 'Gagal unban IP di Fail2Ban: ' + err.message });
+      }
+    }
+
+    return reply.status(400).send({ success: false, message: 'Tipe unban tidak dikenal.' });
   });
 };

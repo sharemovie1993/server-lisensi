@@ -156,6 +156,55 @@ export function clearLoginFailures(bucketKey: string): void {
   attemptsMap.delete(bucketKey);
 }
 
+export interface ActiveLoginLockout {
+  bucketKey: string;
+  scope: 'ADMIN_CONSOLE' | 'PORTAL_MEMBER';
+  ipAddress: string;
+  target: string;
+  attempts: number;
+  remainingMinutes: number;
+  retryAfterSec: number;
+}
+
+export function getActiveLoginLockouts(): ActiveLoginLockout[] {
+  const now = Date.now();
+  const active: ActiveLoginLockout[] = [];
+
+  for (const [bucketKey, rec] of attemptsMap.entries()) {
+    if (rec.lockedUntil && rec.lockedUntil > now) {
+      const retryAfterSec = Math.ceil((rec.lockedUntil - now) / 1000);
+      const remainingMinutes = Math.max(1, Math.ceil(retryAfterSec / 60));
+      const isAdmin = bucketKey.startsWith('admin:');
+      let ipAddress = 'unknown';
+      let target = bucketKey;
+
+      if (isAdmin) {
+        ipAddress = bucketKey.slice('admin:'.length) || 'unknown';
+        target = 'Admin Console';
+      } else if (bucketKey.startsWith('portal:')) {
+        const rest = bucketKey.slice('portal:'.length);
+        const lastColon = rest.lastIndexOf(':');
+        if (lastColon > 0) {
+          ipAddress = rest.slice(0, lastColon);
+          target = rest.slice(lastColon + 1);
+        }
+      }
+
+      active.push({
+        bucketKey,
+        scope: isAdmin ? 'ADMIN_CONSOLE' : 'PORTAL_MEMBER',
+        ipAddress,
+        target,
+        attempts: rec.count,
+        remainingMinutes,
+        retryAfterSec,
+      });
+    }
+  }
+
+  return active.sort((a, b) => b.retryAfterSec - a.retryAfterSec);
+}
+
 // ── Security Audit Log Store (Persisted via SystemSetting + Memory Cache) ─────
 let auditCache: SecurityAuditLogEntry[] | null = null;
 let persistChain: Promise<void> = Promise.resolve();
