@@ -222,6 +222,12 @@ const getHumanReadableAction = (action: string) => {
         desc: 'Kombinasi IP & email dibekukan selama 15 menit setelah 5x login gagal.',
         color: 'text-rose-400 bg-rose-500/15 border-rose-500/30'
       };
+    case 'TENANT_LOGIN_LOCKED':
+      return {
+        label: 'Brute-Force Login Sekolah (15m)',
+        desc: 'Percobaan login gagal berulang (6x) di server Absenta sekolah diblokir otomatis 15 menit.',
+        color: 'text-rose-400 bg-rose-500/15 border-rose-500/30'
+      };
     default:
       return {
         label: action,
@@ -317,6 +323,7 @@ export default function AuditLogs() {
   const isSecurityAction = (action: string) =>
     action.startsWith('ADMIN_LOGIN_') ||
     action.startsWith('PORTAL_LOGIN_') ||
+    action.startsWith('TENANT_') ||
     action === 'VERIFY_FAILED_DEVICE_UNAUTHORIZED' ||
     action === 'ACTIVATE_FAILED_NOT_FOUND' ||
     action === 'REQUEST_UNKNOWN_PRODUCT_ID';

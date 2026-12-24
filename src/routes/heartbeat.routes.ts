@@ -2,6 +2,7 @@ import { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } fro
 import { PrismaClient } from '@prisma/client';
 import { apiKeyHandshakeMiddleware } from '../middlewares/api-key-handshake.middleware';
 import { calculateTenantRisk } from '../modules/risk/services/risk.service';
+import { recordSecurityAuditEvent } from '../utils/login-guard';
 
 const prisma = new PrismaClient();
 
@@ -442,4 +443,46 @@ export const heartbeatRoutes: FastifyPluginAsync = async (fastify: FastifyInstan
       return reply.status(500).send({ success: false, message: 'Failed to process heartbeat: ' + err.message });
     }
   });
+
+  // POST /api/platform/security-event (Receive brute-force lockout telemetry from Absenta tenant servers)
+  fastify.post(
+    '/api/platform/security-event',
+    { preHandler: apiKeyHandshakeMiddleware },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const license = (request as any).license;
+        const body = (request.body as {
+          ipAddress?: string;
+          target?: string;
+          domain?: string;
+          schoolName?: string;
+          attempts?: number;
+          detail?: string;
+        }) || {};
+
+        const cleanIp = String(body.ipAddress || request.ip || 'unknown').slice(0, 64);
+        const cleanTarget = String(body.target || 'unknown').slice(0, 120);
+        const cleanDomain = String(body.domain || license?.requestedSlug || '').slice(0, 120);
+        const cleanSchool = String(body.schoolName || license?.schoolName || cleanDomain || 'Tenant Absenta').slice(0, 140);
+        const attempts = Math.max(1, Number(body.attempts) || 6);
+        const detail =
+          String(body.detail || '').slice(0, 180) ||
+          `${cleanDomain ? `${cleanDomain} • ` : ''}Akun ${cleanTarget} terkunci 15m (${attempts}x gagal)`;
+
+        recordSecurityAuditEvent({
+          action: 'TENANT_LOGIN_LOCKED',
+          ipAddress: cleanIp,
+          target: cleanTarget,
+          scope: 'TENANT_ABSENTA',
+          schoolName: cleanSchool,
+          detail,
+        });
+
+        return reply.send({ success: true });
+      } catch (err: any) {
+        fastify.log.error('[Tenant Security Event Error]', err?.message || err);
+        return reply.status(500).send({ success: false, message: 'Gagal mencatat insiden keamanan tenant.' });
+      }
+    }
+  );
 };

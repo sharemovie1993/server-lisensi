@@ -14,7 +14,8 @@ export type SecurityAuditAction =
   | 'ADMIN_LOGIN_FAILED_2FA'
   | 'ADMIN_LOGIN_LOCKED'
   | 'PORTAL_LOGIN_FAILED'
-  | 'PORTAL_LOGIN_LOCKED';
+  | 'PORTAL_LOGIN_LOCKED'
+  | 'TENANT_LOGIN_LOCKED';
 
 interface LoginAttemptRecord {
   count: number;
@@ -233,7 +234,8 @@ export function recordSecurityAuditEvent(params: {
   action: SecurityAuditAction;
   ipAddress: string;
   target: string;
-  scope: 'ADMIN_CONSOLE' | 'PORTAL_MEMBER';
+  scope: 'ADMIN_CONSOLE' | 'PORTAL_MEMBER' | 'TENANT_ABSENTA';
+  schoolName?: string;
   detail?: string;
 }): void {
   const entry: SecurityAuditLogEntry = {
@@ -245,9 +247,12 @@ export function recordSecurityAuditEvent(params: {
     createdAt: new Date().toISOString(),
     license: {
       schoolName:
-        params.scope === 'ADMIN_CONSOLE'
+        params.schoolName ||
+        (params.scope === 'ADMIN_CONSOLE'
           ? 'Admin Console (Server Lisensi)'
-          : `Portal Klien (${params.target})`,
+          : params.scope === 'TENANT_ABSENTA'
+          ? `Sekolah Tenant (${params.target})`
+          : `Portal Klien (${params.target})`),
       requestedSlug: params.detail || null,
       activeOs: null,
       activeHostname: null,
