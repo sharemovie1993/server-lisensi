@@ -44,6 +44,8 @@ const PRODUCTS = [
     name: 'EDUHOSTA',
     tagline: 'Managed School Web Hosting & Domain .sch.id',
     url: 'https://eduhosta.id',
+    secondaryUrl: 'https://smkn1plered.sch.id',
+    secondaryLabel: 'smkn1plered.sch.id',
     badge: 'Managed Cloud Infrastructure',
     accent: 'from-orange-500 to-amber-600',
     badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
