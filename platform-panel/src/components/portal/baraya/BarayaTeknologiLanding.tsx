@@ -25,6 +25,8 @@ const PRODUCTS = [
     name: 'ABSENTA',
     tagline: 'Ekosistem Digitalisasi Sekolah Terpadu',
     url: 'https://absenta.id',
+    secondaryUrl: 'https://demo.absenta.id',
+    secondaryLabel: 'Live Demo',
     badge: 'Flagship EdTech SaaS',
     accent: 'from-sky-600 to-blue-700',
     badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
@@ -349,15 +351,28 @@ export default function BarayaTeknologiLanding() {
                       </ul>
                     </div>
 
-                    <a
-                      href={prod.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm transition w-full ${prod.btnClass}`}
-                    >
-                      <span>Kunjungi {prod.name}</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={prod.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex flex-1 items-center justify-center gap-1.5 min-h-[42px] px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm transition ${prod.btnClass}`}
+                      >
+                        <span>Kunjungi {prod.name}</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                      {'secondaryUrl' in prod && prod.secondaryUrl && (
+                        <a
+                          href={prod.secondaryUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 py-2.5 rounded-xl text-xs font-bold bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 transition shrink-0"
+                        >
+                          <span>{prod.secondaryLabel}</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </div>
                   </div>
                 );
               })}
