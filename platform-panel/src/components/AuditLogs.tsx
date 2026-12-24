@@ -133,6 +133,36 @@ const getHumanReadableAction = (action: string) => {
         desc: 'Paket langganan yang dipilih tidak cocok dengan produk.',
         color: 'text-amber-450 bg-amber-500/10 border-amber-500/15'
       };
+    case 'ADMIN_LOGIN_FAILED_PIN':
+      return {
+        label: 'Login Admin Gagal (PIN Salah)',
+        desc: 'Percobaan masuk Admin Console ditolak karena PIN tidak valid.',
+        color: 'text-amber-400 bg-amber-500/10 border-amber-500/20'
+      };
+    case 'ADMIN_LOGIN_FAILED_2FA':
+      return {
+        label: 'Login Admin Gagal (2FA Salah)',
+        desc: 'Percobaan masuk Admin Console ditolak karena kode OTP/2FA tidak valid.',
+        color: 'text-amber-400 bg-amber-500/10 border-amber-500/20'
+      };
+    case 'ADMIN_LOGIN_LOCKED':
+      return {
+        label: 'Brute-Force Admin Diblokir (15m)',
+        desc: 'IP dibekukan otomatis selama 15 menit setelah 5x percobaan login Admin gagal.',
+        color: 'text-rose-400 bg-rose-500/15 border-rose-500/30'
+      };
+    case 'PORTAL_LOGIN_FAILED':
+      return {
+        label: 'Login Portal Klien Gagal',
+        desc: 'Percobaan masuk Portal Klien ditolak karena email atau kata sandi salah.',
+        color: 'text-amber-400 bg-amber-500/10 border-amber-500/20'
+      };
+    case 'PORTAL_LOGIN_LOCKED':
+      return {
+        label: 'Brute-Force Portal Diblokir (15m)',
+        desc: 'Kombinasi IP & email dibekukan selama 15 menit setelah 5x login gagal.',
+        color: 'text-rose-400 bg-rose-500/15 border-rose-500/30'
+      };
     default:
       return {
         label: action,

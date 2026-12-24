@@ -6,6 +6,13 @@ import { waGateway } from '../../services/whatsapp.service';
 import { logLicenseActivity } from '../../utils/logger';
 import { registerWebhostPortalRoutes } from './webhost.routes';
 import { hashPortalPassword, verifyPortalPassword } from '../../utils/portal-auth';
+import {
+  getClientIp,
+  checkLoginLockout,
+  recordLoginFailure,
+  clearLoginFailures,
+  recordSecurityAuditEvent,
+} from '../../utils/login-guard';
 
 const PORTAL_JWT_SECRET = process.env.JWT_SECRET || 'portal_secret_key_2026';
 
@@ -196,6 +203,17 @@ export const registerPortalRoutes: FastifyPluginAsync = async (fastify: FastifyI
 
     const cleanEmail = email.trim().toLowerCase();
     const cleanPassword = password.trim();
+    const clientIp = getClientIp(request);
+    const bucketKey = `portal:${clientIp}:${cleanEmail}`;
+
+    const lock = checkLoginLockout(bucketKey);
+    if (lock.blocked) {
+      reply.header('Retry-After', String(lock.retryAfterSec));
+      return reply.status(429).send({
+        success: false,
+        message: `Terlalu banyak percobaan login gagal. Silakan coba lagi dalam ${lock.remainingMinutes} menit.`,
+      });
+    }
 
     try {
       const member = await prisma.memberUser.findUnique({
@@ -203,8 +221,32 @@ export const registerPortalRoutes: FastifyPluginAsync = async (fastify: FastifyI
       });
 
       if (!member || !verifyPortalPassword(cleanPassword, member.passwordHash)) {
-        return reply.status(401).send({ success: false, message: 'Email atau kata sandi tidak sesuai.' });
+        const fail = recordLoginFailure(bucketKey);
+        recordSecurityAuditEvent({
+          action: fail.lockedNow ? 'PORTAL_LOGIN_LOCKED' : 'PORTAL_LOGIN_FAILED',
+          ipAddress: clientIp,
+          target: cleanEmail,
+          scope: 'PORTAL_MEMBER',
+          detail: fail.lockedNow
+            ? `Terkunci ${fail.remainingMinutes}m (${fail.attempts}x gagal)`
+            : `Percobaan gagal ke-${fail.attempts}`,
+        });
+
+        if (fail.lockedNow) {
+          reply.header('Retry-After', String(fail.remainingMinutes * 60));
+          return reply.status(429).send({
+            success: false,
+            message: `Terlalu banyak percobaan login gagal. Akun dibekukan sementara selama ${fail.remainingMinutes} menit.`,
+          });
+        }
+
+        return reply.status(401).send({
+          success: false,
+          message: `Email atau kata sandi tidak sesuai. (Sisa percobaan: ${fail.remainingAttempts})`,
+        });
       }
+
+      clearLoginFailures(bucketKey);
 
       const token = jwt.sign(
         { memberId: member.id, email: member.email, role: member.role },

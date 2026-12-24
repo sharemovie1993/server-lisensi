@@ -10,6 +10,7 @@ import { getSetting } from '../../config/settings.service';
 import { checkExpirations } from '../../services/cron.service';
 import { waGateway } from '../../services/whatsapp.service';
 import { networkTelemetryService } from '../../services/network-telemetry.service';
+import { getSecurityAuditEvents } from '../../utils/login-guard';
 
 export const registerSystemRoutes = (fastify: FastifyInstance) => {
   // GET /api/admin/logs (Get Audit Logs)
@@ -18,21 +19,29 @@ export const registerSystemRoutes = (fastify: FastifyInstance) => {
     if (reply.sent) return;
 
     try {
-      const list = await prisma.activityLog.findMany({
-        orderBy: { createdAt: 'desc' },
-        take: 300,
-        include: {
-          license: {
-            select: {
-              schoolName: true,
-              requestedSlug: true,
-              activeOs: true,
-              activeHostname: true
+      const [activityList, securityList] = await Promise.all([
+        prisma.activityLog.findMany({
+          orderBy: { createdAt: 'desc' },
+          take: 300,
+          include: {
+            license: {
+              select: {
+                schoolName: true,
+                requestedSlug: true,
+                activeOs: true,
+                activeHostname: true
+              }
             }
           }
-        }
-      });
-      return reply.send({ success: true, data: list });
+        }),
+        getSecurityAuditEvents(),
+      ]);
+
+      const merged = [...securityList, ...activityList]
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 300);
+
+      return reply.send({ success: true, data: merged });
     } catch (err: any) {
       return reply.status(500).send({ success: false, message: 'Gagal mengambil riwayat logs.' });
     }
