@@ -5,7 +5,7 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 const MAIN_DOMAIN = process.env.MAIN_DOMAIN || 'absenta.id';
-const BRAND_DOMAINS = (process.env.BRAND_DOMAINS || 'eduhosta.id')
+const BRAND_DOMAINS = (process.env.BRAND_DOMAINS || 'eduhosta.id,barayateknologi.id')
   .split(',')
   .map(d => d.trim().toLowerCase().replace(/^www\./, ''))
   .filter(Boolean);

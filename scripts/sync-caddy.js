@@ -15,7 +15,7 @@ if (!MAIN_DOMAIN) {
   console.log("CRITICAL ERROR: MAIN_DOMAIN is not defined in .env");
   process.exit(1);
 }
-const BRAND_DOMAINS = (process.env.BRAND_DOMAINS || 'eduhosta.id')
+const BRAND_DOMAINS = (process.env.BRAND_DOMAINS || 'eduhosta.id,barayateknologi.id')
   .split(',')
   .map(d => d.trim().toLowerCase().replace(/^www\./, ''))
   .filter(Boolean);
