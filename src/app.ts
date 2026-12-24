@@ -97,17 +97,16 @@ export function buildApp(): FastifyInstance {
           `<meta property="og:site_name" content="PT Baraya Teknologi Indonesia" />`,
           `<meta property="og:title" content="${ogTitle}" />`,
           `<meta property="og:description" content="${ogDesc}" />`,
-          `<meta property="og:image" content="https://barayateknologi.id/logo.png" />`,
+          `<meta property="og:image" content="https://barayateknologi.id/baraya-logo.png" />`,
           `<meta name="twitter:card" content="summary_large_image" />`,
           `<meta name="twitter:title" content="${ogTitle}" />`,
           `<meta name="twitter:description" content="${ogDesc}" />`,
-          `<meta name="twitter:image" content="https://barayateknologi.id/logo.png" />`,
+          `<meta name="twitter:image" content="https://barayateknologi.id/baraya-logo.png" />`,
         ].join('\n    ');
 
-        const html = cachedIndexHtml.replace(
-          /<title>[\s\S]*?<\/title>/i,
-          `<title>${ogTitle}</title>\n    ${ogTags}`
-        );
+        const html = cachedIndexHtml
+          .replace(/<title>[\s\S]*?<\/title>/i, `<title>${ogTitle}</title>\n    ${ogTags}`)
+          .replace(/href="\/favicon\.svg"/i, 'type="image/png" href="/baraya-logo.png"');
         return reply.type('text/html; charset=utf-8').send(html);
       }
       return reply.type('text/html; charset=utf-8').send(cachedIndexHtml);

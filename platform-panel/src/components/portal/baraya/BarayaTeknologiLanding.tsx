@@ -108,20 +108,17 @@ export default function BarayaTeknologiLanding() {
       {/* Sticky Navbar */}
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <a href="/" className="flex items-center gap-2.5 min-w-0">
+          <a href="/" className="flex items-center gap-3 min-w-0">
             <img
-              src="/logo.png"
+              src="/baraya-logo.png"
               alt="PT Baraya Teknologi Indonesia"
-              className="h-9 w-9 rounded-xl object-contain bg-slate-900 p-1 shrink-0"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = 'none';
-              }}
+              className="h-11 w-auto object-contain shrink-0"
             />
-            <div className="min-w-0">
+            <div className="min-w-0 hidden sm:block">
               <div className="text-sm font-black tracking-tight text-slate-900 truncate">
                 BARAYA TEKNOLOGI
               </div>
-              <div className="text-[10px] font-semibold text-slate-500 truncate">
+              <div className="text-[10px] font-bold text-orange-600 truncate">
                 PT Baraya Teknologi Indonesia
               </div>
             </div>
@@ -166,19 +163,20 @@ export default function BarayaTeknologiLanding() {
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-32 -left-32 w-96 h-96 rounded-full bg-emerald-500/15 blur-3xl"
+            className="pointer-events-none absolute -bottom-32 -left-32 w-96 h-96 rounded-full bg-orange-500/15 blur-3xl"
           />
 
           <div className="relative max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-24 space-y-12">
-            <div className="max-w-3xl space-y-6">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-blue-200">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-8 space-y-6">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-sky-200">
+                <Sparkles className="w-3.5 h-3.5 text-orange-400" />
                 <span>Perusahaan Teknologi Pendidikan &amp; Infrastruktur Cloud Indonesia</span>
               </div>
 
               <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-[1.12] text-white">
                 Membangun Ekosistem Digital Sekolah yang{' '}
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-400 to-orange-400">
                   Terintegrasi, Andal &amp; Siap Masa Depan
                 </span>
               </h1>
@@ -210,6 +208,17 @@ export default function BarayaTeknologiLanding() {
                   <span>Konsultasi via WhatsApp</span>
                 </a>
               </div>
+            </div>
+
+            <div className="lg:col-span-4 hidden lg:flex justify-center">
+              <div className="w-60 h-60 rounded-3xl bg-white p-6 shadow-2xl shadow-black/40 border border-white/20 flex items-center justify-center">
+                <img
+                  src="/baraya-logo.png"
+                  alt="Logo Resmi PT Baraya Teknologi Indonesia"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            </div>
             </div>
 
             {/* 4 Pilar Angka / Keunggulan */}
