@@ -1,6 +1,30 @@
 import React, { useState, useEffect } from 'react';
 import apiClient from '../api/apiClient';
-import { ShieldAlert, ShieldCheck, RefreshCw, FileText, CheckCircle2, Users, Search, Lock, Unlock, Server } from 'lucide-react';
+import { ShieldAlert, ShieldCheck, RefreshCw, FileText, CheckCircle2, Users, Search, Lock, Unlock, Server, Cloud, KeyRound } from 'lucide-react';
+
+interface CloudflareSecurityOverview {
+  configured: boolean;
+  tokenSource: 'database' | 'env' | 'none';
+  fetchedAt: string | null;
+  zones: Array<{ id: string; name: string; blockedCount: number }>;
+  totalEvents24h: number;
+  events: Array<{
+    rayName: string;
+    datetime: string;
+    action: string;
+    host: string;
+    method: string;
+    path: string;
+    country: string;
+    ip: string;
+    asnDescription: string;
+    source: string;
+    description: string;
+    userAgent: string;
+    zoneName: string;
+  }>;
+  error: string | null;
+}
 
 interface SecurityOverview {
   fail2ban: {
@@ -206,6 +230,11 @@ export default function AuditLogs() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [securityData, setSecurityData] = useState<SecurityOverview | null>(null);
+  const [cfSecurity, setCfSecurity] = useState<CloudflareSecurityOverview | null>(null);
+  const [selectedCfZone, setSelectedCfZone] = useState<string>('all');
+  const [showCfConfig, setShowCfConfig] = useState(false);
+  const [cfTokenInput, setCfTokenInput] = useState('');
+  const [savingCfToken, setSavingCfToken] = useState(false);
   const [selectedProductId, setSelectedProductId] = useState<string>('all');
   const [loading, setLoading] = useState(false);
   const [unbanningTarget, setUnbanningTarget] = useState<string | null>(null);
@@ -215,21 +244,45 @@ export default function AuditLogs() {
   const [searchQuery, setSearchQuery] = useState('');
   const [eventFilter, setEventFilter] = useState('all');
 
-  const loadData = async () => {
+  const loadData = async (forceRefreshCf = false) => {
     setLoading(true);
     try {
-      const [logsRes, productsRes, secRes] = await Promise.all([
+      const [logsRes, productsRes, secRes, cfRes] = await Promise.all([
         apiClient.get('/api/admin/logs'),
         apiClient.get('/api/admin/products'),
         apiClient.get('/api/admin/security/overview').catch(() => ({ data: { data: null } })),
+        apiClient.get(`/api/admin/security/cloudflare${forceRefreshCf ? '?refresh=1' : ''}`).catch(() => ({ data: { data: null } })),
       ]);
       setLogs(logsRes.data?.data || logsRes.data || []);
       setProducts(productsRes.data?.data || []);
       setSecurityData(secRes.data?.data || null);
+      setCfSecurity(cfRes.data?.data || null);
     } catch (e) {
       console.error('Failed to load audit logs', e);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveCfToken = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingCfToken(true);
+    setActionNotice(null);
+    try {
+      const res = await apiClient.post('/api/admin/security/cloudflare/config', {
+        apiToken: cfTokenInput.trim(),
+      });
+      setActionNotice({ type: 'success', text: res.data?.message || 'Token Cloudflare berhasil disimpan.' });
+      setCfTokenInput('');
+      setShowCfConfig(false);
+      await loadData(true);
+    } catch (err: any) {
+      setActionNotice({
+        type: 'error',
+        text: err?.response?.data?.message || 'Gagal menyimpan token Cloudflare.',
+      });
+    } finally {
+      setSavingCfToken(false);
     }
   };
 
@@ -371,7 +424,7 @@ export default function AuditLogs() {
             </button>
           </div>
           <button
-            onClick={loadData}
+            onClick={() => loadData(true)}
             className="p-2.5 bg-slate-800 border border-slate-700 hover:bg-slate-755 text-slate-300 rounded-xl transition"
             title="Muat ulang data"
           >
@@ -565,6 +618,181 @@ export default function AuditLogs() {
                 </div>
               )}
             </div>
+          </div>
+
+          {/* CLOUDFLARE WAF SECURITY EVENTS PANEL */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <h3 className="text-white font-bold text-base flex items-center gap-2">
+                  <Cloud className="w-4 h-4 text-orange-400" />
+                  Cloudflare WAF Security Events (24 Jam Terakhir)
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Pemantauan otomatis bot scanner, exploit, & blokir WAF di seluruh domain Cloudflare Anda.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {cfSecurity?.configured && !cfSecurity.error ? (
+                  <span className="px-2.5 py-1 rounded-full text-xs font-bold text-orange-300 bg-orange-500/10 border border-orange-500/20">
+                    Terhubung • {cfSecurity.zones.length} Domain ({cfSecurity.totalEvents24h} Blokir)
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-full text-xs font-bold text-slate-400 bg-slate-800 border border-slate-700">
+                    {cfSecurity?.configured ? 'Perlu Izin Token' : 'Belum Dikonfigurasi'}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowCfConfig((prev) => !prev)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-orange-400" />
+                  {showCfConfig ? 'Tutup' : 'Token API'}
+                </button>
+              </div>
+            </div>
+
+            {showCfConfig && (
+              <form onSubmit={handleSaveCfToken} className="px-6 py-4 bg-slate-950/80 border-b border-slate-800 space-y-3">
+                <div className="text-xs text-slate-300 space-y-1">
+                  <p className="font-semibold text-orange-300">Cara membuat Cloudflare API Token (Read-Only, Aman):</p>
+                  <p className="text-slate-400">
+                    Buka Cloudflare Dashboard → <span className="text-slate-200">My Profile → API Tokens → Create Custom Token</span>, lalu beri 2 izin saja:
+                    <span className="text-emerald-300 font-mono"> Zone : Zone : Read</span> dan
+                    <span className="text-emerald-300 font-mono"> Zone : Analytics : Read</span> untuk <span className="text-slate-200">All zones</span>.
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    type="password"
+                    value={cfTokenInput}
+                    onChange={(e) => setCfTokenInput(e.target.value)}
+                    placeholder="Tempel Cloudflare API Token di sini (kosongkan lalu simpan untuk menghapus)..."
+                    className="flex-1 px-3.5 py-2 bg-slate-900 border border-slate-700 focus:border-orange-500 focus:outline-none rounded-xl text-xs text-white font-mono"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingCfToken}
+                    className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold transition disabled:opacity-50"
+                  >
+                    {savingCfToken ? 'Memverifikasi...' : 'Verifikasi & Simpan'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {cfSecurity?.error && (
+              <div className="px-6 py-3 bg-amber-500/10 border-b border-amber-500/20 text-xs text-amber-300">
+                {cfSecurity.error}
+              </div>
+            )}
+
+            {!cfSecurity?.configured ? (
+              <div className="px-6 py-8 text-center space-y-2">
+                <p className="text-sm text-slate-300 font-medium">Integrasi Cloudflare WAF belum dihubungkan.</p>
+                <p className="text-xs text-slate-500 max-w-lg mx-auto">
+                  Klik tombol <span className="text-orange-300 font-semibold">Token API</span> di kanan atas untuk memasukkan Cloudflare API Token (read-only) agar seluruh serangan pada <span className="font-mono text-slate-400">smkn1plered.sch.id</span>, <span className="font-mono text-slate-400">absenta.id</span>, <span className="font-mono text-slate-400">eduhosta.id</span>, dan <span className="font-mono text-slate-400">barayateknologi.id</span> tampil otomatis di sini.
+                </p>
+              </div>
+            ) : (
+              <>
+                {cfSecurity.zones.length > 0 && (
+                  <div className="px-6 py-3 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCfZone('all')}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                        selectedCfZone === 'all'
+                          ? 'bg-orange-600 text-white'
+                          : 'bg-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Semua Domain ({cfSecurity.totalEvents24h})
+                    </button>
+                    {cfSecurity.zones.map((z) => (
+                      <button
+                        key={z.id}
+                        type="button"
+                        onClick={() => setSelectedCfZone(z.name)}
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                          selectedCfZone === z.name
+                            ? 'bg-orange-600 text-white'
+                            : 'bg-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {z.name} ({z.blockedCount})
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-800 bg-slate-950 text-slate-400 text-xs font-semibold uppercase tracking-wider">
+                        <th className="px-6 py-3">Waktu</th>
+                        <th className="px-6 py-3">Host & Path</th>
+                        <th className="px-6 py-3">Rule / Bentuk Serangan</th>
+                        <th className="px-6 py-3">Aksi</th>
+                        <th className="px-6 py-3">IP & Negara / ASN</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800 text-slate-300 text-sm">
+                      {(() => {
+                        const visibleCfEvents = cfSecurity.events.filter(
+                          (ev) => selectedCfZone === 'all' || ev.zoneName === selectedCfZone
+                        );
+                        if (visibleCfEvents.length === 0) {
+                          return (
+                            <tr>
+                              <td colSpan={5} className="px-6 py-8 text-center text-xs text-slate-500">
+                                Tidak ada serangan yang tercatat di Cloudflare dalam 24 jam terakhir untuk filter ini.
+                              </td>
+                            </tr>
+                          );
+                        }
+                        return visibleCfEvents.map((ev) => (
+                          <tr key={`${ev.rayName}-${ev.datetime}`} className="hover:bg-slate-800/40 transition">
+                            <td className="px-6 py-3 text-xs text-slate-400 whitespace-nowrap">
+                              {new Date(ev.datetime).toLocaleString('id-ID')}
+                            </td>
+                            <td className="px-6 py-3 max-w-xs">
+                              <div className="text-xs font-bold text-white truncate">{ev.host}</div>
+                              <div className="text-[11px] font-mono text-slate-400 truncate" title={ev.path}>
+                                <span className="text-orange-300 mr-1">{ev.method}</span>
+                                {ev.path}
+                              </div>
+                            </td>
+                            <td className="px-6 py-3 max-w-xs">
+                              <div className="text-xs font-semibold text-amber-300 truncate" title={ev.description || ev.source}>
+                                {ev.description || (ev.source === 'bic' ? 'Browser Integrity Check (Header Palsu)' : ev.source || 'WAF Managed Rule')}
+                              </div>
+                              <div className="text-[10px] text-slate-500 font-mono truncate">{ev.source}</div>
+                            </td>
+                            <td className="px-6 py-3">
+                              <span className={`inline-flex px-2 py-0.5 rounded-md text-[11px] font-bold uppercase border ${
+                                ev.action.toLowerCase().includes('block')
+                                  ? 'text-rose-400 bg-rose-500/10 border-rose-500/25'
+                                  : 'text-amber-400 bg-amber-500/10 border-amber-500/25'
+                              }`}>
+                                {ev.action}
+                              </span>
+                            </td>
+                            <td className="px-6 py-3">
+                              <div className="font-mono text-xs text-rose-300">{ev.ip}</div>
+                              <div className="text-[11px] text-slate-400 truncate max-w-[200px]">
+                                {ev.country}{ev.asnDescription ? ` • ${ev.asnDescription}` : ''}
+                              </div>
+                            </td>
+                          </tr>
+                        ));
+                      })()}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
 
           {/* FILTERED SECURITY EVENTS TABLE */}

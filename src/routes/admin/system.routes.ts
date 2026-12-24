@@ -12,6 +12,7 @@ import { checkExpirations } from '../../services/cron.service';
 import { waGateway } from '../../services/whatsapp.service';
 import { networkTelemetryService } from '../../services/network-telemetry.service';
 import { getSecurityAuditEvents, getActiveLoginLockouts, clearLoginFailures } from '../../utils/login-guard';
+import { getCloudflareSecurityOverview, saveCloudflareSecurityToken } from '../../services/cloudflare-security.service';
 
 export const registerSystemRoutes = (fastify: FastifyInstance) => {
   // GET /api/admin/logs (Get Audit Logs)
@@ -506,5 +507,44 @@ export const registerSystemRoutes = (fastify: FastifyInstance) => {
     }
 
     return reply.status(400).send({ success: false, message: 'Tipe unban tidak dikenal.' });
+  });
+
+  // GET /api/admin/security/cloudflare (Cloudflare WAF Security Events 24h across all zones)
+  fastify.get('/api/admin/security/cloudflare', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    const query = request.query as { refresh?: string };
+    const forceRefresh = query?.refresh === '1' || query?.refresh === 'true';
+
+    try {
+      const data = await getCloudflareSecurityOverview(forceRefresh);
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        message: 'Gagal memuat data Cloudflare WAF: ' + err.message,
+      });
+    }
+  });
+
+  // POST /api/admin/security/cloudflare/config (Save & validate Cloudflare Security API Token)
+  fastify.post('/api/admin/security/cloudflare/config', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    const { apiToken } = (request.body as { apiToken?: string }) || {};
+    try {
+      const result = await saveCloudflareSecurityToken(String(apiToken || ''));
+      if (!result.success) {
+        return reply.status(400).send(result);
+      }
+      return reply.send(result);
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        message: 'Gagal menyimpan token Cloudflare: ' + err.message,
+      });
+    }
   });
 };
