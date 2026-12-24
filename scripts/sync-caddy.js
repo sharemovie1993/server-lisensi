@@ -191,18 +191,33 @@ ${(CF_TOKEN && !DISABLE_HTTPS) ? `*.${MAIN_DOMAIN} {
     respond "Not Found" 404
 }` : ''}
 
+# Reusable Enterprise Security Headers Snippet
+(security_headers) {
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "geolocation=(self), camera=(self), microphone=()"
+        -Server
+        -Via
+    }
+}
+
 # Central Product Landing Page (Absenta — served independently by Licensing Server)
 ${MAIN_DOMAIN}, www.${MAIN_DOMAIN} {
+    import security_headers
     reverse_proxy 127.0.0.1:5001${tlsBlock}
 }
 
 # Central License Server API & admin UI
 api.${MAIN_DOMAIN} {
+    import security_headers
     reverse_proxy 127.0.0.1:5001
 }
 
-# Multi-Brand White-Label Client Portals (EduHosta, etc.)
-${BRAND_DOMAINS.map(bd => `${bd}, www.${bd} {\n    reverse_proxy 127.0.0.1:5001\n}`).join('\n\n')}
+# Multi-Brand White-Label Client Portals (EduHosta, Baraya Teknologi, etc.)
+${BRAND_DOMAINS.map(bd => `${bd}, www.${bd} {\n    import security_headers\n    reverse_proxy 127.0.0.1:5001\n}`).join('\n\n')}
 
 # Local Supabase Kong Instance
 supabaselocal.${MAIN_DOMAIN} {
@@ -259,6 +274,7 @@ pos.${MAIN_DOMAIN} {
           caddyfile += `
 # Tenant: ${up.slug} (Easy Tunnel - ${domainClean})
 ${domainClean} {${tenantTlsBlock}
+    import security_headers
     reverse_proxy /socket.io/* http://${up.wireguard_ip}:${targetPort} {
         header_up Host {host}
         header_up X-Access-Gateway "easy-tunnel"
