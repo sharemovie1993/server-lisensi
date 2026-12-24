@@ -273,16 +273,19 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                   className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border self-start flex items-center gap-1.5 ${
                     isPaid
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : data.isExpired
-                      ? 'bg-rose-50 text-rose-700 border-rose-200'
                       : 'bg-amber-50 text-amber-700 border-amber-200'
                   }`}
                 >
                   {isPaid ? <CheckCircle2 className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
-                  {isPaid ? 'LUNAS / PAID' : data.isExpired ? 'VA KEDALUWARSA' : 'MENUNGGU PEMBAYARAN'}
+                  {isPaid ? 'LUNAS / PAID' : 'MENUNGGU PEMBAYARAN'}
                 </span>
               </div>
 
+              {(() => {
+                const isSelectingMethod = !isPaid && (effectiveExpired || (!payInfo.pay_code && !payInfo.qr_url));
+                const displayTotal = isSelectingMethod ? switchPreview.grandTotal : data.amount;
+                const displayFee = isSelectingMethod ? switchPreview.customerFee : currentAdminFee;
+                return (
               <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
@@ -293,7 +296,7 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                   </div>
                   <div className="sm:text-right">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Total Pembayaran</div>
-                    <div className="text-2xl font-black text-emerald-900">{formatRupiah(data.amount)}</div>
+                    <div className="text-2xl font-black text-emerald-900">{formatRupiah(displayTotal)}</div>
                   </div>
                 </div>
                 <div className="pt-2.5 border-t border-emerald-200/70 grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
@@ -307,12 +310,14 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                   </div>
                   <div className="flex sm:flex-col justify-between">
                     <span className="text-slate-500">Biaya Admin Gateway</span>
-                    <span className={currentAdminFee === 0 ? 'font-bold text-emerald-700' : 'font-bold text-slate-800'}>
-                      {currentAdminFee === 0 ? 'Rp 0 (Ditanggung EduHosta)' : `+ ${formatRupiah(currentAdminFee)}`}
+                    <span className={displayFee === 0 ? 'font-bold text-emerald-700' : 'font-bold text-slate-800'}>
+                      {displayFee === 0 ? 'Rp 0 (Ditanggung EduHosta)' : `+ ${formatRupiah(displayFee)}`}
                     </span>
                   </div>
                 </div>
               </div>
+                );
+              })()}
 
               {error && (
                 <div className="bg-rose-50 border border-rose-200 text-rose-700 px-3.5 py-2.5 rounded-xl text-xs flex items-center gap-2">
@@ -338,20 +343,6 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Expired Banner when VA/QRIS has passed deadline */}
-                  {effectiveExpired && (
-                    <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-start gap-2.5 text-xs text-amber-900">
-                      <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                      <div>
-                        <div className="font-bold">Waktu Pembayaran VA / QRIS Sudah Kedaluwarsa</div>
-                        <p className="text-[11px] text-amber-800 mt-0.5">
-                          {formattedExpiryWib ? `Batas waktu berakhir pada ${formattedExpiryWib}. ` : ''}
-                          Silakan pilih ulang metode pembayaran di bawah untuk menerbitkan nomor VA / QRIS baru secara instan.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
                   {/* Active VA / QRIS Card (Unified: Channel Logo + Ganti Metode Pembayaran + VA + Countdown) */}
                   {!effectiveExpired && (payInfo.pay_code || payInfo.qr_url) && (
                     <div className="space-y-3.5">
@@ -594,12 +585,17 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                     </div>
                   )}
 
-                  {/* Picker Otomatis saat VA Expired atau Belum Punya Nomor VA */}
+                  {/* Picker Otomatis saat VA Expired atau Belum Punya Nomor VA (Tampil mulus seperti New Order) */}
                   {(effectiveExpired || (!payInfo.pay_code && !payInfo.qr_url)) && (
                     <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                      <span className="block text-xs font-extrabold text-slate-800">
-                        Pilih Bank Virtual Account / QRIS untuk Membayar:
-                      </span>
+                      <div>
+                        <span className="block text-xs font-extrabold text-slate-800">
+                          Pilih Metode Pembayaran
+                        </span>
+                        <span className="block text-[11px] text-slate-500 mt-0.5">
+                          Silakan pilih bank Virtual Account atau QRIS yang diinginkan untuk melanjutkan pembayaran.
+                        </span>
+                      </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {channels.map((ch) => {
                           const fee = calculateChannelFee(switchPreview.amountBeforeGateway, ch);
@@ -655,7 +651,7 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                           </span>
                         </div>
                         <div className="flex justify-between pt-1.5 border-t border-slate-200 text-xs font-extrabold text-emerald-800">
-                          <span>Total Baru yang Dibayar</span>
+                          <span>Total Pembayaran</span>
                           <span>{formatRupiah(switchPreview.grandTotal)}</span>
                         </div>
                       </div>
@@ -667,7 +663,7 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                         style={{ background: `linear-gradient(135deg, ${brand.primaryColor}, ${brand.accentColor})` }}
                       >
                         {refreshingVa ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
-                        Terbitkan Nomor Pembayaran ({selectedMethod})
+                        Lanjutkan Pembayaran ({selectedMethod})
                       </button>
                     </div>
                   )}
