@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import apiClient from '../api/apiClient';
-import { ShieldAlert, ShieldCheck, RefreshCw, FileText, CheckCircle2, Users, Search, Lock, Unlock, Server, Cloud, KeyRound } from 'lucide-react';
+import { ShieldAlert, ShieldCheck, RefreshCw, FileText, CheckCircle2, Users, Search, Lock, Unlock, Server, Cloud, KeyRound, ChevronRight, ChevronDown } from 'lucide-react';
 
 interface CloudflareSecurityOverview {
   configured: boolean;
@@ -15,11 +15,17 @@ interface CloudflareSecurityOverview {
     host: string;
     method: string;
     path: string;
+    query?: string;
+    protocol?: string;
+    refererHost?: string;
     country: string;
     ip: string;
+    asn?: string;
     asnDescription: string;
     source: string;
     description: string;
+    ruleId?: string;
+    rulesetId?: string;
     userAgent: string;
     zoneName: string;
   }>;
@@ -232,6 +238,7 @@ export default function AuditLogs() {
   const [securityData, setSecurityData] = useState<SecurityOverview | null>(null);
   const [cfSecurity, setCfSecurity] = useState<CloudflareSecurityOverview | null>(null);
   const [selectedCfZone, setSelectedCfZone] = useState<string>('all');
+  const [expandedCfRay, setExpandedCfRay] = useState<string | null>(null);
   const [showCfConfig, setShowCfConfig] = useState(false);
   const [cfTokenInput, setCfTokenInput] = useState('');
   const [savingCfToken, setSavingCfToken] = useState(false);
@@ -731,11 +738,12 @@ export default function AuditLogs() {
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-800 bg-slate-950 text-slate-400 text-xs font-semibold uppercase tracking-wider">
-                        <th className="px-6 py-3">Waktu</th>
-                        <th className="px-6 py-3">Host & Path</th>
-                        <th className="px-6 py-3">Rule / Bentuk Serangan</th>
-                        <th className="px-6 py-3">Aksi</th>
-                        <th className="px-6 py-3">IP & Negara / ASN</th>
+                        <th className="pl-4 pr-2 py-3 w-8"></th>
+                        <th className="px-4 py-3">Waktu</th>
+                        <th className="px-4 py-3">Host & Path</th>
+                        <th className="px-4 py-3">Rule / Bentuk Serangan</th>
+                        <th className="px-4 py-3">Aksi</th>
+                        <th className="px-4 py-3">IP & Negara / ASN</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800 text-slate-300 text-sm">
@@ -746,47 +754,104 @@ export default function AuditLogs() {
                         if (visibleCfEvents.length === 0) {
                           return (
                             <tr>
-                              <td colSpan={5} className="px-6 py-8 text-center text-xs text-slate-500">
+                              <td colSpan={6} className="px-6 py-8 text-center text-xs text-slate-500">
                                 Tidak ada serangan yang tercatat di Cloudflare dalam 24 jam terakhir untuk filter ini.
                               </td>
                             </tr>
                           );
                         }
-                        return visibleCfEvents.map((ev) => (
-                          <tr key={`${ev.rayName}-${ev.datetime}`} className="hover:bg-slate-800/40 transition">
-                            <td className="px-6 py-3 text-xs text-slate-400 whitespace-nowrap">
-                              {new Date(ev.datetime).toLocaleString('id-ID')}
-                            </td>
-                            <td className="px-6 py-3 max-w-xs">
-                              <div className="text-xs font-bold text-white truncate">{ev.host}</div>
-                              <div className="text-[11px] font-mono text-slate-400 truncate" title={ev.path}>
-                                <span className="text-orange-300 mr-1">{ev.method}</span>
-                                {ev.path}
-                              </div>
-                            </td>
-                            <td className="px-6 py-3 max-w-xs">
-                              <div className="text-xs font-semibold text-amber-300 truncate" title={ev.description || ev.source}>
-                                {ev.description || (ev.source === 'bic' ? 'Browser Integrity Check (Header Palsu)' : ev.source || 'WAF Managed Rule')}
-                              </div>
-                              <div className="text-[10px] text-slate-500 font-mono truncate">{ev.source}</div>
-                            </td>
-                            <td className="px-6 py-3">
-                              <span className={`inline-flex px-2 py-0.5 rounded-md text-[11px] font-bold uppercase border ${
-                                ev.action.toLowerCase().includes('block')
-                                  ? 'text-rose-400 bg-rose-500/10 border-rose-500/25'
-                                  : 'text-amber-400 bg-amber-500/10 border-amber-500/25'
-                              }`}>
-                                {ev.action}
-                              </span>
-                            </td>
-                            <td className="px-6 py-3">
-                              <div className="font-mono text-xs text-rose-300">{ev.ip}</div>
-                              <div className="text-[11px] text-slate-400 truncate max-w-[200px]">
-                                {ev.country}{ev.asnDescription ? ` • ${ev.asnDescription}` : ''}
-                              </div>
-                            </td>
-                          </tr>
-                        ));
+                        return visibleCfEvents.map((ev) => {
+                          const rowKey = `${ev.rayName}-${ev.datetime}`;
+                          const isExpanded = expandedCfRay === rowKey;
+                          return (
+                            <React.Fragment key={rowKey}>
+                              <tr
+                                onClick={() => setExpandedCfRay(isExpanded ? null : rowKey)}
+                                className="hover:bg-slate-800/40 transition cursor-pointer"
+                              >
+                                <td className="pl-4 pr-2 py-3 text-slate-500">
+                                  {isExpanded ? <ChevronDown className="w-4 h-4 text-orange-400" /> : <ChevronRight className="w-4 h-4" />}
+                                </td>
+                                <td className="px-4 py-3 text-xs text-slate-400 whitespace-nowrap">
+                                  {new Date(ev.datetime).toLocaleString('id-ID')}
+                                </td>
+                                <td className="px-4 py-3 max-w-xs">
+                                  <div className="text-xs font-bold text-white truncate">{ev.host}</div>
+                                  <div className="text-[11px] font-mono text-slate-400 truncate" title={ev.path}>
+                                    <span className="text-orange-300 mr-1">{ev.method}</span>
+                                    {ev.path}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 max-w-xs">
+                                  <div className="text-xs font-semibold text-amber-300 truncate" title={ev.description || ev.source}>
+                                    {ev.description || (ev.source === 'bic' ? 'Browser Integrity Check (Header Palsu)' : ev.source || 'WAF Managed Rule')}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 font-mono truncate">{ev.source}</div>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <span className={`inline-flex px-2 py-0.5 rounded-md text-[11px] font-bold uppercase border ${
+                                    ev.action.toLowerCase().includes('block')
+                                      ? 'text-rose-400 bg-rose-500/10 border-rose-500/25'
+                                      : 'text-amber-400 bg-amber-500/10 border-amber-500/25'
+                                  }`}>
+                                    {ev.action}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <div className="font-mono text-xs text-rose-300">{ev.ip}</div>
+                                  <div className="text-[11px] text-slate-400 truncate max-w-[200px]">
+                                    {ev.country}{ev.asnDescription ? ` • ${ev.asnDescription}` : ''}
+                                  </div>
+                                </td>
+                              </tr>
+                              {isExpanded && (
+                                <tr className="bg-slate-950/90">
+                                  <td colSpan={6} className="px-6 py-4">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                                      <div className="space-y-2">
+                                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Request Details</div>
+                                        <div className="grid grid-cols-[110px_1fr] gap-y-1.5 gap-x-2">
+                                          <span className="text-slate-500">Ray ID</span>
+                                          <span className="font-mono text-slate-200">{ev.rayName || '-'}</span>
+                                          <span className="text-slate-500">IP Address</span>
+                                          <span className="font-mono text-rose-300">{ev.ip}</span>
+                                          <span className="text-slate-500">ASN</span>
+                                          <span className="text-slate-200">{ev.asn ? `AS${ev.asn} ` : ''}{ev.asnDescription || '-'}</span>
+                                          <span className="text-slate-500">Country</span>
+                                          <span className="text-slate-200">{ev.country}</span>
+                                          <span className="text-slate-500">HTTP Version</span>
+                                          <span className="font-mono text-slate-200">{ev.protocol || 'HTTP/1.1'}</span>
+                                          <span className="text-slate-500">User-Agent</span>
+                                          <span className="font-mono text-slate-300 break-all">{ev.userAgent || '-'}</span>
+                                        </div>
+                                      </div>
+                                      <div className="space-y-2">
+                                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Target & Matched Rule</div>
+                                        <div className="grid grid-cols-[110px_1fr] gap-y-1.5 gap-x-2">
+                                          <span className="text-slate-500">Host</span>
+                                          <span className="font-mono text-white">{ev.host}</span>
+                                          <span className="text-slate-500">Method</span>
+                                          <span className="font-mono text-orange-300">{ev.method}</span>
+                                          <span className="text-slate-500">Referer</span>
+                                          <span className="text-slate-300">{ev.refererHost || 'None (direct)'}</span>
+                                          <span className="text-slate-500">Path</span>
+                                          <span className="font-mono text-amber-200 break-all">{ev.path}</span>
+                                          <span className="text-slate-500">Query String</span>
+                                          <span className="font-mono text-slate-400 break-all">{ev.query || '(kosong)'}</span>
+                                          <span className="text-slate-500">Rule / Source</span>
+                                          <span className="text-amber-300 break-all">
+                                            {ev.description || ev.source || '-'}
+                                            {ev.ruleId ? <span className="block text-[10px] font-mono text-slate-500">Rule ID: {ev.ruleId}</span> : null}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </td>
+                                </tr>
+                              )}
+                            </React.Fragment>
+                          );
+                        });
                       })()}
                     </tbody>
                   </table>

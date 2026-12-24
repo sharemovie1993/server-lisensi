@@ -17,11 +17,17 @@ export interface CloudflareSecurityEvent {
   host: string;
   method: string;
   path: string;
+  query: string;
+  protocol: string;
+  refererHost: string;
   country: string;
   ip: string;
+  asn: string;
   asnDescription: string;
   source: string;
   description: string;
+  ruleId: string;
+  rulesetId: string;
   userAgent: string;
   zoneName: string;
 }
@@ -171,15 +177,21 @@ export async function getCloudflareSecurityOverview(forceRefresh = false): Promi
               orderBy: [datetime_DESC]
             ) {
               action
+              clientAsn
               clientASNDescription
               clientCountryName
               clientIP
+              clientRefererHost
               clientRequestHTTPHost
               clientRequestHTTPMethodName
+              clientRequestHTTPProtocol
               clientRequestPath
+              clientRequestQuery
               datetime
               description
               rayName
+              ruleId
+              rulesetId
               source
               userAgent
             }
@@ -224,11 +236,17 @@ export async function getCloudflareSecurityOverview(forceRefresh = false): Promi
             host: String(r.clientRequestHTTPHost || zone.name),
             method: String(r.clientRequestHTTPMethodName || 'GET'),
             path: String(r.clientRequestPath || '/'),
+            query: String(r.clientRequestQuery || ''),
+            protocol: String(r.clientRequestHTTPProtocol || 'HTTP/1.1'),
+            refererHost: String(r.clientRefererHost || ''),
             country: String(r.clientCountryName || '-'),
             ip: String(r.clientIP || '-'),
+            asn: String(r.clientAsn || ''),
             asnDescription: String(r.clientASNDescription || ''),
             source: String(r.source || ''),
             description: String(r.description || ''),
+            ruleId: String(r.ruleId || ''),
+            rulesetId: String(r.rulesetId || ''),
             userAgent: String(r.userAgent || ''),
             zoneName: zone.name,
           }));
