@@ -84,6 +84,14 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
         ? instructions.admin_fee
         : Math.max(0, Number(inv.amount) - (baseSubtotal + invPpnAmount));
 
+      let customItems: Array<{ name: string; description?: string; duration?: string; capacity?: string; qty: number; unit: string; unitPrice: number; totalPrice: number }> | undefined;
+      try {
+        const rawItems: any = typeof inv.itemsJson === 'string' ? JSON.parse(inv.itemsJson) : inv.itemsJson;
+        if (rawItems?.customMode && Array.isArray(rawItems.items) && rawItems.items.length > 0) {
+          customItems = rawItems.items;
+        }
+      } catch {}
+
       return reply.send({
         success: true,
         data: {
@@ -93,6 +101,7 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
           domain: invDomain,
           licenseKey: inv.license.licenseKey,
           planTitle: isWebSekolah ? formatEduHostaItemTitle(product?.name, inv.planTitle, invDomain) : inv.planTitle,
+          customItems,
           amount: inv.amount,
           subtotalAmount: baseSubtotal,
           isPkp: invIsPkp,
@@ -190,14 +199,34 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
         .update(tripayConfig.merchantCode + merchantRef + amountBeforeGateway)
         .digest('hex');
 
-      const orderItems: Array<{ sku: string; name: string; price: number; quantity: number }> = [
-        {
-          sku: inv.planId || targetProdId,
-          name: itemLabel,
-          price: basePrice,
-          quantity: 1
+      let orderItems: Array<{ sku: string; name: string; price: number; quantity: number }> = [];
+      try {
+        const rawItems: any = typeof inv.itemsJson === 'string' ? JSON.parse(inv.itemsJson) : inv.itemsJson;
+        if (rawItems?.customMode && Array.isArray(rawItems.items) && rawItems.items.length > 0) {
+          const mapped = rawItems.items
+            .map((it: any, idx: number) => ({
+              sku: `CUSTOM-${idx + 1}`,
+              name: String(it.name || itemLabel).slice(0, 120),
+              price: Math.max(1, Math.round(Number(it.unitPrice || it.totalPrice || 0))),
+              quantity: Math.max(1, Math.round(Number(it.qty || 1))),
+            }))
+            .filter((it: any) => it.price > 0);
+          const sumMapped = mapped.reduce((s: number, it: any) => s + it.price * it.quantity, 0);
+          if (mapped.length > 0 && sumMapped === basePrice) {
+            orderItems = mapped;
+          }
         }
-      ];
+      } catch {}
+      if (orderItems.length === 0) {
+        orderItems = [
+          {
+            sku: inv.planId || targetProdId,
+            name: itemLabel,
+            price: basePrice,
+            quantity: 1
+          }
+        ];
+      }
       if (isPkp && ppnAmount > 0) {
         orderItems.push({
           sku: 'TAX-PPN',
@@ -212,7 +241,7 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
         merchant_ref: merchantRef,
         amount: amountBeforeGateway,
         customer_name: schoolName,
-        customer_email: 'billing@eduhosta.id',
+        customer_email: isWebSekolah ? 'billing@eduhosta.id' : 'info@barayateknologi.id',
         customer_phone: inv.license.operatorPhone || '081234567890',
         order_items: orderItems,
         return_url: isWebSekolah

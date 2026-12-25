@@ -270,7 +270,8 @@ export const registerBillingRoutes = (fastify: FastifyInstance) => {
       const expiryHours = Math.max(1, Number(body.expiryHours || 72));
       const expiredTimeIso = new Date(issueDate.getTime() + expiryHours * 3600000).toISOString();
       const prefix = (product.prefix || 'INV').toUpperCase();
-      const requestedMethod = String(body.paymentMethod || 'manual').trim() || 'manual';
+      const requestedMethod = String(body.paymentMethod || (isCustomProduct ? 'flexible' : 'manual')).trim() || 'manual';
+      const isFlexibleMethod = requestedMethod.toLowerCase() === 'flexible';
       const isManualMethod = requestedMethod.toLowerCase() === 'manual';
 
       const datePart = issueDate.toISOString().slice(0, 10).replace(/-/g, '');
@@ -278,11 +279,17 @@ export const registerBillingRoutes = (fastify: FastifyInstance) => {
       const invoiceNumber = `INV-${prefix}-${datePart}-${randInv}`;
 
       let invoiceAmount = finalAmount;
-      let resolvedExpiredTime = expiredTimeIso;
-      let resolvedPaymentInstructions: any = body.notes ? { notes: String(body.notes).trim() } : undefined;
+      let resolvedExpiredTime = isFlexibleMethod ? '0' : expiredTimeIso;
+      let resolvedPaymentInstructions: any = isFlexibleMethod
+        ? {
+            flexible: true,
+            base_price: finalAmount,
+            ...(body.notes ? { notes: String(body.notes).trim() } : {})
+          }
+        : (body.notes ? { notes: String(body.notes).trim() } : undefined);
 
       // Jika belum lunas & memilih channel Payment Gateway aktif pada produk induk → buat transaksi Tripay sungguhan
-      if (!markAsPaid && !isManualMethod) {
+      if (!markAsPaid && !isManualMethod && !isFlexibleMethod) {
         const tripayCfg = await getTripayConfigByProductId(product.id);
         if (!tripayCfg.merchantCode || !tripayCfg.apiKey || !tripayCfg.privateKey) {
           return reply.status(400).send({

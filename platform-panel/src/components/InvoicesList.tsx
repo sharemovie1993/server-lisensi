@@ -684,6 +684,21 @@ export default function InvoicesList() {
                 type="button"
                 onClick={() => {
                   const invNo = selectedInvoice.invoice_number;
+                  const prodId = String(selectedInvoice.product_id || (selectedInvoice as any).productId || '').toLowerCase();
+                  const isEduHosta = prodId === 'web-sekolah' || String(invNo).startsWith('INV-EDH-');
+                  const baseUrl = isEduHosta ? 'https://eduhosta.id' : 'https://api.absenta.id';
+                  const payLink = `${baseUrl}/pay/${encodeURIComponent(invNo)}`;
+                  navigator.clipboard?.writeText(payLink);
+                  alert(`Link pembayaran disalin:\n${payLink}`);
+                }}
+                className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold shadow-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <span>🔗 Salin Link Bayar Saja</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const invNo = selectedInvoice.invoice_number;
                   const school = (selectedInvoice.school_name || 'Bapak/Ibu Bendahara').split('|')[0].trim();
                   const amt = `Rp ${Number(selectedInvoice.amount || 0).toLocaleString('id-ID')}`;
                   const prodId = String(selectedInvoice.product_id || (selectedInvoice as any).productId || '').toLowerCase();
@@ -780,7 +795,10 @@ export default function InvoicesList() {
               </button>
               <button
                 type="button"
-                onClick={() => setInvoiceMode('custom')}
+                onClick={() => {
+                  setInvoiceMode('custom');
+                  setNewPaymentMethod('flexible');
+                }}
                 className={`py-2 px-3 rounded-lg text-xs font-bold transition ${
                   invoiceMode === 'custom'
                     ? 'bg-emerald-600 text-white shadow'
@@ -1259,6 +1277,7 @@ export default function InvoicesList() {
                   onChange={(e) => setNewPaymentMethod(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
                 >
+                  <option value="flexible">🔗 Link Pembayaran Fleksibel (Klien Pilih Sendiri VA / QRIS)</option>
                   <option value="manual">Manual / Tunai / Transfer Langsung (manual)</option>
                   {paymentChannels
                     .filter((ch) => String(ch.code || '').toLowerCase() !== 'manual')
@@ -1268,7 +1287,11 @@ export default function InvoicesList() {
                       </option>
                     ))}
                 </select>
-                {!newMarkAsPaid && newPaymentMethod.toLowerCase() !== 'manual' ? (
+                {!newMarkAsPaid && newPaymentMethod.toLowerCase() === 'flexible' ? (
+                  <p className="mt-1 text-[11px] text-emerald-400">
+                    Invoice langsung diterbitkan berupa Link Pembayaran. Klien bebas memilih sendiri bank VA (BRI/BNI/BCA/Mandiri/BSI/Permata) atau QRIS saat membuka link — tidak cepat kedaluwarsa.
+                  </p>
+                ) : !newMarkAsPaid && newPaymentMethod.toLowerCase() !== 'manual' ? (
                   <p className="mt-1 text-[11px] text-amber-300">
                     Transaksi VA/QRIS akan langsung dibuat di Tripay ({gatewayMode || 'Gateway Aktif'}), menghasilkan Link Pembayaran &amp; VA/QR, dan otomatis lunas via webhook saat dibayar.
                   </p>
