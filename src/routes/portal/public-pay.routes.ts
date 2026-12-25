@@ -246,7 +246,9 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
         order_items: orderItems,
         return_url: isWebSekolah
           ? `https://eduhosta.id/pay/${encodeURIComponent(inv.invoiceNumber)}`
-          : `https://barayateknologi.id/pay/${encodeURIComponent(inv.invoiceNumber)}`,
+          : (targetProdId === 'custom' || inv.invoiceNumber.startsWith('INV-MAN-'))
+            ? `https://barayateknologi.id/pay/${encodeURIComponent(inv.invoiceNumber)}`
+            : `https://api.absenta.id/pay/${encodeURIComponent(inv.invoiceNumber)}`,
         expired_time: expiredUnix,
         signature
       };

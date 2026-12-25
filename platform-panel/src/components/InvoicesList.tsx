@@ -686,7 +686,8 @@ export default function InvoicesList() {
                   const invNo = selectedInvoice.invoice_number;
                   const prodId = String(selectedInvoice.product_id || (selectedInvoice as any).productId || '').toLowerCase();
                   const isEduHosta = prodId === 'web-sekolah' || String(invNo).startsWith('INV-EDH-');
-                  const baseUrl = isEduHosta ? 'https://eduhosta.id' : 'https://barayateknologi.id';
+                  const isCustomManual = prodId === 'custom' || String(invNo).startsWith('INV-MAN-');
+                  const baseUrl = isEduHosta ? 'https://eduhosta.id' : isCustomManual ? 'https://barayateknologi.id' : 'https://api.absenta.id';
                   const payLink = `${baseUrl}/pay/${encodeURIComponent(invNo)}`;
                   navigator.clipboard?.writeText(payLink);
                   alert(`Link pembayaran disalin:\n${payLink}`);
@@ -703,7 +704,8 @@ export default function InvoicesList() {
                   const amt = `Rp ${Number(selectedInvoice.amount || 0).toLocaleString('id-ID')}`;
                   const prodId = String(selectedInvoice.product_id || (selectedInvoice as any).productId || '').toLowerCase();
                   const isEduHosta = prodId === 'web-sekolah' || String(invNo).startsWith('INV-EDH-');
-                  const baseUrl = isEduHosta ? 'https://eduhosta.id' : 'https://barayateknologi.id';
+                  const isCustomManual = prodId === 'custom' || String(invNo).startsWith('INV-MAN-');
+                  const baseUrl = isEduHosta ? 'https://eduhosta.id' : isCustomManual ? 'https://barayateknologi.id' : 'https://api.absenta.id';
                   const brandTitle = isEduHosta ? 'EDUHOSTA — Managed School Web Hosting' : 'Baraya Teknologi';
                   const payLink = `${baseUrl}/pay/${encodeURIComponent(invNo)}`;
                   const pdfLink = `${baseUrl}/api/license/print-invoice/${encodeURIComponent(invNo)}`;
