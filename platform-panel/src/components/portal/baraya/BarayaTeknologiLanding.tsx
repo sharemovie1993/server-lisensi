@@ -46,6 +46,7 @@ const PRODUCTS = [
     url: 'https://eduhosta.id',
     secondaryUrl: 'https://smkn1plered.sch.id',
     secondaryLabel: 'smkn1plered.sch.id',
+    secondaryBadge: 'Live Example Production',
     badge: 'Managed Cloud Infrastructure',
     accent: 'from-orange-500 to-amber-600',
     badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
@@ -368,10 +369,20 @@ export default function BarayaTeknologiLanding() {
                           href={prod.secondaryUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 py-2.5 rounded-xl text-xs font-bold bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 transition shrink-0"
+                          className="inline-flex items-center justify-center gap-2 min-h-[42px] px-3.5 py-1.5 rounded-xl text-xs font-bold bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 transition shrink-0"
                         >
-                          <span>{prod.secondaryLabel}</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
+                          {'secondaryBadge' in prod && prod.secondaryBadge ? (
+                            <div className="flex flex-col items-start leading-tight">
+                              <span className="inline-flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-wider text-emerald-700">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                {prod.secondaryBadge}
+                              </span>
+                              <span className="text-xs font-bold text-orange-800">{prod.secondaryLabel}</span>
+                            </div>
+                          ) : (
+                            <span>{prod.secondaryLabel}</span>
+                          )}
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                         </a>
                       )}
                     </div>
