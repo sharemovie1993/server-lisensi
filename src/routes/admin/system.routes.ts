@@ -11,8 +11,62 @@ import { getSetting } from '../../config/settings.service';
 import { checkExpirations } from '../../services/cron.service';
 import { waGateway } from '../../services/whatsapp.service';
 import { networkTelemetryService } from '../../services/network-telemetry.service';
-import { getSecurityAuditEvents, getActiveLoginLockouts, clearLoginFailures } from '../../utils/login-guard';
+import { getSecurityAuditEvents, getActiveLoginLockouts, clearLoginFailures, getClientIp, recordSecurityAuditEvent } from '../../utils/login-guard';
 import { getCloudflareSecurityOverview, saveCloudflareSecurityToken } from '../../services/cloudflare-security.service';
+
+function isProtectedInfrastructureIp(ip: string): boolean {
+  const clean = ip.replace(/^::ffff:/i, '').trim().toLowerCase();
+  if (!clean) return true;
+  if (clean === '127.0.0.1' || clean === '::1' || clean === 'localhost') return true;
+  if (/^10\./.test(clean)) return true; // WireGuard & private LAN
+  if (/^192\.168\./.test(clean)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(clean)) return true;
+  if (/^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(clean)) return true;
+  if (clean.startsWith('fc') || clean.startsWith('fd') || clean.startsWith('fe80:')) return true;
+  return false;
+}
+
+async function getUfwBlockedStatus(): Promise<{
+  supported: boolean;
+  active: boolean;
+  blockedIps: Array<{ ip: string; comment: string }>;
+  error: string | null;
+}> {
+  const result = {
+    supported: process.platform === 'linux',
+    active: false,
+    blockedIps: [] as Array<{ ip: string; comment: string }>,
+    error: null as string | null,
+  };
+  if (process.platform !== 'linux') return result;
+
+  return new Promise((resolve) => {
+    execFile('ufw', ['status'], { timeout: 5000 }, (err, stdout) => {
+      if (err || !stdout) {
+        result.error = err ? err.message : 'UFW tidak merespons.';
+        return resolve(result);
+      }
+      result.active = /Status:\s+active/i.test(stdout);
+      const seen = new Set<string>();
+      for (const line of stdout.split('\n')) {
+        // Contoh baris UFW: "Anywhere                   DENY        16.59.1.66                 # baraya-sec-center"
+        // atau "Anywhere (v6)              DENY        2600:1f16::1               # baraya-sec-center"
+        const m = line.match(/DENY(?:\s+IN)?\s+([^\s#]+)(?:\s+#\s*(.*))?$/i);
+        if (m && m[1]) {
+          const candidateIp = m[1].trim();
+          if (net.isIP(candidateIp) !== 0 && !seen.has(candidateIp)) {
+            seen.add(candidateIp);
+            result.blockedIps.push({
+              ip: candidateIp,
+              comment: (m[2] || '').trim(),
+            });
+          }
+        }
+      }
+      resolve(result);
+    });
+  });
+}
 
 export const registerSystemRoutes = (fastify: FastifyInstance) => {
   // GET /api/admin/logs (Get Audit Logs)
@@ -437,19 +491,24 @@ export const registerSystemRoutes = (fastify: FastifyInstance) => {
     }
 
     try {
-      const [securityEvents] = await Promise.all([getSecurityAuditEvents()]);
+      const [securityEvents, ufw] = await Promise.all([
+        getSecurityAuditEvents(),
+        getUfwBlockedStatus(),
+      ]);
       const activeLockouts = getActiveLoginLockouts();
-      const totalLockoutEvents = securityEvents.filter((e) => e.action.includes('LOCKED')).length;
+      const totalLockoutEvents = securityEvents.filter((e) => e.action.includes('LOCKED') || e.action.includes('SPRAY')).length;
       const totalFailedEvents = securityEvents.filter((e) => e.action.includes('FAILED')).length;
       const uniqueAttackerIps = new Set([
         ...securityEvents.map((e) => e.ipAddress).filter(Boolean),
         ...fail2ban.bannedIps,
+        ...ufw.blockedIps.map((b) => b.ip),
       ]).size;
 
       return reply.send({
         success: true,
         data: {
           fail2ban,
+          ufw,
           activeLockouts,
           securityEvents,
           summary: {
@@ -507,6 +566,120 @@ export const registerSystemRoutes = (fastify: FastifyInstance) => {
     }
 
     return reply.status(400).send({ success: false, message: 'Tipe unban tidak dikenal.' });
+  });
+
+  // POST /api/admin/security/ufw-block (1-Click Block IP at VPS UFW Firewall level)
+  fastify.post('/api/admin/security/ufw-block', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    if (process.platform !== 'linux') {
+      return reply.status(400).send({ success: false, message: 'Blokir UFW hanya tersedia di server Linux produksi.' });
+    }
+
+    const { ip, reason } = (request.body as { ip?: string; reason?: string }) || {};
+    const cleanIp = String(ip || '').replace(/^::ffff:/i, '').trim();
+    if (!cleanIp || net.isIP(cleanIp) === 0) {
+      return reply.status(400).send({ success: false, message: 'Format alamat IPv4 / IPv6 tidak valid.' });
+    }
+    if (isProtectedInfrastructureIp(cleanIp)) {
+      return reply.status(400).send({
+        success: false,
+        message: 'IP loopback, jaringan lokal (LAN), atau WireGuard internal tidak dapat diblokir.',
+      });
+    }
+    const adminIp = getClientIp(request).replace(/^::ffff:/i, '').trim();
+    if (adminIp && adminIp === cleanIp) {
+      return reply.status(400).send({
+        success: false,
+        message: 'Tidak dapat memblokir IP Anda sendiri agar akses Admin Console tidak terkunci.',
+      });
+    }
+
+    const safeComment = String(reason || 'baraya-sec-center')
+      .replace(/[^a-zA-Z0-9._ -]/g, '')
+      .trim()
+      .slice(0, 60) || 'baraya-sec-center';
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        execFile(
+          'ufw',
+          ['insert', '1', 'deny', 'from', cleanIp, 'to', 'any', 'comment', safeComment],
+          { timeout: 8000 },
+          (err, _stdout, stderr) => {
+            if (err) return reject(new Error(stderr?.trim() || err.message));
+            resolve();
+          }
+        );
+      });
+
+      recordSecurityAuditEvent({
+        action: 'UFW_IP_BLOCKED',
+        ipAddress: cleanIp,
+        target: 'VPS-UFW',
+        scope: 'ADMIN_CONSOLE',
+        detail: `IP diblokir permanen di Firewall UFW (${safeComment})`,
+      });
+
+      return reply.send({
+        success: true,
+        message: `IP ${cleanIp} berhasil diblokir permanen di Firewall UFW VPS.`,
+      });
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        message: 'Gagal memblokir IP di UFW: ' + (err?.message || err),
+      });
+    }
+  });
+
+  // POST /api/admin/security/ufw-unblock (Remove UFW IP deny rule)
+  fastify.post('/api/admin/security/ufw-unblock', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    if (process.platform !== 'linux') {
+      return reply.status(400).send({ success: false, message: 'Unblock UFW hanya tersedia di server Linux produksi.' });
+    }
+
+    const { ip } = (request.body as { ip?: string }) || {};
+    const cleanIp = String(ip || '').replace(/^::ffff:/i, '').trim();
+    if (!cleanIp || net.isIP(cleanIp) === 0) {
+      return reply.status(400).send({ success: false, message: 'Format alamat IPv4 / IPv6 tidak valid.' });
+    }
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        execFile(
+          'ufw',
+          ['delete', 'deny', 'from', cleanIp, 'to', 'any'],
+          { timeout: 8000 },
+          (err, _stdout, stderr) => {
+            if (err) return reject(new Error(stderr?.trim() || err.message));
+            resolve();
+          }
+        );
+      });
+
+      recordSecurityAuditEvent({
+        action: 'UFW_IP_UNBLOCKED',
+        ipAddress: cleanIp,
+        target: 'VPS-UFW',
+        scope: 'ADMIN_CONSOLE',
+        detail: 'Blokir Firewall UFW dicabut oleh Admin',
+      });
+
+      return reply.send({
+        success: true,
+        message: `Blokir Firewall UFW untuk IP ${cleanIp} berhasil dicabut.`,
+      });
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        message: 'Gagal mencabut blokir IP di UFW: ' + (err?.message || err),
+      });
+    }
   });
 
   // GET /api/admin/security/cloudflare (Cloudflare WAF Security Events 24h across all zones)

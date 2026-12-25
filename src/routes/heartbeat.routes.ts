@@ -452,6 +452,7 @@ export const heartbeatRoutes: FastifyPluginAsync = async (fastify: FastifyInstan
       try {
         const license = (request as any).license;
         const body = (request.body as {
+          action?: string;
           ipAddress?: string;
           target?: string;
           domain?: string;
@@ -460,6 +461,10 @@ export const heartbeatRoutes: FastifyPluginAsync = async (fastify: FastifyInstan
           detail?: string;
         }) || {};
 
+        const cleanAction =
+          body.action === 'TENANT_PASSWORD_SPRAY_BLOCKED'
+            ? 'TENANT_PASSWORD_SPRAY_BLOCKED'
+            : 'TENANT_LOGIN_LOCKED';
         const cleanIp = String(body.ipAddress || request.ip || 'unknown').slice(0, 64);
         const cleanTarget = String(body.target || 'unknown').slice(0, 120);
         const cleanDomain = String(body.domain || license?.requestedSlug || '').slice(0, 120);
@@ -470,7 +475,7 @@ export const heartbeatRoutes: FastifyPluginAsync = async (fastify: FastifyInstan
           `${cleanDomain ? `${cleanDomain} • ` : ''}Akun ${cleanTarget} terkunci 15m (${attempts}x gagal)`;
 
         recordSecurityAuditEvent({
-          action: 'TENANT_LOGIN_LOCKED',
+          action: cleanAction,
           ipAddress: cleanIp,
           target: cleanTarget,
           scope: 'TENANT_ABSENTA',

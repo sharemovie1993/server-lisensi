@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import apiClient from '../api/apiClient';
-import { ShieldAlert, ShieldCheck, RefreshCw, FileText, CheckCircle2, Users, Search, Lock, Unlock, Server, Cloud, KeyRound, ChevronRight, ChevronDown } from 'lucide-react';
+import { ShieldAlert, ShieldCheck, RefreshCw, FileText, CheckCircle2, Users, Search, Lock, Unlock, Server, Cloud, KeyRound, ChevronRight, ChevronDown, Ban } from 'lucide-react';
 
 interface CloudflareSecurityOverview {
   configured: boolean;
@@ -41,6 +41,12 @@ interface SecurityOverview {
     currentlyBanned: number;
     totalBanned: number;
     bannedIps: string[];
+    error: string | null;
+  };
+  ufw?: {
+    supported: boolean;
+    active: boolean;
+    blockedIps: Array<{ ip: string; comment: string }>;
     error: string | null;
   };
   activeLockouts: Array<{
@@ -210,6 +216,12 @@ const getHumanReadableAction = (action: string) => {
         desc: 'IP dibekukan otomatis selama 15 menit setelah 5x percobaan login Admin gagal.',
         color: 'text-rose-400 bg-rose-500/15 border-rose-500/30'
       };
+    case 'ADMIN_LOGIN_SUCCESS':
+      return {
+        label: 'Login Admin (IP Baru)',
+        desc: 'Login Admin Console berhasil dari alamat IP baru.',
+        color: 'text-sky-400 bg-sky-500/10 border-sky-500/25'
+      };
     case 'PORTAL_LOGIN_FAILED':
       return {
         label: 'Login Portal Klien Gagal',
@@ -234,6 +246,24 @@ const getHumanReadableAction = (action: string) => {
         desc: 'Percobaan login gagal berulang (6x) di server Absenta sekolah diblokir otomatis 15 menit.',
         color: 'text-rose-400 bg-rose-500/15 border-rose-500/30'
       };
+    case 'TENANT_PASSWORD_SPRAY_BLOCKED':
+      return {
+        label: 'Auto-Block Spraying Sekolah (24j)',
+        desc: 'Bot password spraying dari IP asing diblokir otomatis selama 24 jam di server sekolah.',
+        color: 'text-red-400 bg-red-500/15 border-red-500/30'
+      };
+    case 'UFW_IP_BLOCKED':
+      return {
+        label: 'IP Diblokir Firewall UFW',
+        desc: 'IP penyerang diblokir permanen pada firewall VPS Gateway (UFW).',
+        color: 'text-red-400 bg-red-500/15 border-red-500/30'
+      };
+    case 'UFW_IP_UNBLOCKED':
+      return {
+        label: 'Blokir UFW Dicabut',
+        desc: 'Aturan blokir IP pada firewall VPS (UFW) telah dicabut oleh Admin.',
+        color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25'
+      };
     default:
       return {
         label: action,
@@ -257,6 +287,8 @@ export default function AuditLogs() {
   const [selectedProductId, setSelectedProductId] = useState<string>('all');
   const [loading, setLoading] = useState(false);
   const [unbanningTarget, setUnbanningTarget] = useState<string | null>(null);
+  const [ufwBusyIp, setUfwBusyIp] = useState<string | null>(null);
+  const [manualUfwIp, setManualUfwIp] = useState('');
   const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   
   // New states for search and advanced filtering
@@ -322,6 +354,46 @@ export default function AuditLogs() {
     }
   };
 
+  const handleUfwBlock = async (ip: string, reason?: string) => {
+    const cleanIp = ip.trim();
+    if (!cleanIp) return;
+    if (!window.confirm(`Blokir permanen IP ${cleanIp} di Firewall UFW VPS?`)) return;
+    setUfwBusyIp(cleanIp);
+    setActionNotice(null);
+    try {
+      const res = await apiClient.post('/api/admin/security/ufw-block', { ip: cleanIp, reason });
+      setActionNotice({ type: 'success', text: res.data?.message || `IP ${cleanIp} berhasil diblokir di UFW.` });
+      setManualUfwIp('');
+      await loadData();
+    } catch (err: any) {
+      setActionNotice({
+        type: 'error',
+        text: err?.response?.data?.message || 'Gagal memblokir IP di UFW.',
+      });
+    } finally {
+      setUfwBusyIp(null);
+    }
+  };
+
+  const handleUfwUnblock = async (ip: string) => {
+    const cleanIp = ip.trim();
+    if (!cleanIp) return;
+    setUfwBusyIp(cleanIp);
+    setActionNotice(null);
+    try {
+      const res = await apiClient.post('/api/admin/security/ufw-unblock', { ip: cleanIp });
+      setActionNotice({ type: 'success', text: res.data?.message || `Blokir UFW untuk ${cleanIp} dicabut.` });
+      await loadData();
+    } catch (err: any) {
+      setActionNotice({
+        type: 'error',
+        text: err?.response?.data?.message || 'Gagal mencabut blokir IP di UFW.',
+      });
+    } finally {
+      setUfwBusyIp(null);
+    }
+  };
+
   useEffect(() => {
     loadData();
   }, []);
@@ -329,14 +401,19 @@ export default function AuditLogs() {
   const isSecurityAction = (action: string) =>
     action.startsWith('ADMIN_LOGIN_') ||
     action.startsWith('PORTAL_LOGIN_') ||
+    action.startsWith('PORTAL_ABUSE_') ||
     action.startsWith('TENANT_') ||
+    action.startsWith('UFW_IP_') ||
     action === 'VERIFY_FAILED_DEVICE_UNAUTHORIZED' ||
     action === 'ACTIVATE_FAILED_NOT_FOUND' ||
     action === 'REQUEST_UNKNOWN_PRODUCT_ID';
 
+  const ufwBlockedSet = new Set((securityData?.ufw?.blockedIps || []).map((b) => b.ip));
   const securityLogsList = logs.filter((log) => isSecurityAction(log.action));
   const activeBlockBadge =
-    (securityData?.fail2ban?.currentlyBanned || 0) + (securityData?.activeLockouts?.length || 0);
+    (securityData?.fail2ban?.currentlyBanned || 0) +
+    (securityData?.activeLockouts?.length || 0) +
+    (securityData?.ufw?.blockedIps?.length || 0);
 
   const filteredLogs = logs.filter(log => {
     // 1. Filter by Product
@@ -640,6 +717,88 @@ export default function AuditLogs() {
             </div>
           </div>
 
+          {/* UFW FIREWALL IP BLOCKLIST PANEL */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <h3 className="text-white font-bold text-base flex items-center gap-2">
+                  <Ban className="w-4 h-4 text-red-400" />
+                  Firewall UFW VPS (Blokir IP Permanen)
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Memblokir IP langsung di kernel firewall VPS (efektif untuk serangan langsung ke <span className="font-mono text-slate-300">api.absenta.id</span> / SSH). IP lokal &amp; WireGuard otomatis dilindungi.
+                </p>
+              </div>
+              <span className={`px-2.5 py-1 rounded-full text-xs font-bold border shrink-0 w-fit ${
+                securityData?.ufw?.active
+                  ? 'text-red-300 bg-red-500/10 border-red-500/25'
+                  : 'text-slate-400 bg-slate-800 border-slate-700'
+              }`}>
+                {securityData?.ufw?.blockedIps?.length ?? 0} IP Diblokir
+              </span>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (manualUfwIp.trim()) handleUfwBlock(manualUfwIp.trim(), 'manual-admin');
+              }}
+              className="flex flex-col sm:flex-row gap-2.5"
+            >
+              <input
+                type="text"
+                value={manualUfwIp}
+                onChange={(e) => setManualUfwIp(e.target.value)}
+                placeholder="Masukkan IPv4 / IPv6 penyerang (mis. 16.59.1.66)..."
+                className="flex-1 px-3.5 py-2 bg-slate-950 border border-slate-800 focus:border-red-500 focus:outline-none rounded-xl text-xs text-white font-mono"
+              />
+              <button
+                type="submit"
+                disabled={!manualUfwIp.trim() || ufwBusyIp !== null}
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0"
+              >
+                <Ban className="w-3.5 h-3.5" />
+                Blokir IP di UFW
+              </button>
+            </form>
+
+            {!securityData?.ufw?.supported ? (
+              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
+                Manajemen Firewall UFW hanya tersedia di server Linux produksi.
+              </div>
+            ) : (securityData.ufw.blockedIps || []).length === 0 ? (
+              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-emerald-400 flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4" />
+                Belum ada IP yang diblokir secara manual di Firewall UFW.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-1">
+                {securityData.ufw.blockedIps.map((entry) => (
+                  <div
+                    key={entry.ip}
+                    className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-950 border border-red-500/20 gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-mono text-xs text-red-300 font-semibold truncate">{entry.ip}</div>
+                      {entry.comment && (
+                        <div className="text-[10px] text-slate-500 truncate">{entry.comment}</div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={ufwBusyIp === entry.ip}
+                      onClick={() => handleUfwUnblock(entry.ip)}
+                      className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 transition disabled:opacity-50 cursor-pointer"
+                    >
+                      <Unlock className="w-3 h-3" />
+                      {ufwBusyIp === entry.ip ? 'Mencabut...' : 'Unblock'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* CLOUDFLARE WAF SECURITY EVENTS PANEL */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
             <div className="px-6 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -893,18 +1052,22 @@ export default function AuditLogs() {
                     <th className="px-6 py-3.5">Target / Detail</th>
                     <th className="px-6 py-3.5">Jenis Insiden</th>
                     <th className="px-6 py-3.5">IP Asli Penyerang</th>
+                    <th className="px-6 py-3.5 text-right">Aksi Cepat</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800 text-slate-300 text-sm">
                   {securityLogsList.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-6 py-10 text-center text-slate-500">
+                      <td colSpan={6} className="px-6 py-10 text-center text-slate-500">
                         Belum ada insiden serangan aplikasi yang tercatat.
                       </td>
                     </tr>
                   ) : (
                     securityLogsList.map((log) => {
                       const info = getHumanReadableAction(log.action);
+                      const cleanIp = (log.ipAddress || '').trim();
+                      const canBlockIp = Boolean(cleanIp && cleanIp !== '-' && cleanIp !== 'unknown');
+                      const isAlreadyUfwBlocked = canBlockIp && ufwBlockedSet.has(cleanIp);
                       return (
                         <tr key={log.id} className="hover:bg-slate-800/40 transition">
                           <td className="px-6 py-3.5 text-xs text-slate-400 whitespace-nowrap">
@@ -928,6 +1091,33 @@ export default function AuditLogs() {
                           </td>
                           <td className="px-6 py-3.5 font-mono text-xs text-rose-300">
                             {log.ipAddress || '-'}
+                          </td>
+                          <td className="px-6 py-3.5 text-right whitespace-nowrap">
+                            {canBlockIp ? (
+                              isAlreadyUfwBlocked ? (
+                                <button
+                                  type="button"
+                                  disabled={ufwBusyIp === cleanIp}
+                                  onClick={() => handleUfwUnblock(cleanIp)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                                >
+                                  <Unlock className="w-3 h-3" />
+                                  Unblock UFW
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={ufwBusyIp === cleanIp}
+                                  onClick={() => handleUfwBlock(cleanIp, log.action.toLowerCase())}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                                >
+                                  <Ban className="w-3 h-3" />
+                                  {ufwBusyIp === cleanIp ? 'Memblokir...' : 'Blokir IP (UFW)'}
+                                </button>
+                              )
+                            ) : (
+                              <span className="text-xs text-slate-600">-</span>
+                            )}
                           </td>
                         </tr>
                       );

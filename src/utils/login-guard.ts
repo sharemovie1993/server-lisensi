@@ -1,6 +1,8 @@
 import crypto from 'crypto';
 import { FastifyRequest } from 'fastify';
 import { prisma } from '../routes/license/helpers';
+import { getSetting } from '../config/settings.service';
+import { waGateway } from '../services/whatsapp.service';
 
 export const MAX_FAILED_ATTEMPTS = 5;
 export const LOCKOUT_MS = 15 * 60 * 1000; // 15 menit
@@ -8,15 +10,20 @@ export const ATTEMPT_WINDOW_MS = 15 * 60 * 1000; // 15 menit rolling window
 const MAX_TRACKED_KEYS = 10000;
 const MAX_AUDIT_EVENTS = 200;
 const SECURITY_AUDIT_SETTING_KEY = 'security_auth_audit_logs';
+const WA_ALERT_COOLDOWN_MS = 10 * 60 * 1000; // 10 menit cooldown per (action:ip) agar tidak spam
 
 export type SecurityAuditAction =
   | 'ADMIN_LOGIN_FAILED_PIN'
   | 'ADMIN_LOGIN_FAILED_2FA'
   | 'ADMIN_LOGIN_LOCKED'
+  | 'ADMIN_LOGIN_SUCCESS'
   | 'PORTAL_LOGIN_FAILED'
   | 'PORTAL_LOGIN_LOCKED'
   | 'PORTAL_ABUSE_RATE_LIMITED'
-  | 'TENANT_LOGIN_LOCKED';
+  | 'TENANT_LOGIN_LOCKED'
+  | 'TENANT_PASSWORD_SPRAY_BLOCKED'
+  | 'UFW_IP_BLOCKED'
+  | 'UFW_IP_UNBLOCKED';
 
 interface LoginAttemptRecord {
   count: number;
@@ -274,6 +281,88 @@ async function ensureAuditCacheLoaded(): Promise<SecurityAuditLogEntry[]> {
   return auditCache;
 }
 
+const WA_ALERT_ACTIONS = new Set<SecurityAuditAction>([
+  'ADMIN_LOGIN_LOCKED',
+  'ADMIN_LOGIN_SUCCESS',
+  'PORTAL_LOGIN_LOCKED',
+  'PORTAL_ABUSE_RATE_LIMITED',
+  'TENANT_LOGIN_LOCKED',
+  'TENANT_PASSWORD_SPRAY_BLOCKED',
+]);
+
+const waAlertCooldownMap = new Map<string, number>();
+
+function getWaAlertTitle(action: SecurityAuditAction): string {
+  switch (action) {
+    case 'ADMIN_LOGIN_LOCKED':
+      return '🚨 *ALERT KEAMANAN: Brute-Force Admin Console Diblokir*';
+    case 'ADMIN_LOGIN_SUCCESS':
+      return '🔐 *INFO KEAMANAN: Login Admin Console dari IP Baru*';
+    case 'PORTAL_LOGIN_LOCKED':
+      return '⚠️ *ALERT KEAMANAN: Brute-Force Portal Klien Diblokir*';
+    case 'PORTAL_ABUSE_RATE_LIMITED':
+      return '🛡️ *ALERT KEAMANAN: Spam / Abuse Portal Klien Ditahan*';
+    case 'TENANT_LOGIN_LOCKED':
+      return '⚠️ *ALERT KEAMANAN: Brute-Force Login Sekolah (15m)*';
+    case 'TENANT_PASSWORD_SPRAY_BLOCKED':
+      return '🚨 *ALERT KEAMANAN: Bot Password Spraying Sekolah Auto-Blocked (24j)*';
+    default:
+      return `🛡️ *ALERT KEAMANAN: ${action}*`;
+  }
+}
+
+function triggerSecurityWaAlertIfCritical(params: {
+  action: SecurityAuditAction;
+  ipAddress: string;
+  target: string;
+  scope: string;
+  schoolName?: string;
+  detail?: string;
+}): void {
+  if (!WA_ALERT_ACTIONS.has(params.action)) return;
+
+  const cooldownKey = `${params.action}:${params.ipAddress}`;
+  const now = Date.now();
+  const lastSent = waAlertCooldownMap.get(cooldownKey) || 0;
+  if (now - lastSent < WA_ALERT_COOLDOWN_MS) return;
+  waAlertCooldownMap.set(cooldownKey, now);
+
+  // Bersihkan entri cooldown yang sudah kedaluwarsa agar map tetap kecil
+  if (waAlertCooldownMap.size > 500) {
+    for (const [k, ts] of waAlertCooldownMap.entries()) {
+      if (now - ts >= WA_ALERT_COOLDOWN_MS) waAlertCooldownMap.delete(k);
+    }
+  }
+
+  (async () => {
+    try {
+      const enabledRaw = await getSetting('security_wa_alert_enabled', 'true');
+      if (enabledRaw === 'false' || enabledRaw === '0') return;
+
+      const ownerPhone = (await getSetting('OWNER_WA_NUMBER', '')).trim();
+      if (!ownerPhone) return;
+
+      const waktu = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+      const lines = [
+        getWaAlertTitle(params.action),
+        '',
+        `• *Waktu:* ${waktu} WIB`,
+        `• *Cakupan:* ${params.scope}`,
+        `• *Target:* ${params.schoolName || params.target}`,
+        `• *IP Penyerang/Asal:* \`${params.ipAddress}\``,
+      ];
+      if (params.detail) {
+        lines.push(`• *Detail:* ${params.detail}`);
+      }
+      lines.push('', '_Pantau & blokir IP 1-klik di Security Center: https://api.absenta.id/admin_');
+
+      await waGateway.sendMessage(ownerPhone, lines.join('\n'), 'SECURITY_ALERT', 'system');
+    } catch (err: any) {
+      console.warn('[SECURITY WA ALERT] Gagal kirim notifikasi WA:', err?.message || err);
+    }
+  })();
+}
+
 export function recordSecurityAuditEvent(params: {
   action: SecurityAuditAction;
   ipAddress: string;
@@ -306,6 +395,15 @@ export function recordSecurityAuditEvent(params: {
   console.warn(
     `[SECURITY] ${params.action} | ip=${params.ipAddress} | scope=${params.scope} | target=${params.target}${params.detail ? ` | ${params.detail}` : ''}`
   );
+
+  triggerSecurityWaAlertIfCritical({
+    action: params.action,
+    ipAddress: params.ipAddress,
+    target: params.target,
+    scope: params.scope,
+    schoolName: entry.license.schoolName,
+    detail: params.detail,
+  });
 
   persistChain = persistChain
     .then(async () => {

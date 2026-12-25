@@ -11,6 +11,7 @@ export default function SystemSettings() {
   const [supportEmail, setSupportEmail] = useState('');
   const [waSessionName, setWaSessionName] = useState('');
   const [ownerWaNumber, setOwnerWaNumber] = useState('');
+  const [securityWaAlertEnabled, setSecurityWaAlertEnabled] = useState(true);
   const [contactPhone, setContactPhone] = useState('');
   const [billingEmail, setBillingEmail] = useState('');
   const [bankAccountInfo, setBankAccountInfo] = useState('');
@@ -100,6 +101,8 @@ export default function SystemSettings() {
       setSupportEmail(res.data?.data?.supportEmail || '');
       setWaSessionName(res.data?.data?.waSessionName || '');
       setOwnerWaNumber(res.data?.data?.OWNER_WA_NUMBER || '');
+      const waAlertRaw = res.data?.data?.security_wa_alert_enabled;
+      setSecurityWaAlertEnabled(waAlertRaw !== 'false' && waAlertRaw !== '0');
       setContactPhone(res.data?.data?.contact_phone || '');
       setBillingEmail(res.data?.data?.billing_email || '');
       setBankAccountInfo(res.data?.data?.bank_account_info || '');
@@ -131,6 +134,7 @@ export default function SystemSettings() {
         supportEmail,
         waSessionName,
         OWNER_WA_NUMBER: ownerWaNumber,
+        security_wa_alert_enabled: securityWaAlertEnabled ? 'true' : 'false',
         contact_phone: contactPhone,
         billing_email: billingEmail,
         bank_account_info: bankAccountInfo,
@@ -390,7 +394,7 @@ export default function SystemSettings() {
             />
           </div>
           <div>
-            <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Nomor WhatsApp Owner (Notifikasi Order/Lunas)</label>
+            <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Nomor WhatsApp Owner (Notifikasi Order/Lunas &amp; Alert Keamanan)</label>
             <input
               type="text"
               required
@@ -399,6 +403,29 @@ export default function SystemSettings() {
               onChange={(e) => setOwnerWaNumber(e.target.value)}
               className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white placeholder-slate-650 text-sm focus:border-indigo-500 focus:outline-none"
             />
+          </div>
+          <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl flex items-center justify-between gap-4">
+            <div>
+              <div className="text-sm font-semibold text-white">Notifikasi WA Alert Keamanan Instan (Owner)</div>
+              <div className="text-xs text-slate-400 mt-0.5">
+                {securityWaAlertEnabled
+                  ? 'Aktif — Kirim WA otomatis ke Owner saat brute-force, login Admin dari IP baru, spam portal, atau auto-block password spraying sekolah (cooldown 10 menit).'
+                  : 'Nonaktif — Insiden keamanan hanya dicatat di Security Center tanpa pesan WhatsApp.'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSecurityWaAlertEnabled(!securityWaAlertEnabled)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                securityWaAlertEnabled ? 'bg-emerald-500' : 'bg-slate-700'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  securityWaAlertEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
           </div>
           <div>
             <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Nomor WhatsApp Admin (Notifikasi ke Client)</label>

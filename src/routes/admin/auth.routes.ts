@@ -84,6 +84,31 @@ export const registerAuthRoutes = (fastify: FastifyInstance) => {
 
       if (isTotpValid) {
         clearLoginFailures(bucketKey);
+
+        // Deteksi login Admin dari IP baru -> catat ke Security Center + kirim WA alert instan ke Owner
+        (async () => {
+          try {
+            const lastIpRow = await prisma.systemSetting.findUnique({ where: { key: 'admin_last_login_ip' } });
+            const prevIp = (lastIpRow?.value || '').trim();
+            if (clientIp && clientIp !== 'unknown' && clientIp !== prevIp) {
+              await prisma.systemSetting.upsert({
+                where: { key: 'admin_last_login_ip' },
+                create: { key: 'admin_last_login_ip', value: clientIp },
+                update: { value: clientIp },
+              });
+              recordSecurityAuditEvent({
+                action: 'ADMIN_LOGIN_SUCCESS',
+                ipAddress: clientIp,
+                target: 'ADMIN-SESSION',
+                scope: 'ADMIN_CONSOLE',
+                detail: prevIp
+                  ? `Login Admin berhasil dari IP baru (sebelumnya: ${prevIp})`
+                  : 'Login Admin berhasil (IP pertama tercatat)',
+              });
+            }
+          } catch {}
+        })();
+
         const sessionToken = jwt.sign({ role: 'admin' }, ADMIN_SECRET + '_2fa_session', { expiresIn: '7d' });
         return reply.send({ success: true, token: sessionToken });
       } else {
