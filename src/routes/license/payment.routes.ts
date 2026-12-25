@@ -963,7 +963,7 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
       const verifyHash = computeInvoiceTteSignature(inv, inv.license.licenseKey);
       const verifyBaseUrl = (branding.isCustomBrand && branding.website)
         ? branding.website.replace(/\/+$/, '')
-        : 'https://api.absenta.id';
+        : 'https://barayateknologi.id';
       const verifyUrl = `${verifyBaseUrl}/api/license/verify-invoice/${encodeURIComponent(inv.invoiceNumber)}?sig=${verifyHash}`;
 
       const nowUnix = Math.floor(Date.now() / 1000);
