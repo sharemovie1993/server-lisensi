@@ -164,6 +164,7 @@ export default function App() {
   const [adminTotpInput, setAdminTotpInput] = useState<string>('');
   const [admin2faRequired, setAdmin2faRequired] = useState<boolean>(false);
   const [checkingAdminAuth, setCheckingAdminAuth] = useState<boolean>(true);
+  const [adminLoggingIn, setAdminLoggingIn] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
@@ -235,15 +236,19 @@ export default function App() {
     }
   };
 
+  const fetchAdminLoginConfig = () => {
+    apiClient
+      .get('/api/admin/login/config')
+      .then((res) => {
+        setAdmin2faRequired(Boolean(res.data?.twoFactorEnabled));
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
     if (currentPath.startsWith('/admin')) {
       checkAdminAuth();
-      apiClient
-        .get('/api/admin/login/config')
-        .then((res) => {
-          setAdmin2faRequired(Boolean(res.data?.twoFactorEnabled));
-        })
-        .catch(() => {});
+      fetchAdminLoginConfig();
     } else {
       setCheckingAdminAuth(false);
     }
@@ -261,7 +266,7 @@ export default function App() {
       return;
     }
 
-    setCheckingAdminAuth(true);
+    setAdminLoggingIn(true);
     setLoginError(null);
     try {
       const res = await apiClient.post('/api/admin/login', {
@@ -283,13 +288,17 @@ export default function App() {
       setLoginError(err.response?.data?.message || 'Gagal terhubung ke API login!');
       setIsAdminLoggedIn(false);
     } finally {
-      setCheckingAdminAuth(false);
+      setAdminLoggingIn(false);
     }
   };
 
   const handleAdminLogout = () => {
     localStorage.removeItem(TOKEN_KEY);
     setIsAdminLoggedIn(false);
+    setAdminSecretInput('');
+    setAdminTotpInput('');
+    setLoginError(null);
+    fetchAdminLoginConfig();
   };
 
   const handleMemberLogout = () => {
@@ -529,9 +538,10 @@ export default function App() {
             </div>
             <button
               type="submit"
-              className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold tracking-wide shadow-lg shadow-indigo-600/25 transition"
+              disabled={adminLoggingIn}
+              className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white rounded-2xl font-bold tracking-wide shadow-lg shadow-indigo-600/25 transition cursor-pointer"
             >
-              Masuk ke Console
+              {adminLoggingIn ? 'Memverifikasi...' : 'Masuk ke Console'}
             </button>
           </form>
 
