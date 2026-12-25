@@ -835,10 +835,46 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         }
       }
 
-      // Format: Platform {productName} — Modul {moduleId} (kecuali VPS / Web Host / Custom Brand langsung nama produknya)
+      // Cek apakah invoice ini menggunakan mode Produk Manual / Custom Items
+      let parsedCustomItems: Array<{
+        name: string;
+        desc: string;
+        duration: string;
+        capacity: string;
+        quantity: string;
+        price: number;
+      }> | undefined;
+      let isCustomManualInvoice = cleanProdId === 'custom';
+      try {
+        const rawItemsJson: any = typeof inv.itemsJson === 'string' ? JSON.parse(inv.itemsJson) : inv.itemsJson;
+        if (rawItemsJson?.customMode && Array.isArray(rawItemsJson.items) && rawItemsJson.items.length > 0) {
+          isCustomManualInvoice = true;
+          parsedCustomItems = rawItemsJson.items.map((it: any) => {
+            const qtyNum = Math.max(1, Number(it.qty || 1));
+            const unitLabel = String(it.unit || 'Paket').trim() || 'Paket';
+            const unitPriceNum = Math.max(0, Number(it.unitPrice || 0));
+            const lineTotal = Number(it.totalPrice || qtyNum * unitPriceNum);
+            const descParts: string[] = [];
+            if (it.description) descParts.push(String(it.description).trim());
+            if (qtyNum > 1 && unitPriceNum > 0) {
+              descParts.push(`Harga satuan: Rp ${unitPriceNum.toLocaleString('id-ID')} / ${unitLabel}`);
+            }
+            return {
+              name: String(it.name || inv.planTitle || 'Layanan Khusus'),
+              desc: descParts.join(' • ') || 'Layanan / produk khusus PT Baraya Teknologi Indonesia.',
+              duration: String(it.duration || 'Sekali Bayar'),
+              capacity: String(it.capacity || '-'),
+              quantity: `${qtyNum} ${unitLabel}`,
+              price: lineTotal,
+            };
+          });
+        }
+      } catch {}
+
+      // Format: Platform {productName} — Modul {moduleId} (kecuali VPS / Web Host / Custom Brand / Produk Manual)
       const isVpsProduct = cleanProdId === 'vps-server' || displayModuleId === 'VPS_COMPUTE';
-      const displayProductName = (isVpsProduct || isWebHostProduct || branding.isCustomBrand)
-        ? productName
+      const displayProductName = (isCustomManualInvoice || isVpsProduct || isWebHostProduct || branding.isCustomBrand)
+        ? (isCustomManualInvoice ? 'Layanan Khusus' : productName)
         : `${productName} — Modul ${displayModuleId}`;
 
       // Kapasitas Dinamis: prioritas utama dari paket di invoice (inv.plan.deviceLimit), fallback ke lisensi induk
@@ -979,7 +1015,7 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         signerName: branding.signerName,
         signerRole: branding.signerRole,
         signedAtStr,
-        servicePeriod,
+        servicePeriod: isCustomManualInvoice ? null : servicePeriod,
         paidAtStr,
         gatewayRef: gatewayRef || parsedPayInstructions?.reference || null,
         isPkp,
@@ -990,6 +1026,7 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         paymentName: parsedPayInstructions?.payment_name || inv.paymentMethod,
         expiredAtStr,
         domain: inv.license.customDomain || (inv.license.requestedSlug ? `${inv.license.requestedSlug}.absenta.id` : null),
+        items: parsedCustomItems,
         branding
       };
 

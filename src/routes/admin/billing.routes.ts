@@ -138,11 +138,22 @@ export const registerBillingRoutes = (fastify: FastifyInstance) => {
       invoiceDate?: string;
       invoiceTime?: string;
       paymentMethod?: string;
+      isCustomProduct?: boolean;
+      customItems?: Array<{
+        name?: string;
+        description?: string;
+        duration?: string;
+        capacity?: string;
+        qty?: number;
+        unit?: string;
+        unitPrice?: number;
+      }>;
     };
 
     const schoolName = String(body.schoolName || '').trim();
-    const rawProductId = String(body.productId || '').trim();
-    if (!schoolName || !rawProductId) {
+    const isCustomProduct = Boolean(body.isCustomProduct) || String(body.productId || '').trim().toLowerCase() === 'custom';
+    const rawProductId = isCustomProduct ? 'custom' : String(body.productId || '').trim();
+    if (!schoolName || (!rawProductId && !isCustomProduct)) {
       return reply.status(400).send({
         success: false,
         message: 'Nama Klien/Sekolah dan Produk wajib diisi.'
@@ -150,21 +161,66 @@ export const registerBillingRoutes = (fastify: FastifyInstance) => {
     }
 
     try {
-      const product = await prisma.product.findFirst({
+      let product = await prisma.product.findFirst({
         where: {
           OR: [{ id: rawProductId }, { id: normalizeProductId(rawProductId) }]
         }
       });
+      if (!product && isCustomProduct) {
+        product = await prisma.product.upsert({
+          where: { id: 'custom' },
+          update: {},
+          create: {
+            id: 'custom',
+            name: 'Layanan & Produk Khusus',
+            prefix: 'MAN',
+          }
+        });
+      }
       if (!product) {
         return reply.status(404).send({ success: false, message: 'Produk tidak ditemukan.' });
       }
 
-      const plan = body.planId
+      // Normalisasi item manual jika mode Produk Manual / Custom aktif
+      const normalizedCustomItems = isCustomProduct && Array.isArray(body.customItems)
+        ? body.customItems
+            .map((it) => {
+              const name = String(it?.name || '').trim();
+              const qty = Math.max(1, Math.round(Number(it?.qty || 1)));
+              const unitPrice = Math.max(0, Math.round(Number(it?.unitPrice || 0)));
+              const unit = String(it?.unit || 'Paket').trim() || 'Paket';
+              const description = String(it?.description || '').trim();
+              const duration = String(it?.duration || 'Sekali Bayar').trim() || 'Sekali Bayar';
+              const capacity = String(it?.capacity || '-').trim() || '-';
+              return {
+                name,
+                description,
+                duration,
+                capacity,
+                qty,
+                unit,
+                unitPrice,
+                totalPrice: qty * unitPrice,
+              };
+            })
+            .filter((it) => it.name && it.unitPrice > 0)
+        : [];
+
+      if (isCustomProduct && normalizedCustomItems.length === 0) {
+        return reply.status(400).send({
+          success: false,
+          message: 'Minimal 1 item produk manual (dengan nama & harga > 0) wajib diisi.'
+        });
+      }
+
+      const plan = !isCustomProduct && body.planId
         ? await prisma.plan.findUnique({ where: { id: String(body.planId).trim() } })
         : null;
 
-      const cycle = (body.billingCycle || 'MONTHLY').toUpperCase() as 'MONTHLY' | 'YEARLY' | 'ONETIME';
-      let computedAmount = Number(body.amount);
+      const cycle = (body.billingCycle || (isCustomProduct ? 'ONETIME' : 'MONTHLY')).toUpperCase() as 'MONTHLY' | 'YEARLY' | 'ONETIME';
+      let computedAmount = isCustomProduct
+        ? normalizedCustomItems.reduce((sum, it) => sum + it.totalPrice, 0)
+        : Number(body.amount);
       if (!Number.isFinite(computedAmount) || computedAmount <= 0) {
         if (plan) {
           computedAmount = cycle === 'YEARLY'
@@ -184,7 +240,16 @@ export const registerBillingRoutes = (fastify: FastifyInstance) => {
 
       const cycleLabel = cycle === 'YEARLY' ? 'Tahunan' : cycle === 'ONETIME' ? 'Sekali Bayar' : 'Bulanan';
       const hasCycleSuffix = plan?.name && (plan.name.toLowerCase().includes('bulanan') || plan.name.toLowerCase().includes('tahunan'));
-      const resolvedPlanTitle = String(body.planTitle || '').trim() || (plan ? (hasCycleSuffix ? plan.name : `${plan.name} (${cycleLabel})`) : `${product.name} (${cycleLabel})`);
+      const customSummaryTitle =
+        normalizedCustomItems.length === 1
+          ? normalizedCustomItems[0].name
+          : normalizedCustomItems.length > 1
+            ? `${normalizedCustomItems[0].name} (+${normalizedCustomItems.length - 1} item lainnya)`
+            : '';
+      const resolvedPlanTitle =
+        String(body.planTitle || '').trim() ||
+        customSummaryTitle ||
+        (plan ? (hasCycleSuffix ? plan.name : `${plan.name} (${cycleLabel})`) : `${product.name} (${cycleLabel})`);
       const durationDays = cycle === 'YEARLY' ? 365 : cycle === 'ONETIME' ? 3650 : 30;
       const now = new Date();
       let issueDate = now;
@@ -308,6 +373,14 @@ export const registerBillingRoutes = (fastify: FastifyInstance) => {
             planTitle: resolvedPlanTitle,
             amount: invoiceAmount,
             subtotalAmount: finalAmount,
+            ...(isCustomProduct && normalizedCustomItems.length > 0
+              ? {
+                  itemsJson: {
+                    customMode: true,
+                    items: normalizedCustomItems,
+                  },
+                }
+              : {}),
             shippingCost: 0,
             totalAmount: invoiceAmount,
             status: markAsPaid ? 'paid' : 'unpaid',

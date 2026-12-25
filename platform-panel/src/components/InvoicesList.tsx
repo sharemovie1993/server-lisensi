@@ -34,6 +34,18 @@ export default function InvoicesList() {
   // Create Manual Invoice Modal State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [invoiceMode, setInvoiceMode] = useState<'catalog' | 'custom'>('catalog');
+  const [customItems, setCustomItems] = useState<
+    Array<{
+      name: string;
+      description: string;
+      duration: string;
+      capacity: string;
+      qty: number;
+      unit: string;
+      unitPrice: number;
+    }>
+  >([{ name: '', description: '', duration: 'Sekali Bayar', capacity: '-', qty: 1, unit: 'Paket', unitPrice: 150000 }]);
   const [newLicenseId, setNewLicenseId] = useState('');
   const [newSchoolName, setNewSchoolName] = useState('');
   const [newProductId, setNewProductId] = useState('vps-server');
@@ -74,10 +86,11 @@ export default function InvoicesList() {
   }, []);
 
   useEffect(() => {
-    if (!isCreateOpen || !newProductId) return;
+    const channelProdId = invoiceMode === 'custom' ? 'custom' : newProductId;
+    if (!isCreateOpen || !channelProdId) return;
     let active = true;
     apiClient
-      .get(`/api/license/payment-channels?product_id=${encodeURIComponent(newProductId)}`)
+      .get(`/api/license/payment-channels?product_id=${encodeURIComponent(channelProdId)}`)
       .then((res) => {
         if (!active) return;
         setPaymentChannels(Array.isArray(res.data?.data) ? res.data.data : []);
@@ -91,7 +104,7 @@ export default function InvoicesList() {
     return () => {
       active = false;
     };
-  }, [isCreateOpen, newProductId]);
+  }, [isCreateOpen, newProductId, invoiceMode]);
 
   const handleApprovePayment = async (id: string) => {
     if (!confirm('Apakah Anda yakin ingin memproses persetujuan pembayaran tagihan ini secara manual?')) return;
@@ -145,6 +158,10 @@ export default function InvoicesList() {
 
   const openCreateModal = () => {
     const defaultProd = products.some((p) => p.id === 'vps-server') ? 'vps-server' : (products[0]?.id || 'vps-server');
+    setInvoiceMode('catalog');
+    setCustomItems([
+      { name: '', description: '', duration: 'Sekali Bayar', capacity: '-', qty: 1, unit: 'Paket', unitPrice: 150000 },
+    ]);
     setNewProductId(defaultProd);
     const matchingPlans = plans.filter((p) => (p.productId || p.product_id) === defaultProd);
     const preferred = matchingPlans.find((p) => p.id === 'VPS-PRO') || matchingPlans[0];
@@ -162,25 +179,39 @@ export default function InvoicesList() {
     setIsCreateOpen(true);
   };
 
+  const customGrandTotal = customItems.reduce(
+    (sum, it) => sum + Math.max(1, Number(it.qty || 1)) * Math.max(0, Number(it.unitPrice || 0)),
+    0
+  );
+
   const handleCreateManualInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSchoolName.trim()) {
       alert('Nama Klien / Sekolah wajib diisi.');
       return;
     }
-    if (!newAmount || newAmount <= 0) {
+    const isCustom = invoiceMode === 'custom';
+    const validCustomItems = customItems.filter((it) => it.name.trim() && Number(it.unitPrice) > 0);
+    if (isCustom) {
+      if (validCustomItems.length === 0) {
+        alert('Isi minimal 1 item produk manual dengan nama dan harga lebih dari 0.');
+        return;
+      }
+    } else if (!newAmount || newAmount <= 0) {
       alert('Nominal tagihan harus lebih dari 0.');
       return;
     }
     setCreating(true);
     try {
       const res = await apiClient.post('/api/admin/invoices', {
-        licenseId: newLicenseId || undefined,
+        licenseId: isCustom ? undefined : (newLicenseId || undefined),
         schoolName: newSchoolName.trim(),
-        productId: newProductId,
-        planId: newPlanId || undefined,
-        billingCycle: newBillingCycle,
-        amount: Number(newAmount),
+        productId: isCustom ? 'custom' : newProductId,
+        isCustomProduct: isCustom,
+        customItems: isCustom ? validCustomItems : undefined,
+        planId: isCustom ? undefined : (newPlanId || undefined),
+        billingCycle: isCustom ? 'ONETIME' : newBillingCycle,
+        amount: isCustom ? customGrandTotal : Number(newAmount),
         customerPhone: newPhone.trim() || undefined,
         notes: newNotes.trim() || undefined,
         invoiceDate: newInvoiceDate || undefined,
@@ -720,7 +751,7 @@ export default function InvoicesList() {
       {/* MODAL BUAT INVOICE MANUAL */}
       {isCreateOpen && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 text-left">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 relative max-h-[90vh] overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 relative max-h-[90vh] overflow-y-auto">
             <button
               type="button"
               onClick={() => setIsCreateOpen(false)}
@@ -730,11 +761,38 @@ export default function InvoicesList() {
             </button>
 
             <div>
-              <h3 className="text-white text-lg font-bold">Buat Invoice Manual (B2B / VPS)</h3>
-              <p className="text-slate-400 text-xs">Terbitkan tagihan resmi &amp; PDF invoice untuk sekolah atau klien layanan VPS.</p>
+              <h3 className="text-white text-lg font-bold">Buat Invoice Manual</h3>
+              <p className="text-slate-400 text-xs">Terbitkan tagihan resmi &amp; PDF invoice (TTE) untuk produk katalog maupun produk/jasa manual bebas.</p>
+            </div>
+
+            {/* Mode Switcher: Katalog vs Produk Manual */}
+            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 border border-slate-800 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setInvoiceMode('catalog')}
+                className={`py-2 px-3 rounded-lg text-xs font-bold transition ${
+                  invoiceMode === 'catalog'
+                    ? 'bg-indigo-600 text-white shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Produk Katalog (Lisensi / VPS)
+              </button>
+              <button
+                type="button"
+                onClick={() => setInvoiceMode('custom')}
+                className={`py-2 px-3 rounded-lg text-xs font-bold transition ${
+                  invoiceMode === 'custom'
+                    ? 'bg-emerald-600 text-white shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Produk Manual / Custom (Bebas)
+              </button>
             </div>
 
             <form onSubmit={handleCreateManualInvoice} className="space-y-3.5 text-xs">
+              {invoiceMode === 'catalog' && (
               <div>
                 <label className="block text-slate-300 font-semibold mb-1">
                   Target Lisensi Utama Tenant (Opsional — Injek ke Tenant)
@@ -902,19 +960,155 @@ export default function InvoicesList() {
                   </p>
                 )}
               </div>
+              )}
 
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">Nama Klien / Sekolah *</label>
+                <label className="block text-slate-300 font-semibold mb-1">Nama Klien / Lembaga / Event *</label>
                 <input
                   type="text"
                   required
                   value={newSchoolName}
                   onChange={(e) => setNewSchoolName(e.target.value)}
-                  placeholder="Contoh: SMKN 1 Plered"
+                  placeholder="Contoh: SMKN 1 Plered / LKBB White Tiger 2026"
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-indigo-500 outline-none"
                 />
               </div>
 
+              {invoiceMode === 'custom' ? (
+                <div className="space-y-3 p-3.5 rounded-xl bg-slate-950/70 border border-emerald-500/25">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-emerald-300 font-bold text-xs">Daftar Item Produk / Jasa Manual</span>
+                      <p className="text-[11px] text-slate-400">Bebas tambah 1 atau beberapa baris item — langsung tampil rapi di PDF Invoice.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCustomItems((prev) => [
+                          ...prev,
+                          { name: '', description: '', duration: 'Sekali Bayar', capacity: '-', qty: 1, unit: 'Paket', unitPrice: 0 },
+                        ])
+                      }
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 font-bold flex items-center gap-1 transition"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Tambah Item
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {customItems.map((item, idx) => (
+                      <div key={idx} className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-slate-400">Item #{idx + 1}</span>
+                          {customItems.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setCustomItems((prev) => prev.filter((_, i) => i !== idx))}
+                              className="text-rose-400 hover:text-rose-300 flex items-center gap-1 text-[11px]"
+                            >
+                              <Trash2 className="w-3 h-3" /> Hapus
+                            </button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            required
+                            value={item.name}
+                            onChange={(e) =>
+                              setCustomItems((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row))
+                              )
+                            }
+                            placeholder="Nama Produk / Jasa * (mis. Sewa WiFi Event)"
+                            className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-emerald-500 outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={item.description}
+                            onChange={(e) =>
+                              setCustomItems((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, description: e.target.value } : row))
+                              )
+                            }
+                            placeholder="Deskripsi singkat (opsional)"
+                            className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-emerald-500 outline-none"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                          <input
+                            type="text"
+                            value={item.duration}
+                            onChange={(e) =>
+                              setCustomItems((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, duration: e.target.value } : row))
+                              )
+                            }
+                            placeholder="Durasi (mis. 1 Hari)"
+                            className="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-emerald-500 outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={item.capacity}
+                            onChange={(e) =>
+                              setCustomItems((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, capacity: e.target.value } : row))
+                              )
+                            }
+                            placeholder="Kapasitas / Spek"
+                            className="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-emerald-500 outline-none"
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            value={item.qty}
+                            onChange={(e) =>
+                              setCustomItems((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, qty: Math.max(1, Number(e.target.value) || 1) } : row))
+                              )
+                            }
+                            placeholder="Qty"
+                            className="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono focus:border-emerald-500 outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={item.unit}
+                            onChange={(e) =>
+                              setCustomItems((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, unit: e.target.value } : row))
+                              )
+                            }
+                            placeholder="Satuan (Paket/Unit)"
+                            className="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-emerald-500 outline-none"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            required
+                            value={item.unitPrice}
+                            onChange={(e) =>
+                              setCustomItems((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, unitPrice: Math.max(0, Number(e.target.value) || 0) } : row))
+                              )
+                            }
+                            placeholder="Harga Satuan (Rp)"
+                            className="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-emerald-300 font-mono font-bold focus:border-emerald-500 outline-none"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-800">
+                    <span className="text-slate-400 font-semibold">Subtotal Tagihan:</span>
+                    <span className="text-base font-black text-emerald-400 font-mono">
+                      Rp {customGrandTotal.toLocaleString('id-ID')}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+              <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-300 font-semibold mb-1">Lini Produk *</label>
@@ -1008,6 +1202,21 @@ export default function InvoicesList() {
                   />
                 </div>
               </div>
+              </>
+              )}
+
+              {invoiceMode === 'custom' && (
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">No. WhatsApp Klien (Opsional)</label>
+                  <input
+                    type="text"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    placeholder="0812..."
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white focus:border-emerald-500 outline-none"
+                  />
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
