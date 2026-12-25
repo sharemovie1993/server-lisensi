@@ -109,12 +109,200 @@ export const registerBillingRoutes = (fastify: FastifyInstance) => {
         paid_at: i.paidAt ? i.paidAt.toISOString() : null,
         created_at: i.createdAt,
         payment_instructions: i.paymentInstructions,
-        payment_proof: i.paymentProof
+        payment_proof: i.paymentProof,
+        items_json: i.itemsJson
       }));
 
       return reply.send({ success: true, data: mapped });
     } catch (err: any) {
       return reply.status(500).send({ success: false, message: 'Gagal mengambil daftar invoice.' });
+    }
+  });
+
+  // PUT /api/admin/invoices/:id (Edit existing invoice — client name, items/amount, date, notes, payment method)
+  fastify.put('/api/admin/invoices/:id', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    const { id } = request.params as { id: string };
+    const body = (request.body || {}) as {
+      schoolName?: string;
+      planTitle?: string;
+      amount?: number;
+      notes?: string;
+      invoiceDate?: string;
+      invoiceTime?: string;
+      paymentMethod?: string;
+      isCustomProduct?: boolean;
+      customItems?: Array<{
+        name?: string;
+        description?: string;
+        duration?: string;
+        capacity?: string;
+        qty?: number;
+        unit?: string;
+        unitPrice?: number;
+      }>;
+    };
+
+    try {
+      const existing = await prisma.invoice.findUnique({
+        where: { id },
+        include: { license: true },
+      });
+      if (!existing) {
+        return reply.status(404).send({ success: false, message: 'Invoice tidak ditemukan.' });
+      }
+
+      const isPaid = String(existing.status || '').toLowerCase() === 'paid';
+      const schoolName = String(body.schoolName || existing.schoolName || '').trim();
+      if (!schoolName) {
+        return reply.status(400).send({ success: false, message: 'Nama Klien / Lembaga wajib diisi.' });
+      }
+
+      const updateData: any = { schoolName };
+
+      // Update tanggal/jam invoice jika diisi
+      const hasCustomDate = Boolean(body.invoiceDate && /^\d{4}-\d{2}-\d{2}$/.test(String(body.invoiceDate).trim()));
+      const hasCustomTime = Boolean(body.invoiceTime && /^\d{2}:\d{2}$/.test(String(body.invoiceTime).trim()));
+      if (hasCustomDate || hasCustomTime) {
+        const baseDate = existing.createdAt || new Date();
+        const datePartStr = hasCustomDate
+          ? String(body.invoiceDate).trim()
+          : new Date(baseDate.getTime() + 7 * 3600000).toISOString().slice(0, 10);
+        const timePartStr = hasCustomTime ? String(body.invoiceTime).trim() : '09:00';
+        const parsedIssue = new Date(`${datePartStr}T${timePartStr}:00+07:00`);
+        if (!isNaN(parsedIssue.getTime())) {
+          updateData.createdAt = parsedIssue;
+        }
+      }
+
+      let existingPayInfo: Record<string, any> = {};
+      if (existing.paymentInstructions) {
+        try {
+          existingPayInfo =
+            typeof existing.paymentInstructions === 'string'
+              ? JSON.parse(existing.paymentInstructions)
+              : { ...(existing.paymentInstructions as any) };
+        } catch {}
+      }
+      if (body.notes !== undefined) {
+        const cleanNotes = String(body.notes || '').trim();
+        if (cleanNotes) existingPayInfo.notes = cleanNotes;
+        else delete existingPayInfo.notes;
+      }
+
+      if (!isPaid) {
+        const isCustom =
+          Boolean(body.isCustomProduct) ||
+          existing.productId === 'custom' ||
+          existing.invoiceNumber.startsWith('INV-MAN-');
+
+        if (isCustom && Array.isArray(body.customItems) && body.customItems.length > 0) {
+          const normalizedItems = body.customItems
+            .map((it) => {
+              const name = String(it?.name || '').trim();
+              const qty = Math.max(1, Math.round(Number(it?.qty || 1)));
+              const unitPrice = Math.max(0, Math.round(Number(it?.unitPrice || 0)));
+              const unit = String(it?.unit || 'Paket').trim() || 'Paket';
+              const description = String(it?.description || '').trim();
+              const duration = String(it?.duration || 'Sekali Bayar').trim() || 'Sekali Bayar';
+              const capacity = String(it?.capacity || '-').trim() || '-';
+              return { name, description, duration, capacity, qty, unit, unitPrice, totalPrice: qty * unitPrice };
+            })
+            .filter((it) => it.name && it.unitPrice > 0);
+
+          if (normalizedItems.length === 0) {
+            return reply.status(400).send({
+              success: false,
+              message: 'Minimal 1 item dengan nama & harga > 0 wajib diisi.',
+            });
+          }
+
+          const newSubtotal = normalizedItems.reduce((sum, it) => sum + it.totalPrice, 0);
+          updateData.itemsJson = { customMode: true, items: normalizedItems };
+          updateData.subtotalAmount = newSubtotal;
+          updateData.amount = newSubtotal;
+          updateData.totalAmount = newSubtotal;
+          updateData.planTitle =
+            normalizedItems.length === 1
+              ? normalizedItems[0].name
+              : `${normalizedItems[0].name} (+${normalizedItems.length - 1} item lainnya)`;
+          existingPayInfo.base_price = newSubtotal;
+          delete existingPayInfo.admin_fee;
+        } else {
+          if (body.planTitle !== undefined && String(body.planTitle).trim()) {
+            updateData.planTitle = String(body.planTitle).trim();
+          }
+          if (body.amount !== undefined) {
+            const newAmt = Math.round(Number(body.amount));
+            if (!Number.isFinite(newAmt) || newAmt <= 0) {
+              return reply.status(400).send({ success: false, message: 'Nominal tagihan harus lebih dari 0.' });
+            }
+            updateData.amount = newAmt;
+            updateData.subtotalAmount = newAmt;
+            updateData.totalAmount = newAmt;
+            existingPayInfo.base_price = newAmt;
+          }
+        }
+
+        if (body.paymentMethod) {
+          const nextMethod = String(body.paymentMethod).trim();
+          updateData.paymentMethod = nextMethod;
+          if (nextMethod.toLowerCase() === 'flexible') {
+            updateData.expiredTime = '0';
+            updateData.status = 'unpaid';
+            delete existingPayInfo.pay_code;
+            delete existingPayInfo.qr_url;
+            delete existingPayInfo.reference;
+            delete existingPayInfo.instructions;
+            existingPayInfo.flexible = true;
+          } else if (nextMethod.toLowerCase() === 'manual') {
+            updateData.status = 'unpaid';
+            delete existingPayInfo.flexible;
+          }
+        }
+      }
+
+      updateData.paymentInstructions = Object.keys(existingPayInfo).length > 0 ? existingPayInfo : undefined;
+
+      const updated = await prisma.invoice.update({
+        where: { id },
+        data: updateData,
+      });
+
+      if (existing.productId === 'custom' && existing.licenseId) {
+        await prisma.license.update({
+          where: { id: existing.licenseId },
+          data: { schoolName },
+        }).catch(() => {});
+      }
+
+      return reply.send({
+        success: true,
+        message: isPaid
+          ? 'Informasi tampilan invoice (Lunas) berhasil diperbarui.'
+          : 'Invoice berhasil diperbarui!',
+        data: {
+          id: updated.id,
+          invoice_number: updated.invoiceNumber,
+          license_id: updated.licenseId,
+          school_name: updated.schoolName,
+          product_id: normalizeProductId(updated.productId),
+          plan_title: updated.planTitle,
+          amount: updated.amount,
+          status: updated.status,
+          payment_method: updated.paymentMethod,
+          expired_time: updated.expiredTime,
+          paid_at: updated.paidAt ? updated.paidAt.toISOString() : null,
+          created_at: updated.createdAt,
+          payment_instructions: updated.paymentInstructions,
+          payment_proof: updated.paymentProof,
+          items_json: updated.itemsJson,
+        },
+      });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: 'Gagal memperbarui invoice: ' + err.message });
     }
   });
 

@@ -671,8 +671,9 @@ export async function cleanupExpiredInvoices(): Promise<{ markedExpired: number,
     });
 
     for (const inv of expiredInvoices) {
+      if (String(inv.paymentMethod || '').toLowerCase() === 'flexible') continue;
       const expTimestamp = parseInt(inv.expiredTime, 10);
-      if (isNaN(expTimestamp) || nowSec < expTimestamp) continue;
+      if (isNaN(expTimestamp) || expTimestamp <= 0 || nowSec < expTimestamp) continue;
 
       console.log(`[CRON-INVOICE] Invoice ${inv.invoiceNumber} has expired. Updating status to expired...`);
 
