@@ -520,7 +520,7 @@ export default function BarayaTeknologiLanding() {
             <a href="https://eduhosta.id" target="_blank" rel="noopener noreferrer" className="hover:text-orange-600 transition">
               EduHosta
             </a>
-            <a href="https://api.absenta.id" target="_blank" rel="noopener noreferrer" className="hover:text-sky-600 transition">
+            <a href="https://portal.absenta.id" target="_blank" rel="noopener noreferrer" className="hover:text-sky-600 transition">
               Client Portal
             </a>
           </div>

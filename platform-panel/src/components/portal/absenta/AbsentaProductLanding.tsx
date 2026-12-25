@@ -156,7 +156,7 @@ export default function AbsentaProductLanding() {
               Live Showcase
             </button>
             <a
-              href="https://api.absenta.id"
+              href="https://portal.absenta.id"
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-blue-600 transition"
@@ -470,7 +470,7 @@ export default function AbsentaProductLanding() {
             <a href="https://barayateknologi.id" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition">
               Baraya Teknologi
             </a>
-            <a href="https://api.absenta.id" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition">
+            <a href="https://portal.absenta.id" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition">
               Client Portal
             </a>
           </div>

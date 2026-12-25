@@ -160,17 +160,6 @@ export default function MemberLogin({
               Daftar Akun Baru
             </button>
           </p>
-
-          <p className="text-[11px] text-slate-400">
-            Administrator Pusat?{' '}
-            <button
-              onClick={onNavigateAdmin}
-              type="button"
-              className="font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline"
-            >
-              Masuk Console Admin
-            </button>
-          </p>
         </div>
 
       </div>

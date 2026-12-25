@@ -152,6 +152,13 @@ api.${MAIN_DOMAIN} {
     reverse_proxy 127.0.0.1:5001
 }
 
+# Dedicated Absenta Client / Member Portal (Cloudflare Proxied)
+portal.${MAIN_DOMAIN} {
+    ${wildcardTlsDirective}
+    import security_headers
+    reverse_proxy 127.0.0.1:5001
+}
+
 # Multi-Brand White-Label Client Portals (EduHosta, Baraya Teknologi, etc.)
 ${BRAND_DOMAINS.map(bd => `${bd}, www.${bd} {\n    import security_headers\n    reverse_proxy 127.0.0.1:5001\n}`).join('\n\n')}
 
@@ -177,6 +184,7 @@ pos.${MAIN_DOMAIN} {
       MAIN_DOMAIN.toLowerCase(),
       `www.${MAIN_DOMAIN.toLowerCase()}`,
       `api.${MAIN_DOMAIN.toLowerCase()}`,
+      `portal.${MAIN_DOMAIN.toLowerCase()}`,
       `app.${MAIN_DOMAIN.toLowerCase()}`,
       `pos.${MAIN_DOMAIN.toLowerCase()}`,
       ...BRAND_DOMAINS,

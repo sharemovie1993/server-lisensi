@@ -237,6 +237,10 @@ export default function App() {
     currentHostname === 'absenta.id' ||
     currentHostname === 'www.absenta.id' ||
     urlBrandParam === 'absenta';
+  const isApiGatewayDomain = currentHostname === 'api.absenta.id';
+  const isPortalMemberDomain =
+    currentHostname === 'portal.absenta.id' ||
+    currentHostname === 'www.portal.absenta.id';
 
   // 0. Public Instant Payment Page (/pay/:invoiceNumber) works on any domain
   const publicPayMatch = currentPath.match(/^\/pay\/([^/]+)$/);
@@ -254,6 +258,61 @@ export default function App() {
 
   if (isEduHostaDomain && !currentPath.startsWith('/admin')) {
     return <EduHostaPortal currentPath={currentPath} navigate={navigate} />;
+  }
+
+  // Isolasi Admin Console: domain portal.absenta.id tidak membuka /admin
+  if (isPortalMemberDomain && currentPath.startsWith('/admin')) {
+    window.location.replace('/');
+    return null;
+  }
+
+  // Isolasi API Gateway (api.absenta.id): hanya melayani API + /admin (+ /pay/* di atas)
+  // Path login/register/dashboard member otomatis diarahkan ke portal.absenta.id
+  if (isApiGatewayDomain && !currentPath.startsWith('/admin')) {
+    if (
+      currentPath === '/login' ||
+      currentPath === '/register' ||
+      currentPath.startsWith('/d/')
+    ) {
+      window.location.replace(`https://portal.absenta.id${currentPath}${window.location.search}`);
+      return null;
+    }
+
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-7 shadow-2xl space-y-5 text-center">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 flex items-center justify-center mx-auto">
+            <Server className="w-6 h-6" />
+          </div>
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-[11px] font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              API GATEWAY OPERATIONAL
+            </div>
+            <h1 className="text-xl font-bold text-white pt-1">Baraya Licensing API</h1>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Endpoint ini khusus untuk layanan sinkronisasi API dan infrastruktur ekosistem Absenta.
+              Untuk login akun sekolah / client area, silakan gunakan Portal Member resmi.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+            <a
+              href="https://portal.absenta.id"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition"
+            >
+              Buka Client Portal
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+            <a
+              href="https://absenta.id"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition"
+            >
+              Website Absenta
+            </a>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   // 1. If path is /register
