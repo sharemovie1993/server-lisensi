@@ -12,6 +12,7 @@ import {
   recordLoginFailure,
   clearLoginFailures,
   recordSecurityAuditEvent,
+  consumeRateLimit,
 } from '../../utils/login-guard';
 
 const PORTAL_JWT_SECRET = process.env.JWT_SECRET || 'portal_secret_key_2026';
@@ -55,6 +56,23 @@ export const registerPortalRoutes: FastifyPluginAsync = async (fastify: FastifyI
 
   // 1. Send OTP for registration
   fastify.post('/api/portal/auth/send-otp', async (request: FastifyRequest, reply: FastifyReply) => {
+    const clientIp = getClientIp(request);
+    const rl = consumeRateLimit(`portal_otp:${clientIp}`, 3, 15 * 60 * 1000);
+    if (!rl.allowed) {
+      recordSecurityAuditEvent({
+        action: 'PORTAL_ABUSE_RATE_LIMITED',
+        ipAddress: clientIp,
+        target: '/api/portal/auth/send-otp',
+        scope: 'PORTAL_MEMBER',
+        detail: `Spam OTP diblokir (${rl.count}x / 15m)`,
+      });
+      reply.header('Retry-After', String(rl.retryAfterSec));
+      return reply.status(429).send({
+        success: false,
+        message: 'Terlalu banyak permintaan kode OTP. Silakan coba lagi dalam 15 menit.',
+      });
+    }
+
     const { email, phone } = (request.body as { email?: string; phone?: string }) || {};
     const target = (email || phone || '').trim().toLowerCase();
 
@@ -93,13 +111,29 @@ export const registerPortalRoutes: FastifyPluginAsync = async (fastify: FastifyI
 
     return reply.send({
       success: true,
-      message: `Kode OTP verifikasi telah dikirimkan ke ${target}. (Untuk pengujian cepat, kode OTP: ${code})`,
-      test_code: process.env.NODE_ENV !== 'production' ? code : undefined
+      message: `Kode OTP verifikasi telah dikirimkan ke ${target}. Silakan periksa pesan Anda.`,
     });
   });
 
   // 2. Register Member Account (Clone of Screenshot 2)
   fastify.post('/api/portal/auth/register', async (request: FastifyRequest, reply: FastifyReply) => {
+    const clientIp = getClientIp(request);
+    const rl = consumeRateLimit(`portal_register:${clientIp}`, 3, 15 * 60 * 1000);
+    if (!rl.allowed) {
+      recordSecurityAuditEvent({
+        action: 'PORTAL_ABUSE_RATE_LIMITED',
+        ipAddress: clientIp,
+        target: '/api/portal/auth/register',
+        scope: 'PORTAL_MEMBER',
+        detail: `Spam pendaftaran akun diblokir (${rl.count}x / 15m)`,
+      });
+      reply.header('Retry-After', String(rl.retryAfterSec));
+      return reply.status(429).send({
+        success: false,
+        message: 'Terlalu banyak percobaan pendaftaran akun dari IP Anda. Silakan coba lagi dalam 15 menit.',
+      });
+    }
+
     const {
       has_npsn,
       npsn,
@@ -122,6 +156,24 @@ export const registerPortalRoutes: FastifyPluginAsync = async (fastify: FastifyI
 
     const cleanEmail = email.trim().toLowerCase();
     const cleanPassword = password.trim();
+
+    if (
+      cleanEmail.endsWith('@test.com') ||
+      cleanEmail.endsWith('@example.com') ||
+      cleanEmail.endsWith('@invalid.local')
+    ) {
+      recordSecurityAuditEvent({
+        action: 'PORTAL_ABUSE_RATE_LIMITED',
+        ipAddress: clientIp,
+        target: cleanEmail,
+        scope: 'PORTAL_MEMBER',
+        detail: 'Pendaftaran menggunakan domain email uji/palsu ditolak',
+      });
+      return reply.status(400).send({
+        success: false,
+        message: 'Gunakan alamat email institusi atau email pribadi yang valid.',
+      });
+    }
 
     if (cleanPassword.length < 6) {
       return reply.status(400).send({ success: false, message: 'Kata sandi minimal 6 karakter.' });
@@ -154,18 +206,7 @@ export const registerPortalRoutes: FastifyPluginAsync = async (fastify: FastifyI
         }
       });
 
-      // Auto-link any existing licenses registered with this school's phone number
-      if (phone) {
-        await prisma.license.updateMany({
-          where: {
-            operatorPhone: phone.trim(),
-            memberId: null
-          },
-          data: {
-            memberId: newMember.id
-          }
-        });
-      }
+      // Security Hardening: jangan auto-link lisensi eksisting hanya dari input phone tanpa verifikasi OTP admin/WA.
 
       const token = jwt.sign(
         { memberId: newMember.id, email: newMember.email, role: newMember.role },

@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { getClientIp, consumeRateLimit, recordSecurityAuditEvent } from '../../utils/login-guard';
 import { prisma } from '../license/helpers';
 import { computeInvoiceTteSignature, formatEduHostaItemTitle } from '../../utils/invoice-branding';
 import { createWebhostInvoiceAndPayment, generateWebhostLicenseKey } from '../../utils/webhost-billing';
@@ -211,6 +212,23 @@ export function registerWebhostPortalRoutes(
     const member = await authenticateMember(request, reply);
     if (!member) return;
 
+    const clientIp = getClientIp(request);
+    const rl = consumeRateLimit(`portal_webhost_order:${clientIp}`, 5, 15 * 60 * 1000);
+    if (!rl.allowed) {
+      recordSecurityAuditEvent({
+        action: 'PORTAL_ABUSE_RATE_LIMITED',
+        ipAddress: clientIp,
+        target: member.email || '/api/portal/webhost-order',
+        scope: 'PORTAL_MEMBER',
+        detail: `Spam order EduHosta diblokir (${rl.count}x / 15m)`,
+      });
+      reply.header('Retry-After', String(rl.retryAfterSec));
+      return reply.status(429).send({
+        success: false,
+        message: 'Terlalu banyak percobaan pembuatan pesanan dalam 15 menit. Silakan coba lagi nanti.',
+      });
+    }
+
     const body = (request.body || {}) as {
       planId?: string;
       period?: 'yearly' | 'monthly';
@@ -314,6 +332,23 @@ export function registerWebhostPortalRoutes(
   fastify.post('/api/portal/webhost-checkout', async (request: FastifyRequest, reply: FastifyReply) => {
     const member = await authenticateMember(request, reply);
     if (!member) return;
+
+    const clientIp = getClientIp(request);
+    const rl = consumeRateLimit(`portal_webhost_checkout:${clientIp}`, 5, 15 * 60 * 1000);
+    if (!rl.allowed) {
+      recordSecurityAuditEvent({
+        action: 'PORTAL_ABUSE_RATE_LIMITED',
+        ipAddress: clientIp,
+        target: member.email || '/api/portal/webhost-checkout',
+        scope: 'PORTAL_MEMBER',
+        detail: `Spam checkout EduHosta diblokir (${rl.count}x / 15m)`,
+      });
+      reply.header('Retry-After', String(rl.retryAfterSec));
+      return reply.status(429).send({
+        success: false,
+        message: 'Terlalu banyak percobaan checkout dalam 15 menit. Silakan coba lagi nanti.',
+      });
+    }
 
     const body = (request.body || {}) as {
       licenseId?: string;

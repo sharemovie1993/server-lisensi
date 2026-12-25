@@ -222,6 +222,12 @@ const getHumanReadableAction = (action: string) => {
         desc: 'Kombinasi IP & email dibekukan selama 15 menit setelah 5x login gagal.',
         color: 'text-rose-400 bg-rose-500/15 border-rose-500/30'
       };
+    case 'PORTAL_ABUSE_RATE_LIMITED':
+      return {
+        label: 'Spam / Abuse Portal Diblokir',
+        desc: 'Percobaan spam registrasi, OTP, atau checkout dari IP ditolak oleh rate-limiter.',
+        color: 'text-rose-400 bg-rose-500/15 border-rose-500/30'
+      };
     case 'TENANT_LOGIN_LOCKED':
       return {
         label: 'Brute-Force Login Sekolah (15m)',

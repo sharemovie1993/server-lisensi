@@ -15,6 +15,7 @@ export type SecurityAuditAction =
   | 'ADMIN_LOGIN_LOCKED'
   | 'PORTAL_LOGIN_FAILED'
   | 'PORTAL_LOGIN_LOCKED'
+  | 'PORTAL_ABUSE_RATE_LIMITED'
   | 'TENANT_LOGIN_LOCKED';
 
 interface LoginAttemptRecord {
@@ -155,6 +156,49 @@ export function recordLoginFailure(bucketKey: string): {
 
 export function clearLoginFailures(bucketKey: string): void {
   attemptsMap.delete(bucketKey);
+}
+
+// ── Generic Sliding-Window Rate Limiter (OTP, Register, Checkout Anti-Spam) ──
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+
+const rlCleanupTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of rateLimitMap.entries()) {
+    if (v.resetAt <= now) rateLimitMap.delete(k);
+  }
+}, 5 * 60 * 1000);
+rlCleanupTimer.unref();
+
+export function consumeRateLimit(
+  bucketKey: string,
+  maxRequests: number,
+  windowMs: number
+): { allowed: boolean; remaining: number; retryAfterSec: number; count: number } {
+  const now = Date.now();
+  let rec = rateLimitMap.get(bucketKey);
+
+  if (!rec || rec.resetAt <= now) {
+    if (rateLimitMap.size >= MAX_TRACKED_KEYS) {
+      const oldestKey = rateLimitMap.keys().next().value;
+      if (oldestKey) rateLimitMap.delete(oldestKey);
+    }
+    rec = { count: 0, resetAt: now + windowMs };
+  }
+
+  rec.count += 1;
+  rateLimitMap.set(bucketKey, rec);
+
+  const retryAfterSec = Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
+  if (rec.count > maxRequests) {
+    return { allowed: false, remaining: 0, retryAfterSec, count: rec.count };
+  }
+
+  return {
+    allowed: true,
+    remaining: Math.max(0, maxRequests - rec.count),
+    retryAfterSec,
+    count: rec.count,
+  };
 }
 
 export interface ActiveLoginLockout {
