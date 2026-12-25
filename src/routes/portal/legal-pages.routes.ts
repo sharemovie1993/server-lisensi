@@ -218,13 +218,146 @@ const TERMS_HTML = renderLegalShell(
   `
 );
 
+function renderAbsentaLegalShell(title: string, subtitle: string, updatedDate: string, bodyHtml: string): string {
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${title} — ABSENTA</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background: #f8fafc; color: #1e293b; line-height: 1.7; }
+    header { background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 14px 24px; }
+    .nav-inner { max-width: 820px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { font-size: 18px; font-weight: 900; color: #1d4ed8; text-decoration: none; letter-spacing: -0.3px; }
+    .nav-links a { font-size: 13px; font-weight: 600; color: #2563eb; text-decoration: none; margin-left: 16px; }
+    .nav-links a:hover { text-decoration: underline; }
+    main { max-width: 820px; margin: 36px auto; padding: 0 20px; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 36px 40px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); }
+    .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-size: 11px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; }
+    h1 { font-size: 26px; font-weight: 800; color: #0f172a; margin: 12px 0 6px; line-height: 1.25; }
+    .meta { font-size: 13px; color: #64748b; margin-bottom: 24px; padding-bottom: 18px; border-bottom: 1px solid #e2e8f0; }
+    h2 { font-size: 16px; font-weight: 700; color: #0f172a; margin: 24px 0 8px; }
+    p, li { font-size: 14px; color: #334155; }
+    ul, ol { padding-left: 20px; margin: 8px 0 14px; }
+    li { margin-bottom: 6px; }
+    a { color: #2563eb; }
+    .callout { background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #2563eb; border-radius: 10px; padding: 14px 16px; margin: 16px 0; font-size: 13.5px; }
+    footer { max-width: 820px; margin: 24px auto 48px; padding: 0 20px; font-size: 12px; color: #64748b; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+    @media (max-width: 600px) { .card { padding: 24px 20px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-inner">
+      <a href="https://absenta.id" class="brand">ABSENTA</a>
+      <nav class="nav-links">
+        <a href="https://absenta.id">Beranda</a>
+        <a href="/privacy">Privasi</a>
+        <a href="/account-deletion">Hapus Akun</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <article class="card">
+      <span class="badge">Dokumen Resmi Aplikasi Absenta (id.absenta.app)</span>
+      <h1>${title}</h1>
+      <div class="meta">${subtitle} &bull; Terakhir diperbarui: ${updatedDate}</div>
+      ${bodyHtml}
+    </article>
+  </main>
+  <footer>
+    <span>&copy; ${new Date().getFullYear()} Absenta — PT Baraya Teknologi Indonesia</span>
+    <span>Jl. Cibogo Girang, Plered, Kab. Purwakarta, Jawa Barat 41162 &bull; <a href="mailto:barayatekindo@gmail.com">barayatekindo@gmail.com</a></span>
+  </footer>
+</body>
+</html>`;
+}
+
+const ABSENTA_PRIVACY_HTML = renderAbsentaLegalShell(
+  'Kebijakan Privasi Aplikasi Absenta (Privacy Policy)',
+  'Platform Digitalisasi Sekolah & Aplikasi Android Absenta (id.absenta.app) — PT Baraya Teknologi Indonesia',
+  '26 Desember 2026',
+  `
+  <p>Kebijakan Privasi ini menjelaskan bagaimana <strong>PT Baraya Teknologi Indonesia</strong> mengelola, melindungi, dan menggunakan informasi pengguna pada ekosistem <strong>Absenta</strong> (Website Portal Sekolah dan Aplikasi Android <code>id.absenta.app</code>).</p>
+
+  <h2>1. Data yang Kami Kumpulkan</h2>
+  <ul>
+    <li><strong>Identitas Akun Sekolah:</strong> Nama lengkap, alamat email institusi, NIP/NISN, jabatan/peran (Guru, Staf, Siswa, Admin Sekolah), serta nomor WhatsApp yang didaftarkan oleh institusi sekolah Anda.</li>
+    <li><strong>Data Presensi &amp; Lokasi (GPS):</strong> Koordinat lokasi hanya diakses saat pengguna secara aktif melakukan presensi kehadiran atau verifikasi radius sekolah. Kami tidak melacak lokasi di latar belakang di luar sesi presensi.</li>
+    <li><strong>Kamera &amp; Mikrofon:</strong> Kamera digunakan untuk pemindaian QR/Barcode (presensi/CBT), swafoto kehadiran, unggah foto profil, serta panggilan video. Mikrofon digunakan khusus untuk panggilan suara/video internal sekolah (Absenta Messenger).</li>
+    <li><strong>Token Perangkat (Firebase Cloud Messaging):</strong> Token perangkat Android disimpan untuk mengirimkan notifikasi real-time (presensi, pengumuman, peringatan keamanan, dan panggilan masuk).</li>
+  </ul>
+
+  <h2>2. Penggunaan &amp; Perlindungan Data</h2>
+  <ul>
+    <li>Seluruh data hanya digunakan untuk operasional pendidikan, presensi, penilaian akademik, komunikasi internal sekolah, serta keamanan akun (termasuk deteksi brute-force dan verifikasi 2FA).</li>
+    <li><strong>Kami tidak pernah menjual, menyewakan, atau membagikan data pribadi siswa, guru, maupun sekolah kepada pihak ketiga atau pengiklan.</strong></li>
+    <li>Seluruh transmisi data dienkripsi menggunakan HTTPS/TLS, kata sandi di-hash menggunakan <code>bcrypt</code>, dan data setiap sekolah terisolasi secara ketat (multi-tenant isolation).</li>
+  </ul>
+
+  <h2>3. Penghapusan Akun &amp; Hak Pengguna</h2>
+  <p>Pengguna berhak meminta koreksi atau penghapusan akun serta data pribadi terkait. Prosedur lengkap penghapusan akun dapat diakses pada halaman <a href="/account-deletion">Permintaan Penghapusan Akun Absenta</a>.</p>
+
+  <h2>4. Kontak Pengembang Resmi</h2>
+  <div class="callout">
+    <strong>PT Baraya Teknologi Indonesia</strong><br />
+    Jl. Cibogo Girang, Plered, Kab. Purwakarta, Jawa Barat 41162, Indonesia<br />
+    Email: <a href="mailto:barayatekindo@gmail.com">barayatekindo@gmail.com</a> &bull; WhatsApp: 0877-7993-7341
+  </div>
+  `
+);
+
+const ABSENTA_ACCOUNT_DELETION_HTML = renderAbsentaLegalShell(
+  'Permintaan Penghapusan Akun & Data (Account Deletion)',
+  'Aplikasi Android Absenta (id.absenta.app) — PT Baraya Teknologi Indonesia',
+  '26 Desember 2026',
+  `
+  <p>Sesuai dengan kebijakan privasi data dan ketentuan Google Play Store, pengguna aplikasi <strong>Absenta (<code>id.absenta.app</code>)</strong> dapat mengajukan penghapusan akun dan data pribadi yang terkait dengan akun tersebut.</p>
+
+  <h2>1. Cara Mengajukan Penghapusan Akun</h2>
+  <ol>
+    <li><strong>Melalui Administrator Sekolah (Tercepat):</strong> Karena akun guru, staf, dan siswa dikelola oleh masing-masing institusi sekolah, Anda dapat meminta Operator/Administrator Sekolah Anda untuk menonaktifkan atau menghapus akun Anda dari panel Manajemen Pengguna Absenta.</li>
+    <li><strong>Melalui Tim Privasi PT Baraya Teknologi Indonesia:</strong> Kirimkan email ke <a href="mailto:barayatekindo@gmail.com?subject=Permintaan%20Penghapusan%20Akun%20Absenta">barayatekindo@gmail.com</a> atau WhatsApp ke <strong>0877-7993-7341</strong> dengan subjek <em>"Permintaan Penghapusan Akun Absenta"</em> dan sertakan:
+      <ul>
+        <li>Nama Sekolah / Domain Portal (contoh: <code>smkn1plered.sch.id</code>)</li>
+        <li>Nama Lengkap &amp; Email / NIP / NISN akun terdaftar</li>
+      </ul>
+    </li>
+  </ol>
+
+  <h2>2. Data yang Dihapus &amp; Retensi</h2>
+  <ul>
+    <li><strong>Data yang dihapus permanen:</strong> Kredensial login, sesi refresh token, token push notification (FCM), kunci 2FA, nomor telepon, dan foto profil pribadi.</li>
+    <li><strong>Data arsip wajib sekolah:</strong> Catatan akademik resmi (nilai rapor, presensi semester berjalan, atau dokumen SPJ) yang tunduk pada ketentuan arsip pendidikan nasional dikelola sesuai kebijakan retensi sekolah terkait.</li>
+    <li><strong>Waktu pemrosesan:</strong> Permintaan yang terverifikasi diproses maksimal dalam <strong>7 hari kerja</strong>.</li>
+  </ul>
+  `
+);
+
+function isAbsentaHost(hostHeader?: string): boolean {
+  const h = String(hostHeader || '').toLowerCase().split(':')[0];
+  return h === 'absenta.id' || h === 'www.absenta.id' || h.endsWith('.absenta.id');
+}
+
 export const registerLegalPagesRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
-  fastify.get('/privacy', async (_request, reply) => {
-    return reply.type('text/html; charset=utf-8').send(PRIVACY_HTML);
+  fastify.get('/privacy', async (request, reply) => {
+    const html = isAbsentaHost(request.headers.host) ? ABSENTA_PRIVACY_HTML : PRIVACY_HTML;
+    return reply.type('text/html; charset=utf-8').send(html);
   });
 
-  fastify.get('/privacy-policy', async (_request, reply) => {
-    return reply.type('text/html; charset=utf-8').send(PRIVACY_HTML);
+  fastify.get('/privacy-policy', async (request, reply) => {
+    const html = isAbsentaHost(request.headers.host) ? ABSENTA_PRIVACY_HTML : PRIVACY_HTML;
+    return reply.type('text/html; charset=utf-8').send(html);
+  });
+
+  fastify.get('/account-deletion', async (_request, reply) => {
+    return reply.type('text/html; charset=utf-8').send(ABSENTA_ACCOUNT_DELETION_HTML);
+  });
+
+  fastify.get('/hapus-akun', async (_request, reply) => {
+    return reply.type('text/html; charset=utf-8').send(ABSENTA_ACCOUNT_DELETION_HTML);
   });
 
   fastify.get('/terms', async (_request, reply) => {
