@@ -48,11 +48,38 @@ export function generateTOTP(secret: string, timeWindowOffset = 0): string {
   return String(otp).padStart(6, '0');
 }
 
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+export function generateBase32Secret(byteLength = 20): string {
+  const bytes = crypto.randomBytes(byteLength);
+  let bits = 0;
+  let value = 0;
+  let output = '';
+  for (let i = 0; i < bytes.length; i++) {
+    value = (value << 8) | bytes[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  }
+  return output;
+}
+
+export function buildOtpAuthUri(secret: string, accountName = 'admin@barayateknologi.id', issuer = 'Baraya Admin'): string {
+  const cleanIssuer = encodeURIComponent(issuer);
+  const cleanAccount = encodeURIComponent(accountName);
+  return `otpauth://totp/${cleanIssuer}:${cleanAccount}?secret=${encodeURIComponent(secret)}&issuer=${cleanIssuer}&algorithm=SHA1&digits=6&period=30`;
+}
+
 export function verifyTOTP(secret: string, code: string | number): boolean {
-  if (!code) return false;
+  if (!secret || !code) return false;
   const cleanCode = String(code).trim().replace(/\s/g, '');
-  if (cleanCode.length !== 6) return false;
-  for (let i = -10; i <= 10; i++) {
+  if (!/^\d{6}$/.test(cleanCode)) return false;
+  for (let i = -1; i <= 1; i++) {
     if (generateTOTP(secret, i) === cleanCode) {
       return true;
     }

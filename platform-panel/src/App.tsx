@@ -111,6 +111,8 @@ export default function App() {
   // Admin auth state
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(false);
   const [adminSecretInput, setAdminSecretInput] = useState<string>('');
+  const [adminTotpInput, setAdminTotpInput] = useState<string>('');
+  const [admin2faRequired, setAdmin2faRequired] = useState<boolean>(false);
   const [checkingAdminAuth, setCheckingAdminAuth] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -154,6 +156,12 @@ export default function App() {
   useEffect(() => {
     if (currentPath.startsWith('/admin')) {
       checkAdminAuth();
+      apiClient
+        .get('/api/admin/login/config')
+        .then((res) => {
+          setAdmin2faRequired(Boolean(res.data?.twoFactorEnabled));
+        })
+        .catch(() => {});
     } else {
       setCheckingAdminAuth(false);
     }
@@ -166,21 +174,30 @@ export default function App() {
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adminSecretInput.trim()) return;
+    if (admin2faRequired && adminTotpInput.trim().length !== 6) {
+      setLoginError('Masukkan 6 digit kode Google Authenticator.');
+      return;
+    }
 
     setCheckingAdminAuth(true);
     setLoginError(null);
     try {
       const res = await apiClient.post('/api/admin/login', {
-        secret: adminSecretInput
+        secret: adminSecretInput,
+        totp_code: adminTotpInput.trim() || undefined,
       });
       if (res.data && res.data.success && res.data.token) {
         localStorage.setItem(TOKEN_KEY, res.data.token);
+        setAdminSecretInput('');
+        setAdminTotpInput('');
         setIsAdminLoggedIn(true);
       } else {
+        if (res.data?.requires2fa) setAdmin2faRequired(true);
         setLoginError(res.data.message || 'PIN Admin tidak valid!');
         setIsAdminLoggedIn(false);
       }
     } catch (err: any) {
+      if (err.response?.data?.requires2fa) setAdmin2faRequired(true);
       setLoginError(err.response?.data?.message || 'Gagal terhubung ke API login!');
       setIsAdminLoggedIn(false);
     } finally {
@@ -329,7 +346,7 @@ export default function App() {
             <p className="text-slate-400 text-sm mt-1.5">Akses terbatas untuk administrator sistem pusat.</p>
           </div>
           <form onSubmit={handleAdminLogin} className="space-y-4">
-            <div>
+            <div className="space-y-3">
               <input
                 type="password"
                 required
@@ -341,6 +358,28 @@ export default function App() {
                 }}
                 className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-2xl text-white placeholder-slate-650 text-sm text-center focus:border-indigo-500 focus:outline-none"
               />
+              {admin2faRequired && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center justify-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Google Authenticator (2FA Aktif)
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    required
+                    placeholder="Kode 6 Digit Authenticator"
+                    value={adminTotpInput}
+                    onChange={(e) => {
+                      setAdminTotpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                      setLoginError(null);
+                    }}
+                    className="w-full px-4 py-3 bg-slate-950 border border-emerald-500/40 rounded-2xl text-emerald-300 font-mono text-lg tracking-[0.4em] text-center focus:border-emerald-400 focus:outline-none"
+                  />
+                </div>
+              )}
               {loginError && (
                 <p className="text-rose-500 text-xs font-bold mt-2 tracking-wide uppercase">
                   ⚠️ {loginError}

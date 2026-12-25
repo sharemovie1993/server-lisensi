@@ -1,6 +1,9 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import jwt from 'jsonwebtoken';
-import { verifyTOTP } from '../../utils/totp';
+import QRCode from 'qrcode';
+import { verifyTOTP, generateBase32Secret, buildOtpAuthUri } from '../../utils/totp';
+import { prisma } from '../license/helpers';
+import { verifyAdmin } from './middleware';
 import {
   getClientIp,
   checkLoginLockout,
@@ -10,10 +13,47 @@ import {
 } from '../../utils/login-guard';
 
 const ADMIN_SECRET = process.env.ADMIN_SECRET || '';
-const TOTP_SECRET = process.env.TOTP_SECRET || '';
+const ENV_TOTP_SECRET = process.env.TOTP_SECRET || '';
+
+const KEY_2FA_ENABLED = 'admin_2fa_enabled';
+const KEY_2FA_SECRET = 'admin_2fa_secret';
+const KEY_2FA_PENDING = 'admin_2fa_pending_secret';
+
+async function resolveAdmin2FAConfig(): Promise<{ enabled: boolean; secret: string; source: 'database' | 'env' | 'none' }> {
+  try {
+    const rows = await prisma.systemSetting.findMany({
+      where: { key: { in: [KEY_2FA_ENABLED, KEY_2FA_SECRET] } },
+    });
+    const map = new Map(rows.map((r) => [r.key, r.value]));
+    const dbEnabledRaw = map.get(KEY_2FA_ENABLED);
+    const dbSecret = (map.get(KEY_2FA_SECRET) || '').trim();
+
+    if (dbEnabledRaw !== undefined) {
+      const enabled = dbEnabledRaw === 'true' && Boolean(dbSecret || ENV_TOTP_SECRET);
+      return {
+        enabled,
+        secret: dbSecret || ENV_TOTP_SECRET,
+        source: dbSecret ? 'database' : ENV_TOTP_SECRET ? 'env' : 'none',
+      };
+    }
+  } catch {}
+
+  const envDisabled = process.env.DISABLE_2FA === 'true';
+  return {
+    enabled: !envDisabled && Boolean(ENV_TOTP_SECRET),
+    secret: ENV_TOTP_SECRET,
+    source: ENV_TOTP_SECRET ? 'env' : 'none',
+  };
+}
 
 export const registerAuthRoutes = (fastify: FastifyInstance) => {
-  // 1. Admin login with TOTP verification (supports bypass via DISABLE_2FA=true)
+  // 0. Public login config (tells /admin login screen whether Google Authenticator 2FA input is required)
+  fastify.get('/api/admin/login/config', async (_request: FastifyRequest, reply: FastifyReply) => {
+    const cfg = await resolveAdmin2FAConfig();
+    return reply.send({ success: true, twoFactorEnabled: cfg.enabled });
+  });
+
+  // 1. Admin login with Google Authenticator TOTP verification
   fastify.post('/api/admin/login', async (request: FastifyRequest, reply: FastifyReply) => {
     const clientIp = getClientIp(request);
     const bucketKey = `admin:${clientIp}`;
@@ -30,8 +70,17 @@ export const registerAuthRoutes = (fastify: FastifyInstance) => {
     const { secret, totp_code } = (request.body as { secret?: string; totp_code?: string }) || {};
 
     if (secret && secret === ADMIN_SECRET) {
-      const disable2fa = process.env.DISABLE_2FA === 'true';
-      const isTotpValid = disable2fa || verifyTOTP(TOTP_SECRET, totp_code || '');
+      const twoFa = await resolveAdmin2FAConfig();
+
+      if (twoFa.enabled && !String(totp_code || '').trim()) {
+        return reply.status(401).send({
+          success: false,
+          requires2fa: true,
+          message: 'Masukkan 6 digit kode Google Authenticator untuk melanjutkan.',
+        });
+      }
+
+      const isTotpValid = !twoFa.enabled || verifyTOTP(twoFa.secret, totp_code || '');
 
       if (isTotpValid) {
         clearLoginFailures(bucketKey);
@@ -53,12 +102,14 @@ export const registerAuthRoutes = (fastify: FastifyInstance) => {
           reply.header('Retry-After', String(fail.remainingMinutes * 60));
           return reply.status(429).send({
             success: false,
+            requires2fa: true,
             message: `Terlalu banyak percobaan kode 2FA salah. Akses dibekukan selama ${fail.remainingMinutes} menit.`,
           });
         }
         return reply.status(401).send({
           success: false,
-          message: `Kode 2FA tidak valid! (Sisa percobaan: ${fail.remainingAttempts})`,
+          requires2fa: true,
+          message: `Kode Google Authenticator tidak valid! (Sisa percobaan: ${fail.remainingAttempts})`,
         });
       }
     }
@@ -86,5 +137,114 @@ export const registerAuthRoutes = (fastify: FastifyInstance) => {
       success: false,
       message: `PIN Admin tidak valid! (Sisa percobaan: ${fail.remainingAttempts})`,
     });
+  });
+
+  // 2. GET /api/admin/2fa/status — Check current Admin 2FA status
+  fastify.get('/api/admin/2fa/status', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    const cfg = await resolveAdmin2FAConfig();
+    return reply.send({
+      success: true,
+      data: {
+        enabled: cfg.enabled,
+        configured: Boolean(cfg.secret),
+        source: cfg.source,
+      },
+    });
+  });
+
+  // 3. POST /api/admin/2fa/setup — Generate fresh TOTP secret & Google Authenticator QR Code
+  fastify.post('/api/admin/2fa/setup', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const secret = generateBase32Secret(20);
+      const otpauthUri = buildOtpAuthUri(secret, 'admin@barayateknologi.id', 'Baraya Admin Console');
+      const qrDataUrl = await QRCode.toDataURL(otpauthUri, { width: 220, margin: 1 });
+
+      await prisma.systemSetting.upsert({
+        where: { key: KEY_2FA_PENDING },
+        create: { key: KEY_2FA_PENDING, value: secret },
+        update: { value: secret },
+      });
+
+      return reply.send({
+        success: true,
+        data: { secret, qrDataUrl, otpauthUri },
+      });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: 'Gagal membuat QR 2FA: ' + err.message });
+    }
+  });
+
+  // 4. POST /api/admin/2fa/enable — Verify 6-digit code from Google Authenticator & activate 2FA
+  fastify.post('/api/admin/2fa/enable', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    const { code } = (request.body as { code?: string }) || {};
+    const cleanCode = String(code || '').trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      return reply.status(400).send({ success: false, message: 'Masukkan 6 digit kode dari Google Authenticator.' });
+    }
+
+    const pendingRow = await prisma.systemSetting.findUnique({ where: { key: KEY_2FA_PENDING } });
+    const pendingSecret = (pendingRow?.value || '').trim();
+    if (!pendingSecret) {
+      return reply.status(400).send({ success: false, message: 'Sesi setup 2FA belum dimulai. Klik tombol Setup QR terlebih dahulu.' });
+    }
+
+    if (!verifyTOTP(pendingSecret, cleanCode)) {
+      return reply.status(400).send({ success: false, message: 'Kode 6 digit tidak cocok. Pastikan jam di HP sinkron dan coba kode terbaru.' });
+    }
+
+    await prisma.$transaction([
+      prisma.systemSetting.upsert({
+        where: { key: KEY_2FA_SECRET },
+        create: { key: KEY_2FA_SECRET, value: pendingSecret },
+        update: { value: pendingSecret },
+      }),
+      prisma.systemSetting.upsert({
+        where: { key: KEY_2FA_ENABLED },
+        create: { key: KEY_2FA_ENABLED, value: 'true' },
+        update: { value: 'true' },
+      }),
+      prisma.systemSetting.deleteMany({ where: { key: KEY_2FA_PENDING } }),
+    ]);
+
+    return reply.send({
+      success: true,
+      message: 'Google Authenticator (2FA) berhasil diaktifkan! Login Admin berikutnya wajib memasukkan kode 6 digit.',
+    });
+  });
+
+  // 5. POST /api/admin/2fa/disable — Require valid 6-digit code to disable 2FA
+  fastify.post('/api/admin/2fa/disable', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    const { code } = (request.body as { code?: string }) || {};
+    const cfg = await resolveAdmin2FAConfig();
+    if (!cfg.enabled) {
+      return reply.send({ success: true, message: '2FA sudah dalam keadaan nonaktif.' });
+    }
+
+    if (!verifyTOTP(cfg.secret, code || '')) {
+      return reply.status(400).send({
+        success: false,
+        message: 'Kode 6 digit Google Authenticator tidak valid. Konfirmasi kode diperlukan untuk menonaktifkan 2FA.',
+      });
+    }
+
+    await prisma.systemSetting.upsert({
+      where: { key: KEY_2FA_ENABLED },
+      create: { key: KEY_2FA_ENABLED, value: 'false' },
+      update: { value: 'false' },
+    });
+
+    return reply.send({ success: true, message: 'Google Authenticator (2FA) berhasil dinonaktifkan.' });
   });
 };
