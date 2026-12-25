@@ -58,6 +58,7 @@ export interface InvoiceTemplateData {
   ppnAmount?: string;
   discountAmount?: string | null;
   verifyUrl?: string;
+  isCustomManual?: boolean;
   signerName?: string;
   signerRole?: string;
   signedAtStr?: string;

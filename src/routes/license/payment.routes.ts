@@ -994,6 +994,29 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         ? `${formatIndonesianDate(new Date(expUnixNum * 1000).toISOString().slice(0, 10))}, ${new Date(expUnixNum * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })} WIB`
         : null;
 
+      const rawMethodStr = String(inv.paymentMethod || '').trim();
+      const friendlyPayMethod =
+        rawMethodStr.toLowerCase() === 'flexible'
+          ? 'Virtual Account / QRIS (Fleksibel)'
+          : rawMethodStr.toLowerCase() === 'manual'
+            ? 'Transfer Manual / Tunai'
+            : rawMethodStr;
+
+      const resolvedBrandingForPdf = isCustomManualInvoice
+        ? {
+            ...branding,
+            brandName: 'BARAYA TEKNOLOGI',
+            legalName: 'PT Baraya Teknologi Indonesia',
+            tagline: 'PT Baraya Teknologi Indonesia',
+            email: 'info@barayateknologi.id',
+            website: 'https://barayateknologi.id',
+          }
+        : branding;
+
+      const customFallbackDesc =
+        String(parsedPayInstructions?.notes || '').trim() ||
+        'Layanan / pengadaan khusus PT Baraya Teknologi Indonesia.';
+
       const invoicePayload = {
         invoiceNumber: inv.invoiceNumber,
         cleanSchoolName,
@@ -1001,21 +1024,21 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         statusLabel,
         isPaid: inv.status === 'paid',
         isExpired,
-        payMethodLabel: inv.paymentMethod,
+        payMethodLabel: friendlyPayMethod,
         licenseKey: inv.license.licenseKey,
         productName: displayProductName,
         planTitle,
-        productDesc,
-        planDuration,
-        capacityStr,
-        qtyLabel: isWebHostProduct ? `${totalQty} Portal Web` : qtyLabel,
+        productDesc: isCustomManualInvoice ? customFallbackDesc : productDesc,
+        planDuration: isCustomManualInvoice ? 'Sekali Bayar' : planDuration,
+        capacityStr: isCustomManualInvoice ? '-' : capacityStr,
+        qtyLabel: isCustomManualInvoice ? '1 Paket' : (isWebHostProduct ? `${totalQty} Portal Web` : qtyLabel),
         planPrice: finalPlanPrice,
         adminFee,
         totalPrice,
         verifyHash,
         verifyUrl,
-        signerName: branding.signerName,
-        signerRole: branding.signerRole,
+        signerName: resolvedBrandingForPdf.signerName,
+        signerRole: resolvedBrandingForPdf.signerRole,
         signedAtStr,
         servicePeriod: isCustomManualInvoice ? null : servicePeriod,
         paidAtStr,
@@ -1025,11 +1048,12 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
         ppnAmount: ppnAmountStr,
         paymentUrl: payPortalUrl,
         payCode: parsedPayInstructions?.pay_code || null,
-        paymentName: parsedPayInstructions?.payment_name || inv.paymentMethod,
+        paymentName: parsedPayInstructions?.payment_name || friendlyPayMethod,
         expiredAtStr,
         domain: inv.license.customDomain || (inv.license.requestedSlug ? `${inv.license.requestedSlug}.absenta.id` : null),
         items: parsedCustomItems,
-        branding
+        isCustomManual: isCustomManualInvoice,
+        branding: resolvedBrandingForPdf
       };
 
       const reqFormat = String((request.query as any)?.format || '').toLowerCase();

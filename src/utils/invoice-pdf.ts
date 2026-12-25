@@ -76,6 +76,7 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
     signedAtStr,
     items,
     branding,
+    isCustomManual = false,
   } = data;
 
   const activeBrand: ResolvedInvoiceBranding = branding || DEFAULT_INVOICE_BRANDING;
@@ -170,11 +171,17 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
     doc.roundedRect(margin, infoY, colW, infoH, 8).fillAndStroke('#f8fafc', '#e2e8f0');
     doc.font('Helvetica-Bold').fontSize(8).fillColor('#64748b').text('DITERBITKAN UNTUK', margin + 14, infoY + 12);
     let ly = infoY + 26;
-    const leftLines: Array<[string, string]> = [
-      ['Lembaga:', cleanSchoolName],
-      ['Kunci Lisensi:', licenseKey],
-      ['Tanggal Terbit:', dateStr],
-    ];
+    const leftLines: Array<[string, string]> = isCustomManual
+      ? [
+          ['Klien / Pelanggan:', cleanSchoolName],
+          ['No. Referensi:', licenseKey],
+          ['Tanggal Terbit:', dateStr],
+        ]
+      : [
+          ['Lembaga:', cleanSchoolName],
+          ['Kunci Lisensi:', licenseKey],
+          ['Tanggal Terbit:', dateStr],
+        ];
     if (servicePeriod) leftLines.push(['Periode Layanan:', servicePeriod]);
 
     for (const [lbl, val] of leftLines) {
@@ -233,9 +240,9 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
 
     doc.roundedRect(margin, tableY, contentW, 24, 5).fill('#f1f5f9');
     doc.font('Helvetica-Bold').fontSize(7.8).fillColor('#64748b');
-    doc.text('DESKRIPSI LAYANAN', margin + 10, tableY + 8, { width: colDescW - 10 });
+    doc.text(isCustomManual ? 'DESKRIPSI PRODUK / JASA' : 'DESKRIPSI LAYANAN', margin + 10, tableY + 8, { width: colDescW - 10 });
     doc.text('DURASI', margin + colDescW, tableY + 8, { width: colDurW });
-    doc.text('KAPASITAS', margin + colDescW + colDurW, tableY + 8, { width: colCapW });
+    doc.text(isCustomManual ? 'SPESIFIKASI' : 'KAPASITAS', margin + colDescW + colDurW, tableY + 8, { width: colCapW });
     doc.text('JUMLAH', margin + colDescW + colDurW + colCapW, tableY + 8, { width: colQtyW });
     doc.text('TOTAL HARGA', margin + colDescW + colDurW + colCapW + colQtyW, tableY + 8, {
       width: colTotW - 10,
@@ -253,16 +260,27 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
             qty: it.quantity,
             price: `Rp ${it.price.toLocaleString('id-ID')}`,
           }))
-        : [
-            {
-              title: `${productName} — ${planTitle}`,
-              desc: `${productDesc.endsWith('.') ? productDesc : productDesc + '.'} Termasuk dukungan teknis, pembaruan berkala, dan akses dashboard admin.`,
-              dur: planDuration,
-              cap: capacityStr,
-              qty: qtyLabel,
-              price: planPrice,
-            },
-          ];
+        : isCustomManual
+          ? [
+              {
+                title: planTitle,
+                desc: productDesc,
+                dur: planDuration,
+                cap: capacityStr,
+                qty: qtyLabel,
+                price: planPrice,
+              },
+            ]
+          : [
+              {
+                title: `${productName} — ${planTitle}`,
+                desc: `${productDesc.endsWith('.') ? productDesc : productDesc + '.'} Termasuk dukungan teknis, pembaruan berkala, dan akses dashboard admin.`,
+                dur: planDuration,
+                cap: capacityStr,
+                qty: qtyLabel,
+                price: planPrice,
+              },
+            ];
 
     for (const row of rows) {
       doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#0f172a').text(row.title, margin + 10, curY, {
@@ -300,12 +318,15 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
 
     doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#334155').text('Catatan Pembayaran', margin, totalsY);
     const gatewayLine = activeBrand.paymentGatewayNote ? `\n${activeBrand.paymentGatewayNote}` : '';
+    const legalNoteBody = isCustomManual
+      ? `Dokumen ini sah dan diterbitkan secara elektronik oleh ${activeBrand.legalName} sebagai bukti tagihan dan transaksi resmi. Tidak memerlukan tanda tangan basah.`
+      : `Dokumen ini sah dan diterbitkan secara elektronik sebagai bukti transaksi pembayaran resmi untuk pelaporan SPJ Bantuan Operasional Lembaga. Tidak memerlukan tanda tangan basah.`;
     doc
       .font('Helvetica')
       .fontSize(8)
       .fillColor('#475569')
       .text(
-        `Metode: ${payMethodLabel} ${isPaid ? '(Terverifikasi)' : '(Menunggu Konfirmasi)'}${gatewayLine}\n\nDokumen ini sah dan diterbitkan secara elektronik sebagai bukti transaksi pembayaran resmi untuk pelaporan SPJ Bantuan Operasional Lembaga. Tidak memerlukan tanda tangan basah.`,
+        `Metode: ${payMethodLabel} ${isPaid ? '(Terverifikasi)' : '(Menunggu Konfirmasi)'}${gatewayLine}\n\n${legalNoteBody}`,
         margin,
         totalsY + 13,
         { width: notesW }
@@ -354,9 +375,9 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
     doc.moveTo(margin, sigY).lineTo(margin + contentW, sigY).lineWidth(0.8).strokeColor('#e2e8f0').stroke();
 
     const sigContentY = sigY + 16;
-    doc.font('Helvetica-Bold').fontSize(8).fillColor('#64748b').text('PENERIMA LAYANAN (LEMBAGA)', margin, sigContentY);
+    doc.font('Helvetica-Bold').fontSize(8).fillColor('#64748b').text(isCustomManual ? 'PENERIMA / KLIEN' : 'PENERIMA LAYANAN (LEMBAGA)', margin, sigContentY);
     doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#0f172a').text(cleanSchoolName, margin, sigContentY + 56);
-    doc.font('Helvetica').fontSize(8).fillColor('#64748b').text('Pimpinan / Bendahara Lembaga', margin, sigContentY + 70);
+    doc.font('Helvetica').fontSize(8).fillColor('#64748b').text(isCustomManual ? 'Perwakilan / Penanggung Jawab' : 'Pimpinan / Bendahara Lembaga', margin, sigContentY + 70);
 
     // Right: QR TTE Box
     const tteW = 248;
@@ -398,7 +419,7 @@ export async function renderInvoicePdf(data: InvoiceTemplateData): Promise<Buffe
       .fontSize(7.5)
       .fillColor('#64748b')
       .text(
-        `Invoice Elektronik — ${activeBrand.legalName} (UU ITE No. 11 Tahun 2008).\n${activeBrand.footerNote || `Auditor/Bendahara dapat memindai QR TTE untuk memverifikasi keabsahan dokumen (${activeBrand.website}).`}`,
+        `Invoice Elektronik — ${activeBrand.legalName} (UU ITE No. 11 Tahun 2008).\n${activeBrand.footerNote || (isCustomManual ? `Pindai QR TTE untuk memverifikasi keabsahan dokumen ini secara online (${activeBrand.website}).` : `Auditor/Bendahara dapat memindai QR TTE untuk memverifikasi keabsahan dokumen (${activeBrand.website}).`)}`,
         margin,
         footerY,
         { width: contentW * 0.68 }
