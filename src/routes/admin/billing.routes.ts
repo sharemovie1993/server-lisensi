@@ -362,6 +362,7 @@ export const registerBillingRoutes = (fastify: FastifyInstance) => {
             id: 'custom',
             name: 'Layanan & Produk Khusus',
             prefix: 'MAN',
+            paymentMode: 'PRODUCTION',
           }
         });
       }
