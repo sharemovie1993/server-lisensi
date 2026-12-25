@@ -74,7 +74,23 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
       const schoolName = (inv.schoolName || inv.license.schoolName || 'Instansi Sekolah').split('|')[0].trim();
       const invDomain = inv.license.customDomain || (inv.license.requestedSlug ? `${inv.license.requestedSlug}.absenta.id` : null);
 
-      const baseSubtotal = Math.round(Number(instructions?.base_price) || Number(inv.subtotalAmount) || Number(inv.amount));
+      // SSOT Base Price: utamakan subtotalAmount / itemsJson custom agar biaya admin gateway tidak pernah terlipat ganda saat ganti metode
+      let customItemsSubtotal = 0;
+      let customItems: Array<{ name: string; description?: string; duration?: string; capacity?: string; qty: number; unit: string; unitPrice: number; totalPrice: number }> | undefined;
+      try {
+        const rawItems: any = typeof inv.itemsJson === 'string' ? JSON.parse(inv.itemsJson) : inv.itemsJson;
+        if (rawItems?.customMode && Array.isArray(rawItems.items) && rawItems.items.length > 0) {
+          customItems = rawItems.items;
+          customItemsSubtotal = rawItems.items.reduce(
+            (sum: number, it: any) => sum + Math.max(1, Number(it.qty || 1)) * Math.max(0, Number(it.unitPrice || it.totalPrice || 0)),
+            0
+          );
+        }
+      } catch {}
+
+      const baseSubtotal = Math.round(
+        customItemsSubtotal || Number(inv.subtotalAmount) || Number(instructions?.base_price) || Number(inv.amount)
+      );
       const invIsPkp = typeof instructions?.is_pkp === 'boolean' ? instructions.is_pkp : effectiveTax.isPkp;
       const invPpnRate = typeof instructions?.ppn_rate === 'number' ? instructions.ppn_rate : effectiveTax.ppnRate;
       const invPpnAmount = typeof instructions?.ppn_amount === 'number'
@@ -83,14 +99,6 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
       const invAdminFee = typeof instructions?.admin_fee === 'number'
         ? instructions.admin_fee
         : Math.max(0, Number(inv.amount) - (baseSubtotal + invPpnAmount));
-
-      let customItems: Array<{ name: string; description?: string; duration?: string; capacity?: string; qty: number; unit: string; unitPrice: number; totalPrice: number }> | undefined;
-      try {
-        const rawItems: any = typeof inv.itemsJson === 'string' ? JSON.parse(inv.itemsJson) : inv.itemsJson;
-        if (rawItems?.customMode && Array.isArray(rawItems.items) && rawItems.items.length > 0) {
-          customItems = rawItems.items;
-        }
-      } catch {}
 
       return reply.send({
         success: true,
@@ -174,8 +182,18 @@ export const registerPublicPayRoutes: FastifyPluginAsync = async (fastify: Fasti
       }
 
       const prevInstructions = parseInstructions(inv.paymentInstructions);
+      let customItemsSum = 0;
+      try {
+        const rawItemsForBase: any = typeof inv.itemsJson === 'string' ? JSON.parse(inv.itemsJson) : inv.itemsJson;
+        if (rawItemsForBase?.customMode && Array.isArray(rawItemsForBase.items) && rawItemsForBase.items.length > 0) {
+          customItemsSum = rawItemsForBase.items.reduce(
+            (sum: number, it: any) => sum + Math.max(1, Number(it.qty || 1)) * Math.max(0, Number(it.unitPrice || it.totalPrice || 0)),
+            0
+          );
+        }
+      } catch {}
       const rawBasePrice = Math.round(
-        Number(prevInstructions?.base_price) || Number(inv.subtotalAmount) || Number(inv.amount)
+        customItemsSum || Number(inv.subtotalAmount) || Number(prevInstructions?.base_price) || Number(inv.amount)
       );
       const targetProduct = await prisma.product.findUnique({ where: { id: targetProdId } });
       const rawBranding = resolveInvoiceBranding((targetProduct as any)?.brandingJson);

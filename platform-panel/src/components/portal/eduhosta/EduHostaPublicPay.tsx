@@ -338,7 +338,9 @@ export default function EduHostaPublicPay({ invoiceNumber, navigate }: EduHostaP
                   <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
                   <div className="text-base font-extrabold text-emerald-900">Pembayaran Sudah Terverifikasi Lunas!</div>
                   <p className="text-xs text-emerald-800 max-w-md mx-auto">
-                    Terima kasih. Silakan unduh dokumen PDF Invoice Resmi (termasuk Lampiran Suket UMKM jika tersedia) untuk arsip SPJ BOS/RKAS sekolah Anda.
+                    {String(brand?.brandName || '').toUpperCase().includes('EDUHOSTA')
+                      ? 'Terima kasih. Silakan unduh dokumen PDF Invoice Resmi (termasuk Lampiran Suket UMKM jika tersedia) untuk arsip SPJ BOS/RKAS sekolah Anda.'
+                      : 'Terima kasih. Pembayaran Anda telah diterima dan diverifikasi secara otomatis. Silakan unduh dokumen PDF Invoice Resmi ber-TTE di bawah ini.'}
                   </p>
                 </div>
               ) : (

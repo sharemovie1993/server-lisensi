@@ -10,6 +10,7 @@ interface Invoice {
   product_id: string;
   plan_title: string;
   amount: number;
+  subtotal_amount?: number | null;
   status: string;
   payment_method: string;
   paid_at: string | null;
@@ -253,15 +254,17 @@ export default function InvoicesList() {
 
   const openEditModal = (inv: Invoice) => {
     setEditingInvoice(inv);
-    setEditSchoolName(String(inv.school_name || '').split('|')[0].trim());
-    setEditPlanTitle(inv.plan_title || '');
-    setEditAmount(Number(inv.amount || 0));
-
     let notesStr = '';
+    let basePriceFromPi = 0;
     try {
       const pi = typeof inv.payment_instructions === 'string' ? JSON.parse(inv.payment_instructions) : inv.payment_instructions;
       if (pi?.notes) notesStr = String(pi.notes);
+      if (pi?.base_price) basePriceFromPi = Number(pi.base_price) || 0;
     } catch {}
+    const cleanBaseAmount = Math.max(0, Number(inv.subtotal_amount || basePriceFromPi || inv.amount || 0));
+    setEditSchoolName(String(inv.school_name || '').split('|')[0].trim());
+    setEditPlanTitle(inv.plan_title || '');
+    setEditAmount(cleanBaseAmount);
     setEditNotes(notesStr);
 
     const createdDt = inv.created_at ? new Date(inv.created_at) : new Date();
@@ -298,7 +301,7 @@ export default function InvoicesList() {
           capacity: '-',
           qty: 1,
           unit: 'Paket',
-          unitPrice: Math.max(0, Number(inv.amount || 0)),
+          unitPrice: cleanBaseAmount,
         },
       ];
     }
