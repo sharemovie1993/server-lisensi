@@ -21,61 +21,96 @@ export default function EduHostaShell({
   hideFooter = false,
   children,
 }: EduHostaShellProps) {
+  const isBarayaBrand = !String(brand?.brandName || '').toUpperCase().includes('EDUHOSTA');
+
   useEffect(() => {
     const link =
       (document.getElementById('app-favicon') as HTMLLinkElement | null) ||
       (document.querySelector("link[rel~='icon']") as HTMLLinkElement | null);
     if (link) {
       link.type = 'image/png';
-      link.href = '/eduhosta-favicon.png';
+      link.href = isBarayaBrand ? '/baraya-logo.png' : '/eduhosta-favicon.png';
     }
-  }, []);
+    if (isBarayaBrand && hideFooter) {
+      document.title = `Pembayaran Online Resmi — ${brand.legalName || 'PT Baraya Teknologi Indonesia'}`;
+    }
+  }, [isBarayaBrand, hideFooter, brand.legalName]);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans selection:bg-emerald-100 selection:text-emerald-900">
+    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans selection:bg-blue-100 selection:text-blue-900">
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-xs">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="flex items-center gap-3 text-left group"
-          >
-            <img
-              src="/eduhosta-logo.png"
-              alt={brand.brandName}
-              className="h-9 w-auto object-contain"
-            />
-          </button>
-
-          <nav className="hidden md:flex items-center gap-7 text-xs font-semibold text-slate-600">
+          {isBarayaBrand ? (
+            <a
+              href="https://barayateknologi.id"
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-3 text-left group"
+            >
+              <img
+                src="/baraya-logo.png"
+                alt={brand.brandName || 'PT Baraya Teknologi Indonesia'}
+                className="h-9 w-auto object-contain"
+              />
+              <div className="leading-tight">
+                <div className="text-sm font-black tracking-tight text-slate-900">
+                  {brand.brandName || 'BARAYA TEKNOLOGI'}
+                </div>
+                <div className="text-[11px] font-medium text-slate-500">
+                  {brand.legalName || 'PT Baraya Teknologi Indonesia'}
+                </div>
+              </div>
+            </a>
+          ) : (
             <button
               type="button"
               onClick={() => navigate('/')}
-              className={`hover:text-emerald-700 transition ${!isClientView ? 'text-emerald-700 font-bold' : ''}`}
+              className="flex items-center gap-3 text-left group"
             >
-              Beranda
+              <img
+                src="/eduhosta-logo.png"
+                alt={brand.brandName}
+                className="h-9 w-auto object-contain"
+              />
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                navigate('/');
-                setTimeout(() => document.getElementById('eduhosta-plans')?.scrollIntoView({ behavior: 'smooth' }), 60);
-              }}
-              className="hover:text-emerald-700 transition"
-            >
-              Paket Hosting
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/portal')}
-              className={`hover:text-emerald-700 transition ${isClientView ? 'text-emerald-700 font-bold' : ''}`}
-            >
-              Client Area
-            </button>
-          </nav>
+          )}
+
+          {!isBarayaBrand && (
+            <nav className="hidden md:flex items-center gap-7 text-xs font-semibold text-slate-600">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className={`hover:text-emerald-700 transition ${!isClientView ? 'text-emerald-700 font-bold' : ''}`}
+              >
+                Beranda
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  navigate('/');
+                  setTimeout(() => document.getElementById('eduhosta-plans')?.scrollIntoView({ behavior: 'smooth' }), 60);
+                }}
+                className="hover:text-emerald-700 transition"
+              >
+                Paket Hosting
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/portal')}
+                className={`hover:text-emerald-700 transition ${isClientView ? 'text-emerald-700 font-bold' : ''}`}
+              >
+                Client Area
+              </button>
+            </nav>
+          )}
 
           <div className="flex items-center gap-2">
-            {isAuthenticated && isClientView ? (
+            {isBarayaBrand ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                <ShieldCheck className="w-3.5 h-3.5 text-orange-500" />
+                Portal Pembayaran Resmi
+              </span>
+            ) : isAuthenticated && isClientView ? (
               <button
                 type="button"
                 onClick={onLogout}
