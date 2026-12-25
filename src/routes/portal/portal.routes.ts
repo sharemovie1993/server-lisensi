@@ -14,6 +14,7 @@ import {
   recordSecurityAuditEvent,
   consumeRateLimit,
 } from '../../utils/login-guard';
+import { getTurnstileConfig, verifyTurnstileToken } from '../../services/turnstile.service';
 
 const PORTAL_JWT_SECRET = process.env.JWT_SECRET || 'portal_secret_key_2026';
 
@@ -54,6 +55,12 @@ export async function authenticateMember(request: FastifyRequest, reply: Fastify
 
 export const registerPortalRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
 
+  // 0. Public Cloudflare Turnstile Site Key config (safe, never exposes secret key)
+  fastify.get('/api/portal/auth/turnstile-config', async (_request: FastifyRequest, reply: FastifyReply) => {
+    const cfg = await getTurnstileConfig();
+    return reply.send({ success: true, enabled: cfg.enabled, siteKey: cfg.siteKey });
+  });
+
   // 1. Send OTP for registration
   fastify.post('/api/portal/auth/send-otp', async (request: FastifyRequest, reply: FastifyReply) => {
     const clientIp = getClientIp(request);
@@ -73,7 +80,18 @@ export const registerPortalRoutes: FastifyPluginAsync = async (fastify: FastifyI
       });
     }
 
-    const { email, phone } = (request.body as { email?: string; phone?: string }) || {};
+    const { email, phone, turnstile_token } = (request.body as { email?: string; phone?: string; turnstile_token?: string }) || {};
+    const turnstileCheck = await verifyTurnstileToken({ token: turnstile_token, remoteIp: clientIp });
+    if (!turnstileCheck.ok) {
+      recordSecurityAuditEvent({
+        action: 'PORTAL_ABUSE_RATE_LIMITED',
+        ipAddress: clientIp,
+        target: '/api/portal/auth/send-otp',
+        scope: 'PORTAL_MEMBER',
+        detail: 'Verifikasi Cloudflare Turnstile gagal pada Kirim OTP',
+      });
+      return reply.status(400).send({ success: false, message: turnstileCheck.message });
+    }
     const target = (email || phone || '').trim().toLowerCase();
 
     if (!target) {
@@ -140,7 +158,8 @@ export const registerPortalRoutes: FastifyPluginAsync = async (fastify: FastifyI
       school_name,
       email,
       phone,
-      password
+      password,
+      turnstile_token,
     } = (request.body as {
       has_npsn?: boolean;
       npsn?: string;
@@ -148,7 +167,20 @@ export const registerPortalRoutes: FastifyPluginAsync = async (fastify: FastifyI
       email?: string;
       phone?: string;
       password?: string;
+      turnstile_token?: string;
     }) || {};
+
+    const turnstileCheck = await verifyTurnstileToken({ token: turnstile_token, remoteIp: clientIp });
+    if (!turnstileCheck.ok) {
+      recordSecurityAuditEvent({
+        action: 'PORTAL_ABUSE_RATE_LIMITED',
+        ipAddress: clientIp,
+        target: '/api/portal/auth/register',
+        scope: 'PORTAL_MEMBER',
+        detail: `Verifikasi Cloudflare Turnstile gagal saat daftar (${String(email || 'unknown').slice(0, 60)})`,
+      });
+      return reply.status(400).send({ success: false, message: turnstileCheck.message });
+    }
 
     if (!email || !password) {
       return reply.status(400).send({ success: false, message: 'Email dan kata sandi wajib diisi.' });

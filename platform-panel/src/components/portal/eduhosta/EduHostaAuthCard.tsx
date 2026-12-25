@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, KeyRound, Loader2, LogIn, UserPlus } from 'lucide-react';
 import portalClient from '../../../api/portalClient';
+import { TurnstileWidget } from '../TurnstileWidget';
 import type { EduHostaBranding, PortalUser } from './types';
 
 interface EduHostaAuthCardProps {
@@ -118,6 +119,21 @@ export default function EduHostaAuthCard({
     }
   };
 
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string>('');
+  const [turnstileToken, setTurnstileToken] = useState<string>('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState<number>(0);
+
+  useEffect(() => {
+    portalClient
+      .get('/api/portal/auth/turnstile-config')
+      .then((res) => {
+        if (res.data?.enabled && res.data?.siteKey) {
+          setTurnstileSiteKey(String(res.data.siteKey));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!regSchoolName.trim() || !regEmail.trim() || !regPassword.trim()) {
@@ -126,6 +142,10 @@ export default function EduHostaAuthCard({
     }
     if (regPassword.trim().length < 6) {
       setError('Kata sandi minimal 6 karakter.');
+      return;
+    }
+    if (turnstileSiteKey && !turnstileToken) {
+      setError('Harap selesaikan verifikasi keamanan (Cloudflare Turnstile) terlebih dahulu.');
       return;
     }
     setLoading(true);
@@ -138,14 +158,19 @@ export default function EduHostaAuthCard({
         phone: regPhone.trim() || undefined,
         email: regEmail.trim(),
         password: regPassword.trim(),
+        turnstile_token: turnstileToken || undefined,
       });
       if (res.data?.success && res.data?.token) {
         onAuthSuccess(res.data.token, res.data.user);
       } else {
         setError(res.data?.message || 'Pendaftaran gagal.');
+        setTurnstileToken('');
+        setTurnstileResetKey((k) => k + 1);
       }
     } catch (err: any) {
       setError(err.response?.data?.message || 'Gagal mendaftarkan akun sekolah.');
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
     } finally {
       setLoading(false);
     }
@@ -311,6 +336,15 @@ export default function EduHostaAuthCard({
                 className="w-full h-10 px-3.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 text-xs focus:border-emerald-600 focus:bg-white focus:outline-none"
               />
             </div>
+            {turnstileSiteKey && (
+              <TurnstileWidget
+                siteKey={turnstileSiteKey}
+                theme="light"
+                resetKey={turnstileResetKey}
+                onVerify={setTurnstileToken}
+                onExpire={() => setTurnstileToken('')}
+              />
+            )}
             <button
               type="submit"
               disabled={loading}

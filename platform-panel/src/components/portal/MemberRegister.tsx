@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Sun,
@@ -12,6 +12,7 @@ import {
   GraduationCap
 } from 'lucide-react';
 import portalClient from '../../api/portalClient';
+import { TurnstileWidget } from './TurnstileWidget';
 
 interface MemberRegisterProps {
   onNavigateLogin: () => void;
@@ -38,6 +39,20 @@ export default function MemberRegister({
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string>('');
+  const [turnstileToken, setTurnstileToken] = useState<string>('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState<number>(0);
+
+  useEffect(() => {
+    portalClient
+      .get('/api/portal/auth/turnstile-config')
+      .then((res) => {
+        if (res.data?.enabled && res.data?.siteKey) {
+          setTurnstileSiteKey(String(res.data.siteKey));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,6 +68,10 @@ export default function MemberRegister({
       setErrorMsg('Anda harus menyetujui pernyataan penggunaan non-komersial.');
       return;
     }
+    if (turnstileSiteKey && !turnstileToken) {
+      setErrorMsg('Harap selesaikan verifikasi keamanan (Cloudflare Turnstile) terlebih dahulu.');
+      return;
+    }
 
     setIsLoading(true);
     setErrorMsg(null);
@@ -65,7 +84,8 @@ export default function MemberRegister({
         school_name: schoolName.trim() || (hasNpsn && npsn ? `Sekolah NPSN ${npsn}` : undefined),
         email: email.trim(),
         phone: phone.trim(),
-        password: password.trim()
+        password: password.trim(),
+        turnstile_token: turnstileToken || undefined,
       });
 
       if (res.data.success && res.data.token) {
@@ -77,9 +97,13 @@ export default function MemberRegister({
         }, 800);
       } else {
         setErrorMsg(res.data.message || 'Pendaftaran gagal.');
+        setTurnstileToken('');
+        setTurnstileResetKey((k) => k + 1);
       }
     } catch (err: any) {
       setErrorMsg(err.response?.data?.message || 'Terjadi kesalahan sistem saat mendaftar.');
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
     } finally {
       setIsLoading(false);
     }
@@ -319,6 +343,16 @@ export default function MemberRegister({
               <span className="font-bold text-slate-900 dark:text-white">Pernyataan Penggunaan Non-Komersial:</span> Saya menyetujui bahwa akun dan layanan ini digunakan khusus untuk <span className="font-bold">keperluan sekolah</span> dan <span className="font-bold">bukan untuk kepentingan komersial</span>.
             </label>
           </div>
+
+          {turnstileSiteKey && (
+            <TurnstileWidget
+              siteKey={turnstileSiteKey}
+              theme={theme}
+              resetKey={turnstileResetKey}
+              onVerify={setTurnstileToken}
+              onExpire={() => setTurnstileToken('')}
+            />
+          )}
 
           {/* Submit Button */}
           <button

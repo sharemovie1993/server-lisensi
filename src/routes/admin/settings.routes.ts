@@ -16,6 +16,9 @@ export const registerSettingsRoutes = (fastify: FastifyInstance) => {
         if (row.key === 'resend_api_key') {
           settings.resend_api_key_configured = row.value ? '1' : '0';
           settings.resend_api_key_masked = row.value ? `${row.value.slice(0, 5)}••••${row.value.slice(-4)}` : '';
+        } else if (row.key === 'turnstile_secret_key') {
+          settings.turnstile_secret_key_configured = row.value ? '1' : '0';
+          settings.turnstile_secret_key_masked = row.value ? `${row.value.slice(0, 6)}••••${row.value.slice(-4)}` : '';
         } else {
           settings[row.key] = row.value;
         }
@@ -35,9 +38,14 @@ export const registerSettingsRoutes = (fastify: FastifyInstance) => {
 
     try {
       for (const [key, value] of Object.entries(body)) {
-        if (key === 'resend_api_key_configured' || key === 'resend_api_key_masked') continue;
-        // Do not overwrite existing API key when left blank in UI
-        if (key === 'resend_api_key' && (!value || !String(value).trim())) continue;
+        if (
+          key === 'resend_api_key_configured' ||
+          key === 'resend_api_key_masked' ||
+          key === 'turnstile_secret_key_configured' ||
+          key === 'turnstile_secret_key_masked'
+        ) continue;
+        // Do not overwrite existing secret keys when left blank in UI
+        if ((key === 'resend_api_key' || key === 'turnstile_secret_key') && (!value || !String(value).trim())) continue;
         if (value !== undefined && value !== null) {
           await prisma.systemSetting.upsert({
             where: { key },

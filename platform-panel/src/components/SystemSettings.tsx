@@ -91,6 +91,9 @@ export default function SystemSettings() {
     }
   };
   const [googleOAuthClientId, setGoogleOAuthClientId] = useState('');
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState('');
+  const [turnstileSecretKey, setTurnstileSecretKey] = useState('');
+  const [turnstileSecretMasked, setTurnstileSecretMasked] = useState('');
 
   const loadData = async () => {
     setLoading(true);
@@ -114,6 +117,9 @@ export default function SystemSettings() {
       setResendFromEmail(res.data?.data?.resend_from_email || 'EduHosta Billing <billing@eduhosta.id>');
       setResendApiKey('');
       setGoogleOAuthClientId(res.data?.data?.google_oauth_client_id || '');
+      setTurnstileSiteKey(res.data?.data?.turnstile_site_key || '');
+      setTurnstileSecretMasked(res.data?.data?.turnstile_secret_key_masked || '');
+      setTurnstileSecretKey('');
     } catch (e) {
       console.error('Failed to load settings data', e);
     } finally {
@@ -144,7 +150,9 @@ export default function SystemSettings() {
         invoice_signer_role: invoiceSignerRole || 'PT Baraya Teknologi Indonesia',
         resend_from_email: resendFromEmail || 'EduHosta Billing <billing@eduhosta.id>',
         google_oauth_client_id: googleOAuthClientId.trim(),
+        turnstile_site_key: turnstileSiteKey.trim(),
         ...(resendApiKey.trim() ? { resend_api_key: resendApiKey.trim() } : {}),
+        ...(turnstileSecretKey.trim() ? { turnstile_secret_key: turnstileSecretKey.trim() } : {}),
       });
       alert('Pengaturan umum berhasil disimpan.');
       loadData();
@@ -582,6 +590,49 @@ export default function SystemSettings() {
                 <Send className="w-3.5 h-3.5" />
                 {sendingTestEmail ? 'Mengirim...' : 'Tes Kirim Email'}
               </button>
+            </div>
+          </div>
+
+          {/* Cloudflare Turnstile Anti-Bot (Registrasi & OTP) */}
+          <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-orange-400" />
+                <div className="text-sm font-semibold text-white">Cloudflare Turnstile (Anti-Bot Registrasi &amp; OTP)</div>
+              </div>
+              {turnstileSiteKey && turnstileSecretMasked && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Aktif ({turnstileSecretMasked})
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-400">
+              Melindungi form pendaftaran akun baru &amp; kirim OTP di <code className="text-orange-300">eduhosta.id</code> dan <code className="text-orange-300">portal.absenta.id</code> dari bot spam tanpa mengganggu login harian.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Turnstile Site Key</label>
+                <input
+                  type="text"
+                  placeholder="0x4AAAAAAA..."
+                  value={turnstileSiteKey}
+                  onChange={(e) => setTurnstileSiteKey(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono focus:border-orange-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">
+                  Turnstile Secret Key {turnstileSecretMasked ? '(Kosongkan jika tidak diganti)' : ''}
+                </label>
+                <input
+                  type="password"
+                  placeholder="0x4AAAAAAA..."
+                  value={turnstileSecretKey}
+                  onChange={(e) => setTurnstileSecretKey(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono focus:border-orange-500 focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 
