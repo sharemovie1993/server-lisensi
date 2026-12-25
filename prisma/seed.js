@@ -67,6 +67,11 @@ const products = [
     "prefix": "VPSV"
   },
   {
+    "id": "custom",
+    "name": "Layanan & Produk Khusus",
+    "prefix": "MAN"
+  },
+  {
     "id": "web-sekolah",
     "name": "Paket Web Terintegrasi",
     "prefix": "WEBS",
