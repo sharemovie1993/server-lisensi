@@ -32,6 +32,26 @@ interface CloudflareSecurityOverview {
   error: string | null;
 }
 
+interface IpGeoInfo {
+  ip: string;
+  countryCode: string;
+  country: string;
+  region: string;
+  city: string;
+  isp: string;
+  org: string;
+  hosting: boolean;
+  proxy: boolean;
+}
+
+const countryCodeToFlag = (code?: string) => {
+  if (!code) return '🌐';
+  if (code === 'LAN') return '🏠';
+  const upper = code.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(upper)) return '🌐';
+  return String.fromCodePoint(...[...upper].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+};
+
 interface SecurityOverview {
   fail2ban: {
     supported: boolean;
@@ -59,6 +79,7 @@ interface SecurityOverview {
     retryAfterSec: number;
   }>;
   securityEvents: AuditLog[];
+  ipGeoMap?: Record<string, IpGeoInfo>;
   summary: {
     totalEvents: number;
     totalLockoutEvents: number;
@@ -409,6 +430,35 @@ export default function AuditLogs() {
     action === 'REQUEST_UNKNOWN_PRODUCT_ID';
 
   const ufwBlockedSet = new Set((securityData?.ufw?.blockedIps || []).map((b) => b.ip));
+  const ipGeoMap = securityData?.ipGeoMap || {};
+  const renderIpGeoMeta = (ip?: string | null) => {
+    const clean = (ip || '').replace(/^::ffff:/i, '').trim();
+    const geo = clean ? ipGeoMap[clean] : undefined;
+    if (!geo) return null;
+    const locParts = [geo.city, geo.countryCode && geo.countryCode !== 'LAN' ? geo.countryCode : geo.country].filter(Boolean);
+    return (
+      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+        <span>
+          {countryCodeToFlag(geo.countryCode)} {locParts.join(', ') || geo.country || '-'}
+        </span>
+        {geo.isp && (
+          <span className="text-slate-500 truncate max-w-[190px]" title={geo.isp}>
+            • {geo.isp}
+          </span>
+        )}
+        {geo.hosting && (
+          <span className="px-1.5 py-0.2 rounded bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[9px] font-bold uppercase tracking-wider">
+            Cloud/Bot
+          </span>
+        )}
+        {geo.proxy && (
+          <span className="px-1.5 py-0.2 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[9px] font-bold uppercase tracking-wider">
+            VPN/Proxy
+          </span>
+        )}
+      </div>
+    );
+  };
   const securityLogsList = logs.filter((log) => isSecurityAction(log.action));
   const activeBlockBadge =
     (securityData?.fail2ban?.currentlyBanned || 0) +
@@ -641,10 +691,13 @@ export default function AuditLogs() {
                       key={ip}
                       className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800/80"
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span className="w-2 h-2 rounded-full bg-rose-500" />
-                        <span className="font-mono text-sm text-rose-300 font-semibold">{ip}</span>
-                        <span className="text-[11px] text-slate-500">jail: sshd</span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+                          <span className="font-mono text-sm text-rose-300 font-semibold">{ip}</span>
+                          <span className="text-[11px] text-slate-500">jail: sshd</span>
+                        </div>
+                        {renderIpGeoMeta(ip)}
                       </div>
                       <button
                         type="button"
@@ -697,6 +750,7 @@ export default function AuditLogs() {
                             {item.scope === 'ADMIN_CONSOLE' ? 'ADMIN' : 'PORTAL'}
                           </span>
                         </div>
+                        {renderIpGeoMeta(item.ipAddress)}
                         <p className="text-[11px] text-slate-400 truncate mt-0.5">
                           Target: {item.target} • {item.attempts}x gagal • sisa ~{item.remainingMinutes} menit
                         </p>
@@ -780,8 +834,9 @@ export default function AuditLogs() {
                   >
                     <div className="min-w-0">
                       <div className="font-mono text-xs text-red-300 font-semibold truncate">{entry.ip}</div>
+                      {renderIpGeoMeta(entry.ip)}
                       {entry.comment && (
-                        <div className="text-[10px] text-slate-500 truncate">{entry.comment}</div>
+                        <div className="text-[10px] text-slate-500 truncate mt-0.5">{entry.comment}</div>
                       )}
                     </div>
                     <button
@@ -1089,8 +1144,9 @@ export default function AuditLogs() {
                               {info.label}
                             </span>
                           </td>
-                          <td className="px-6 py-3.5 font-mono text-xs text-rose-300">
-                            {log.ipAddress || '-'}
+                          <td className="px-6 py-3.5">
+                            <div className="font-mono text-xs text-rose-300">{log.ipAddress || '-'}</div>
+                            {renderIpGeoMeta(log.ipAddress)}
                           </td>
                           <td className="px-6 py-3.5 text-right whitespace-nowrap">
                             {canBlockIp ? (

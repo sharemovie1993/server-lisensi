@@ -13,6 +13,7 @@ import { waGateway } from '../../services/whatsapp.service';
 import { networkTelemetryService } from '../../services/network-telemetry.service';
 import { getSecurityAuditEvents, getActiveLoginLockouts, clearLoginFailures, getClientIp, recordSecurityAuditEvent } from '../../utils/login-guard';
 import { getCloudflareSecurityOverview, saveCloudflareSecurityToken } from '../../services/cloudflare-security.service';
+import { resolveIpGeolocations } from '../../services/ip-geo.service';
 
 function isProtectedInfrastructureIp(ip: string): boolean {
   const clean = ip.replace(/^::ffff:/i, '').trim().toLowerCase();
@@ -498,11 +499,16 @@ export const registerSystemRoutes = (fastify: FastifyInstance) => {
       const activeLockouts = getActiveLoginLockouts();
       const totalLockoutEvents = securityEvents.filter((e) => e.action.includes('LOCKED') || e.action.includes('SPRAY')).length;
       const totalFailedEvents = securityEvents.filter((e) => e.action.includes('FAILED')).length;
-      const uniqueAttackerIps = new Set([
-        ...securityEvents.map((e) => e.ipAddress).filter(Boolean),
-        ...fail2ban.bannedIps,
-        ...ufw.blockedIps.map((b) => b.ip),
-      ]).size;
+      const uniqueIpList = Array.from(
+        new Set([
+          ...securityEvents.map((e) => e.ipAddress).filter(Boolean),
+          ...fail2ban.bannedIps,
+          ...ufw.blockedIps.map((b) => b.ip),
+          ...activeLockouts.map((l) => l.ipAddress).filter(Boolean),
+        ])
+      );
+      const uniqueAttackerIps = uniqueIpList.length;
+      const ipGeoMap = await resolveIpGeolocations(uniqueIpList);
 
       return reply.send({
         success: true,
@@ -511,6 +517,7 @@ export const registerSystemRoutes = (fastify: FastifyInstance) => {
           ufw,
           activeLockouts,
           securityEvents,
+          ipGeoMap,
           summary: {
             totalEvents: securityEvents.length,
             totalLockoutEvents,
