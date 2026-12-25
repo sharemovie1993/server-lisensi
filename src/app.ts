@@ -191,12 +191,15 @@ export function buildApp(): FastifyInstance {
 
   app.get('/pay/:invoiceNumber', async (request, reply) => {
     const { invoiceNumber } = request.params as { invoiceNumber: string };
-    return sendBrandAwareHtml(
-      request,
-      reply,
-      `Pembayaran Invoice ${invoiceNumber} — EDUHOSTA`,
-      `Link pembayaran resmi Virtual Account / QRIS untuk Invoice ${invoiceNumber}. Tanpa login, verifikasi otomatis, siap SPJ BOS/RKAS.`
-    );
+    const host = String(request.headers['x-forwarded-host'] || request.headers.host || '').toLowerCase();
+    const isEduHostaPay = host.includes('eduhosta') || String(invoiceNumber || '').toUpperCase().startsWith('INV-EDH-');
+    const ogTitle = isEduHostaPay
+      ? `Pembayaran Invoice ${invoiceNumber} — EDUHOSTA`
+      : `Pembayaran Invoice ${invoiceNumber} — PT Baraya Teknologi Indonesia`;
+    const ogDesc = isEduHostaPay
+      ? `Link pembayaran resmi Virtual Account / QRIS untuk Invoice ${invoiceNumber}. Tanpa login, verifikasi otomatis, siap SPJ BOS/RKAS.`
+      : `Link pembayaran resmi Virtual Account / QRIS untuk Invoice ${invoiceNumber}. Tanpa login, verifikasi otomatis, dilengkapi invoice PDF resmi ber-TTE.`;
+    return sendBrandAwareHtml(request, reply, ogTitle, ogDesc);
   });
 
   app.get('/hotspot-portal', async (_request, reply) => {
