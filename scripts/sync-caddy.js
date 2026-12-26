@@ -198,7 +198,7 @@ ${(CF_TOKEN && !DISABLE_HTTPS) ? `*.${MAIN_DOMAIN} {
         X-Content-Type-Options "nosniff"
         X-Frame-Options "SAMEORIGIN"
         Referrer-Policy "strict-origin-when-cross-origin"
-        Permissions-Policy "geolocation=(self), camera=(self), microphone=()"
+        Permissions-Policy "geolocation=(self), camera=(self), microphone=(self)"
         -Server
         -Via
     }
