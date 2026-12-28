@@ -165,6 +165,7 @@ export default function App() {
   const [adminSecretInput, setAdminSecretInput] = useState<string>('');
   const [adminTotpInput, setAdminTotpInput] = useState<string>('');
   const [admin2faRequired, setAdmin2faRequired] = useState<boolean>(false);
+  const [adminStaticPinEnabled, setAdminStaticPinEnabled] = useState<boolean>(false);
   const [checkingAdminAuth, setCheckingAdminAuth] = useState<boolean>(true);
   const [adminLoggingIn, setAdminLoggingIn] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<string>('dashboard');
@@ -246,6 +247,7 @@ export default function App() {
       .get('/api/admin/login/config')
       .then((res) => {
         setAdmin2faRequired(Boolean(res.data?.twoFactorEnabled));
+        setAdminStaticPinEnabled(Boolean(res.data?.staticPinEnabled));
       })
       .catch(() => {});
   };
@@ -266,8 +268,12 @@ export default function App() {
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adminSecretInput.trim()) return;
-    if (admin2faRequired && adminTotpInput.trim().length !== 6) {
-      setLoginError('Masukkan 6 digit kode Google Authenticator.');
+    if (admin2faRequired && adminTotpInput.trim().length < 6) {
+      setLoginError(
+        adminStaticPinEnabled
+          ? 'Masukkan 6 digit kode Google Authenticator atau PIN Statis cadangan.'
+          : 'Masukkan 6 digit kode Google Authenticator.'
+      );
       return;
     }
 
@@ -517,21 +523,24 @@ export default function App() {
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center justify-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    Google Authenticator (2FA Aktif)
+                    {adminStaticPinEnabled
+                      ? 'Google Authenticator atau PIN Statis'
+                      : 'Google Authenticator (2FA Aktif)'}
                   </div>
                   <input
-                    type="text"
+                    type={adminStaticPinEnabled && adminTotpInput.length > 6 ? 'password' : 'text'}
                     inputMode="numeric"
                     autoComplete="one-time-code"
-                    maxLength={6}
+                    maxLength={adminStaticPinEnabled ? 16 : 6}
                     required
-                    placeholder="Kode 6 Digit Authenticator"
+                    placeholder={adminStaticPinEnabled ? 'Kode 6 Digit OTP / PIN Statis' : 'Kode 6 Digit Authenticator'}
                     value={adminTotpInput}
                     onChange={(e) => {
-                      setAdminTotpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                      const limit = adminStaticPinEnabled ? 16 : 6;
+                      setAdminTotpInput(e.target.value.replace(/\D/g, '').slice(0, limit));
                       setLoginError(null);
                     }}
-                    className="w-full px-4 py-3 bg-slate-950 border border-emerald-500/40 rounded-2xl text-emerald-300 font-mono text-lg tracking-[0.4em] text-center focus:border-emerald-400 focus:outline-none"
+                    className="w-full px-4 py-3 bg-slate-950 border border-emerald-500/40 rounded-2xl text-emerald-300 font-mono text-lg tracking-[0.25em] text-center focus:border-emerald-400 focus:outline-none"
                   />
                 </div>
               )}

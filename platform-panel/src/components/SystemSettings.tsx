@@ -25,8 +25,12 @@ export default function SystemSettings() {
   const [testEmailTo, setTestEmailTo] = useState('');
   const [sendingTestEmail, setSendingTestEmail] = useState(false);
 
-  // Admin 2FA (Google Authenticator) states
+  // Admin 2FA (Google Authenticator + Static Backup PIN) states
   const [twoFaEnabled, setTwoFaEnabled] = useState(false);
+  const [staticPinConfigured, setStaticPinConfigured] = useState(false);
+  const [staticPinInput, setStaticPinInput] = useState('');
+  const [staticPinConfirm, setStaticPinConfirm] = useState('');
+  const [staticPinLoading, setStaticPinLoading] = useState(false);
   const [twoFaLoading, setTwoFaLoading] = useState(false);
   const [twoFaSetupData, setTwoFaSetupData] = useState<{ secret: string; qrDataUrl: string } | null>(null);
   const [twoFaCodeInput, setTwoFaCodeInput] = useState('');
@@ -38,7 +42,49 @@ export default function SystemSettings() {
     try {
       const res = await apiClient.get('/api/admin/2fa/status');
       setTwoFaEnabled(Boolean(res.data?.data?.enabled));
+      setStaticPinConfigured(Boolean(res.data?.data?.staticPinConfigured));
     } catch {}
+  };
+
+  const handleSaveStaticPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = staticPinInput.replace(/\D/g, '');
+    if (clean.length < 6 || clean.length > 16) {
+      setTwoFaNotice({ type: 'error', text: 'PIN Statis harus berupa angka 6 sampai 16 digit.' });
+      return;
+    }
+    if (clean !== staticPinConfirm.replace(/\D/g, '')) {
+      setTwoFaNotice({ type: 'error', text: 'Konfirmasi PIN Statis tidak cocok.' });
+      return;
+    }
+    setStaticPinLoading(true);
+    setTwoFaNotice(null);
+    try {
+      const res = await apiClient.post('/api/admin/2fa/static-pin', { pin: clean });
+      setTwoFaNotice({ type: 'success', text: res.data?.message || 'PIN Statis cadangan 2FA berhasil disimpan!' });
+      setStaticPinConfigured(true);
+      setStaticPinInput('');
+      setStaticPinConfirm('');
+    } catch (err: any) {
+      setTwoFaNotice({ type: 'error', text: err?.response?.data?.message || 'Gagal menyimpan PIN Statis.' });
+    } finally {
+      setStaticPinLoading(false);
+    }
+  };
+
+  const handleDeleteStaticPin = async () => {
+    if (!confirm('Hapus PIN Statis cadangan 2FA? Anda hanya akan bisa login menggunakan Google Authenticator.')) return;
+    setStaticPinLoading(true);
+    setTwoFaNotice(null);
+    try {
+      const res = await apiClient.delete('/api/admin/2fa/static-pin');
+      setTwoFaNotice({ type: 'success', text: res.data?.message || 'PIN Statis cadangan berhasil dihapus.' });
+      setStaticPinConfigured(false);
+    } catch (err: any) {
+      setTwoFaNotice({ type: 'error', text: err?.response?.data?.message || 'Gagal menghapus PIN Statis.' });
+    } finally {
+      setStaticPinLoading(false);
+    }
   };
 
   const handleStart2faSetup = async () => {
@@ -401,6 +447,84 @@ export default function SystemSettings() {
             )}
           </div>
         )}
+
+        {/* Static Backup PIN (Cadangan Abadi 2FA saat HP tidak tersedia) */}
+        <div className="pt-4 border-t border-slate-800 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-white text-sm font-bold flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-indigo-400" />
+                PIN Statis Cadangan 2FA (Tanpa HP)
+              </h4>
+              <p className="text-slate-400 text-xs mt-0.5">
+                Kode cadangan abadi (6–16 digit, terenkripsi scrypt) yang bisa langsung dimasukkan di kolom 2FA saat HP Google Authenticator tidak sedang dibawa.
+              </p>
+            </div>
+            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+              staticPinConfigured
+                ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
+                : 'bg-slate-800 text-slate-400 border-slate-700'
+            }`}>
+              {staticPinConfigured ? 'TERPASANG' : 'BELUM DIATUR'}
+            </span>
+          </div>
+
+          <form onSubmit={handleSaveStaticPin} className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-400 text-[11px] font-semibold uppercase mb-1">
+                  {staticPinConfigured ? 'Ganti PIN Statis Baru (6–16 Digit)' : 'Buat PIN Statis (6–16 Digit)'}
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={16}
+                  required
+                  placeholder="Contoh: 8 digit angka"
+                  value={staticPinInput}
+                  onChange={(e) => setStaticPinInput(e.target.value.replace(/\D/g, '').slice(0, 16))}
+                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-sm tracking-widest focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-[11px] font-semibold uppercase mb-1">
+                  Konfirmasi PIN Statis
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={16}
+                  required
+                  placeholder="Ulangi PIN Statis"
+                  value={staticPinConfirm}
+                  onChange={(e) => setStaticPinConfirm(e.target.value.replace(/\D/g, '').slice(0, 16))}
+                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-sm tracking-widest focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {staticPinConfigured ? (
+                <button
+                  type="button"
+                  disabled={staticPinLoading}
+                  onClick={handleDeleteStaticPin}
+                  className="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-300 text-xs font-semibold transition disabled:opacity-50"
+                >
+                  Hapus PIN Statis
+                </button>
+              ) : (
+                <span className="text-[11px] text-slate-500">Tersimpan dalam bentuk hash aman di database.</span>
+              )}
+              <button
+                type="submit"
+                disabled={staticPinLoading || staticPinInput.length < 6}
+                className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold transition"
+              >
+                {staticPinLoading ? 'Menyimpan...' : staticPinConfigured ? 'Perbarui PIN Statis' : 'Simpan PIN Statis'}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
 
       {/* General Settings */}

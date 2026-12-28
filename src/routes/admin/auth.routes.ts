@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import QRCode from 'qrcode';
 import { verifyTOTP, generateBase32Secret, buildOtpAuthUri } from '../../utils/totp';
@@ -18,21 +19,52 @@ const ENV_TOTP_SECRET = process.env.TOTP_SECRET || '';
 const KEY_2FA_ENABLED = 'admin_2fa_enabled';
 const KEY_2FA_SECRET = 'admin_2fa_secret';
 const KEY_2FA_PENDING = 'admin_2fa_pending_secret';
+const KEY_2FA_STATIC_PIN = 'admin_2fa_static_pin_hash';
 
-async function resolveAdmin2FAConfig(): Promise<{ enabled: boolean; secret: string; source: 'database' | 'env' | 'none' }> {
+function hashStaticPin(pin: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(pin, salt, 32).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyStaticPin(storedHash: string, candidatePin: string): boolean {
+  if (!storedHash || !candidatePin || !storedHash.includes(':')) return false;
+  const [salt, keyHex] = storedHash.split(':');
+  if (!salt || !keyHex) return false;
+  try {
+    const derived = crypto.scryptSync(candidatePin, salt, 32);
+    const keyBuf = Buffer.from(keyHex, 'hex');
+    if (derived.length !== keyBuf.length) return false;
+    return crypto.timingSafeEqual(derived, keyBuf);
+  } catch {
+    return false;
+  }
+}
+
+async function resolveAdmin2FAConfig(): Promise<{
+  enabled: boolean;
+  secret: string;
+  staticPinHash: string;
+  hasStaticPin: boolean;
+  source: 'database' | 'env' | 'none';
+}> {
+  let staticPinHash = '';
   try {
     const rows = await prisma.systemSetting.findMany({
-      where: { key: { in: [KEY_2FA_ENABLED, KEY_2FA_SECRET] } },
+      where: { key: { in: [KEY_2FA_ENABLED, KEY_2FA_SECRET, KEY_2FA_STATIC_PIN] } },
     });
     const map = new Map(rows.map((r) => [r.key, r.value]));
     const dbEnabledRaw = map.get(KEY_2FA_ENABLED);
     const dbSecret = (map.get(KEY_2FA_SECRET) || '').trim();
+    staticPinHash = (map.get(KEY_2FA_STATIC_PIN) || '').trim();
 
     if (dbEnabledRaw !== undefined) {
       const enabled = dbEnabledRaw === 'true' && Boolean(dbSecret || ENV_TOTP_SECRET);
       return {
         enabled,
         secret: dbSecret || ENV_TOTP_SECRET,
+        staticPinHash,
+        hasStaticPin: Boolean(staticPinHash),
         source: dbSecret ? 'database' : ENV_TOTP_SECRET ? 'env' : 'none',
       };
     }
@@ -42,15 +74,21 @@ async function resolveAdmin2FAConfig(): Promise<{ enabled: boolean; secret: stri
   return {
     enabled: !envDisabled && Boolean(ENV_TOTP_SECRET),
     secret: ENV_TOTP_SECRET,
+    staticPinHash,
+    hasStaticPin: Boolean(staticPinHash),
     source: ENV_TOTP_SECRET ? 'env' : 'none',
   };
 }
 
 export const registerAuthRoutes = (fastify: FastifyInstance) => {
-  // 0. Public login config (tells /admin login screen whether Google Authenticator 2FA input is required)
+  // 0. Public login config (tells /admin login screen whether Google Authenticator 2FA & Static Backup PIN are active)
   fastify.get('/api/admin/login/config', async (_request: FastifyRequest, reply: FastifyReply) => {
     const cfg = await resolveAdmin2FAConfig();
-    return reply.send({ success: true, twoFactorEnabled: cfg.enabled });
+    return reply.send({
+      success: true,
+      twoFactorEnabled: cfg.enabled,
+      staticPinEnabled: cfg.hasStaticPin,
+    });
   });
 
   // 1. Admin login with Google Authenticator TOTP verification
@@ -72,15 +110,20 @@ export const registerAuthRoutes = (fastify: FastifyInstance) => {
     if (secret && secret === ADMIN_SECRET) {
       const twoFa = await resolveAdmin2FAConfig();
 
-      if (twoFa.enabled && !String(totp_code || '').trim()) {
+      const cleanCode = String(totp_code || '').trim();
+      if (twoFa.enabled && !cleanCode) {
         return reply.status(401).send({
           success: false,
           requires2fa: true,
-          message: 'Masukkan 6 digit kode Google Authenticator untuk melanjutkan.',
+          message: twoFa.hasStaticPin
+            ? 'Masukkan 6 digit kode Google Authenticator atau PIN Statis cadangan untuk melanjutkan.'
+            : 'Masukkan 6 digit kode Google Authenticator untuk melanjutkan.',
         });
       }
 
-      const isTotpValid = !twoFa.enabled || verifyTOTP(twoFa.secret, totp_code || '');
+      const matchedTotp = !twoFa.enabled || verifyTOTP(twoFa.secret, cleanCode);
+      const matchedStaticPin = twoFa.enabled && twoFa.hasStaticPin && verifyStaticPin(twoFa.staticPinHash, cleanCode);
+      const isTotpValid = matchedTotp || matchedStaticPin;
 
       if (isTotpValid) {
         clearLoginFailures(bucketKey);
@@ -134,7 +177,9 @@ export const registerAuthRoutes = (fastify: FastifyInstance) => {
         return reply.status(401).send({
           success: false,
           requires2fa: true,
-          message: `Kode Google Authenticator tidak valid! (Sisa percobaan: ${fail.remainingAttempts})`,
+          message: twoFa.hasStaticPin
+            ? `Kode Authenticator / PIN Statis tidak valid! (Sisa percobaan: ${fail.remainingAttempts})`
+            : `Kode Google Authenticator tidak valid! (Sisa percobaan: ${fail.remainingAttempts})`,
         });
       }
     }
@@ -175,8 +220,48 @@ export const registerAuthRoutes = (fastify: FastifyInstance) => {
       data: {
         enabled: cfg.enabled,
         configured: Boolean(cfg.secret),
+        staticPinConfigured: cfg.hasStaticPin,
         source: cfg.source,
       },
+    });
+  });
+
+  // 2b. POST /api/admin/2fa/static-pin — Set or update Admin Static Backup PIN (6-16 digits, salted scrypt hash)
+  fastify.post('/api/admin/2fa/static-pin', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    const { pin } = (request.body as { pin?: string }) || {};
+    const cleanPin = String(pin || '').replace(/\s+/g, '').trim();
+    if (!/^\d{6,16}$/.test(cleanPin)) {
+      return reply.status(400).send({
+        success: false,
+        message: 'PIN Statis harus berupa angka 6 sampai 16 digit.',
+      });
+    }
+
+    const hashed = hashStaticPin(cleanPin);
+    await prisma.systemSetting.upsert({
+      where: { key: KEY_2FA_STATIC_PIN },
+      create: { key: KEY_2FA_STATIC_PIN, value: hashed },
+      update: { value: hashed },
+    });
+
+    return reply.send({
+      success: true,
+      message: 'PIN Statis cadangan 2FA berhasil disimpan! Kini bisa dipakai saat HP Google Authenticator tidak tersedia.',
+    });
+  });
+
+  // 2c. DELETE /api/admin/2fa/static-pin — Remove Admin Static Backup PIN
+  fastify.delete('/api/admin/2fa/static-pin', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    await prisma.systemSetting.deleteMany({ where: { key: KEY_2FA_STATIC_PIN } });
+    return reply.send({
+      success: true,
+      message: 'PIN Statis cadangan 2FA berhasil dihapus.',
     });
   });
 
