@@ -67,7 +67,9 @@ import {
   GraduationCap,
   Package,
   ChevronDown,
-  ChevronRight
+  ChevronRight,
+  Menu,
+  X
 } from 'lucide-react';
 
 const queryClient = new QueryClient();
@@ -176,6 +178,8 @@ export default function App() {
     }
   });
 
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
   const toggleSidebarGroup = (groupId: string) => {
     setCollapsedGroups((prev) => {
       const next = { ...prev, [groupId]: !prev[groupId] };
@@ -188,6 +192,7 @@ export default function App() {
 
   const handleSelectAdminTab = (tabId: string) => {
     setActiveTab(tabId);
+    setMobileSidebarOpen(false);
     const ownerGroup = sidebarGroups.find((g) => g.items.some((i) => i.id === tabId));
     if (ownerGroup && collapsedGroups[ownerGroup.id]) {
       setCollapsedGroups((prev) => {
@@ -559,20 +564,77 @@ export default function App() {
     );
   }
 
+  const activeTabLabel =
+    sidebarGroups
+      .flatMap((g) => g.items)
+      .find((item) => item.id === activeTab)?.label || SIDEBAR_NAME;
+
   // ADMIN DASHBOARD SCREEN
   return (
     <QueryClientProvider client={queryClient}>
       <SocketContext.Provider value={dummySocket}>
-        <div className={`min-h-screen bg-slate-950 flex ${theme === 'light' ? 'theme-light' : ''}`}>
-          {/* SIDEBAR */}
-          <aside className="w-64 bg-slate-900 border-r border-slate-800 flex flex-col h-screen sticky top-0">
-            <div className="p-6 border-b border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-extrabold shadow-lg shadow-indigo-600/20">
+        <div className={`min-h-screen bg-slate-950 flex flex-col lg:flex-row ${theme === 'light' ? 'theme-light' : ''}`}>
+          {/* MOBILE TOP BAR (Auto-hide sidebar di HP agar layar kerja 100% penuh) */}
+          <header className="lg:hidden sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(true)}
+                aria-label="Buka menu navigasi"
+                className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70 transition cursor-pointer shrink-0"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-extrabold text-xs shrink-0 shadow-sm">
                   A
                 </div>
-                <span className="text-white font-extrabold tracking-wide text-lg">{SIDEBAR_NAME}</span>
+                <div className="min-w-0">
+                  <div className="text-white font-bold text-sm leading-tight truncate">{activeTabLabel}</div>
+                  <div className="text-[10px] text-slate-400 leading-tight truncate">{SIDEBAR_NAME}</div>
+                </div>
               </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              aria-label="Ubah tema"
+              className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/70 transition cursor-pointer shrink-0"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-400" />}
+            </button>
+          </header>
+
+          {/* MOBILE BACKDROP OVERLAY */}
+          {mobileSidebarOpen && (
+            <div
+              onClick={() => setMobileSidebarOpen(false)}
+              className="lg:hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-xs transition-opacity"
+              aria-hidden="true"
+            />
+          )}
+
+          {/* SIDEBAR (Slide-over Drawer di HP, Sticky Permanen di Desktop lg+) */}
+          <aside
+            className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[82vw] lg:static lg:z-auto lg:w-64 lg:shrink-0 bg-slate-900 border-r border-slate-800 flex flex-col h-screen lg:sticky lg:top-0 transform transition-transform duration-200 ease-out ${
+              mobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0'
+            }`}
+          >
+            <div className="p-5 lg:p-6 border-b border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-extrabold shadow-lg shadow-indigo-600/20 shrink-0">
+                  A
+                </div>
+                <span className="text-white font-extrabold tracking-wide text-lg truncate">{SIDEBAR_NAME}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(false)}
+                aria-label="Tutup menu navigasi"
+                className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
             <nav className="flex-1 px-3 py-3 space-y-3 overflow-y-auto">
@@ -666,8 +728,8 @@ export default function App() {
             </div>
           </aside>
 
-          {/* MAIN CONTENT AREA */}
-          <main className="flex-1 p-8 overflow-y-auto h-screen">
+          {/* MAIN CONTENT AREA (Full width di HP, padding adaptif) */}
+          <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto lg:h-screen">
             {activeTab === 'dashboard' && (
               <DashboardOverview onSwitchTab={handleSelectAdminTab} />
             )}
