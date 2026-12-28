@@ -84,13 +84,64 @@ async function run() {
     });
     await client.connect();
 
-    const res = await client.query(
-      `SELECT license_key, requested_slug, wireguard_ip, custom_domain, product_id, local_port FROM licenses 
-       WHERE is_active = 1 AND wireguard_ip IS NOT NULL AND wireguard_ip != ''`
-    );
+    const [res, customRes] = await Promise.all([
+      client.query(
+        `SELECT license_key, requested_slug, wireguard_ip, custom_domain, product_id, local_port FROM licenses 
+         WHERE is_active = 1 AND wireguard_ip IS NOT NULL AND wireguard_ip != ''`
+      ),
+      client.query(
+        `SELECT license_key, product_id, status, is_active, expires_at, custom_domain FROM licenses
+         WHERE custom_domain IS NOT NULL AND custom_domain != ''`
+      )
+    ]);
     const activeLicenses = res.rows;
 
-    console.log(`[Caddy-Sync] Loaded ${activeLicenses.length} active licenses with WireGuard IPs from PostgreSQL.`);
+    // SSOT Domain Isolir Evaluator (identik dengan src/services/caddy.service.ts)
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const mainLower = MAIN_DOMAIN.toLowerCase();
+    const reservedDomains = new Set([
+      mainLower,
+      `www.${mainLower}`,
+      `api.${mainLower}`,
+      `portal.${mainLower}`,
+      `app.${mainLower}`,
+      `supabaselocal.${mainLower}`,
+      `pos.${mainLower}`,
+      ...BRAND_DOMAINS,
+      ...BRAND_DOMAINS.map(bd => `www.${bd}`),
+    ]);
+    const customByDomain = new Map();
+    for (const row of customRes.rows) {
+      const raw = String(row.custom_domain || '').trim().toLowerCase().replace(/^www\./, '');
+      if (!raw || reservedDomains.has(raw) || raw.endsWith(`.${mainLower}`)) continue;
+      if (!customByDomain.has(raw)) customByDomain.set(raw, []);
+      customByDomain.get(raw).push(row);
+    }
+    const isolatedDomains = new Map();
+    for (const [domain, group] of customByDomain.entries()) {
+      const webLics = group.filter(l => l.product_id === 'web-sekolah');
+      const targetGroup = webLics.length > 0 ? webLics : group;
+
+      const suspendedLic = targetGroup.find(l => l.status === 'suspended');
+      if (suspendedLic) {
+        isolatedDomains.set(domain, { reason: 'suspended', licenseKey: suspendedLic.license_key, productId: suspendedLic.product_id });
+        continue;
+      }
+
+      const hasActiveValid = targetGroup.some(
+        l => Number(l.is_active) === 1 && l.status === 'active' && (!l.expires_at || String(l.expires_at).slice(0, 10) >= todayStr)
+      );
+      if (hasActiveValid) continue;
+
+      const expiredLic = targetGroup.find(
+        l => l.status === 'expired' || (Number(l.is_active) === 1 && l.expires_at && String(l.expires_at).slice(0, 10) < todayStr)
+      );
+      if (expiredLic) {
+        isolatedDomains.set(domain, { reason: 'expired', licenseKey: expiredLic.license_key, productId: expiredLic.product_id });
+      }
+    }
+
+    console.log(`[Caddy-Sync] Loaded ${activeLicenses.length} active licenses with WireGuard IPs, ${isolatedDomains.size} isolated custom domain(s).`);
 
     // Map license details by key & slug
     const licenseMapByKey = {};
@@ -248,6 +299,31 @@ pos.${MAIN_DOMAIN} {
       ...BRAND_DOMAINS,
       ...BRAND_DOMAINS.map(bd => `www.${bd}`),
     ]);
+
+    // Emit ISOLIR GATEWAY routes FIRST for expired/suspended custom domains (EduHosta / Custom Domain)
+    for (const [isoDomain, meta] of isolatedDomains.entries()) {
+      if (!isoDomain || emittedDomains.has(isoDomain)) continue;
+      emittedDomains.add(isoDomain);
+      emittedDomains.add(`www.${isoDomain}`);
+
+      caddyfile += `
+# ISOLIR GATEWAY: ${isoDomain} (${meta.productId} | ${meta.licenseKey} | ${meta.reason})
+http://${isoDomain}, http://www.${isoDomain} {
+    rewrite * /api/public/isolir?domain=${isoDomain}
+    reverse_proxy 127.0.0.1:5001 {
+        header_up X-Isolir-Domain ${isoDomain}
+    }
+}
+
+https://${isoDomain}, https://www.${isoDomain} {
+    import security_headers
+    rewrite * /api/public/isolir?domain=${isoDomain}
+    reverse_proxy 127.0.0.1:5001 {
+        header_up X-Isolir-Domain ${isoDomain}
+    }
+}
+`;
+    }
 
     upstreams.forEach(up => {
       const ports = PORT_EXCEPTIONS[up.slug.toLowerCase()] || { backend: 5002, frontend: 5174 };

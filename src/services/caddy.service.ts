@@ -33,7 +33,89 @@ let pendingSync = false;
 const SYNC_COOLDOWN = 30000; // 30 seconds debounce
 let lastSyncTime = 0;
 
-export async function triggerCaddySync(): Promise<void> {
+export interface CustomDomainLicenseRecord {
+  id?: string;
+  licenseKey: string;
+  productId: string;
+  schoolName?: string;
+  status: string;
+  isActive: number;
+  expiresAt: string;
+  customDomain: string | null;
+}
+
+/**
+ * SSOT Domain Isolir Evaluator (identik dengan scripts/sync-caddy.js).
+ * Menentukan domain kustom mana yang harus dibentengi halaman Isolir EduHosta/Gateway.
+ */
+export function computeIsolatedDomains(
+  customDomainLicenses: CustomDomainLicenseRecord[],
+  mainDomain: string,
+  brandDomains: string[]
+): Map<string, { reason: 'suspended' | 'expired'; licenseKey: string; productId: string }> {
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const mainLower = mainDomain.toLowerCase();
+  const reserved = new Set<string>([
+    mainLower,
+    `www.${mainLower}`,
+    `api.${mainLower}`,
+    `portal.${mainLower}`,
+    `app.${mainLower}`,
+    `pos.${mainLower}`,
+    ...brandDomains,
+    ...brandDomains.map(bd => `www.${bd}`),
+  ]);
+
+  const byDomain = new Map<string, CustomDomainLicenseRecord[]>();
+  for (const lic of customDomainLicenses) {
+    const raw = (lic.customDomain || '').trim().toLowerCase().replace(/^www\./, '');
+    if (!raw || reserved.has(raw) || raw.endsWith(`.${mainLower}`)) continue;
+    if (!byDomain.has(raw)) byDomain.set(raw, []);
+    byDomain.get(raw)!.push(lic);
+  }
+
+  const isolated = new Map<string, { reason: 'suspended' | 'expired'; licenseKey: string; productId: string }>();
+
+  for (const [domain, group] of byDomain.entries()) {
+    const webLics = group.filter(l => l.productId === 'web-sekolah');
+    const targetGroup = webLics.length > 0 ? webLics : group;
+
+    // 1. Jika ada lisensi yang secara eksplisit di-suspend (Isolir manual admin) -> langsung ISOLIR
+    const suspendedLic = targetGroup.find(l => l.status === 'suspended');
+    if (suspendedLic) {
+      isolated.set(domain, {
+        reason: 'suspended',
+        licenseKey: suspendedLic.licenseKey,
+        productId: suspendedLic.productId
+      });
+      continue;
+    }
+
+    // 2. Jika minimal satu lisensi aktif & belum melewati tanggal expiresAt -> AKTIF (tidak diisolir)
+    const hasActiveValid = targetGroup.some(
+      l => l.isActive === 1 && l.status === 'active' && (!l.expiresAt || String(l.expiresAt).slice(0, 10) >= todayStr)
+    );
+    if (hasActiveValid) {
+      continue;
+    }
+
+    // 3. Jika tidak ada yang aktif valid, cek apakah ada lisensi yang kedaluwarsa (bukan sekadar draft pending tak pernah bayar)
+    const expiredLic = targetGroup.find(
+      l => l.status === 'expired' || (l.isActive === 1 && l.expiresAt && String(l.expiresAt).slice(0, 10) < todayStr)
+    );
+    if (expiredLic) {
+      isolated.set(domain, {
+        reason: 'expired',
+        licenseKey: expiredLic.licenseKey,
+        productId: expiredLic.productId
+      });
+    }
+  }
+
+  return isolated;
+}
+
+export async function triggerCaddySync(force = false): Promise<void> {
   const now = Date.now();
   
   if (isSyncing) {
@@ -43,7 +125,7 @@ export async function triggerCaddySync(): Promise<void> {
   }
 
   const timeSinceLastSync = now - lastSyncTime;
-  if (timeSinceLastSync < SYNC_COOLDOWN) {
+  if (!force && timeSinceLastSync < SYNC_COOLDOWN) {
     if (!pendingSync) {
       pendingSync = true;
       const delay = SYNC_COOLDOWN - timeSinceLastSync;
@@ -61,23 +143,41 @@ export async function triggerCaddySync(): Promise<void> {
   console.log('[Caddy-Sync] Starting Caddy configuration sync from PostgreSQL...');
 
   try {
-    // 1. Fetch active licenses with WireGuard IPs from PostgreSQL
-    const activeLicenses = await prisma.license.findMany({
-      where: {
-        isActive: 1,
-        wireguardIp: { not: null }
-      },
-      select: {
-        licenseKey: true,
-        requestedSlug: true,
-        wireguardIp: true,
-        productId: true,
-        localPort: true,
-        customDomain: true
-      }
-    });
+    // 1. Fetch active licenses with WireGuard IPs + all custom-domain licenses for Auto-Isolir check
+    const [activeLicenses, customDomainLicenses] = await Promise.all([
+      prisma.license.findMany({
+        where: {
+          isActive: 1,
+          wireguardIp: { not: null }
+        },
+        select: {
+          licenseKey: true,
+          requestedSlug: true,
+          wireguardIp: true,
+          productId: true,
+          localPort: true,
+          customDomain: true
+        }
+      }),
+      prisma.license.findMany({
+        where: {
+          customDomain: { not: null }
+        },
+        select: {
+          id: true,
+          licenseKey: true,
+          productId: true,
+          schoolName: true,
+          status: true,
+          isActive: true,
+          expiresAt: true,
+          customDomain: true
+        }
+      })
+    ]);
 
-    console.log(`[Caddy-Sync] Loaded ${activeLicenses.length} active licenses with WireGuard IPs.`);
+    const isolatedDomains = computeIsolatedDomains(customDomainLicenses, MAIN_DOMAIN, BRAND_DOMAINS);
+    console.log(`[Caddy-Sync] Loaded ${activeLicenses.length} active licenses with WireGuard IPs, ${isolatedDomains.size} isolated custom domain(s).`);
 
     const upstreams: Array<{
       slug: string;
@@ -190,6 +290,32 @@ pos.${MAIN_DOMAIN} {
       ...BRAND_DOMAINS,
       ...BRAND_DOMAINS.map(bd => `www.${bd}`),
     ]);
+
+    // Emit ISOLIR GATEWAY routes FIRST for expired/suspended custom domains (EduHosta / Custom Domain)
+    // Menambahkan domain ke emittedDomains mencegah rute proxy upstream normal mengambil alih selama masa isolir.
+    for (const [isoDomain, meta] of isolatedDomains.entries()) {
+      if (!isoDomain || emittedDomains.has(isoDomain)) continue;
+      emittedDomains.add(isoDomain);
+      emittedDomains.add(`www.${isoDomain}`);
+
+      caddyfile += `
+# ISOLIR GATEWAY: ${isoDomain} (${meta.productId} | ${meta.licenseKey} | ${meta.reason})
+http://${isoDomain}, http://www.${isoDomain} {
+    rewrite * /api/public/isolir?domain=${isoDomain}
+    reverse_proxy 127.0.0.1:5001 {
+        header_up X-Isolir-Domain ${isoDomain}
+    }
+}
+
+https://${isoDomain}, https://www.${isoDomain} {
+    import security_headers
+    rewrite * /api/public/isolir?domain=${isoDomain}
+    reverse_proxy 127.0.0.1:5001 {
+        header_up X-Isolir-Domain ${isoDomain}
+    }
+}
+`;
+    }
 
     upstreams.forEach(up => {
       const ports = PORT_EXCEPTIONS[up.slug.toLowerCase()] || { backend: 5002, frontend: 5174 };

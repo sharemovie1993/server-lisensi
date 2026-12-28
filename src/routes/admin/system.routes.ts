@@ -6,7 +6,7 @@ import path from 'path';
 import os from 'os';
 import { prisma } from '../license/helpers';
 import { verifyAdmin } from './middleware';
-import { triggerCaddySync } from '../../services/caddy.service';
+import { triggerCaddySync, computeIsolatedDomains } from '../../services/caddy.service';
 import { getSetting } from '../../config/settings.service';
 import { checkExpirations } from '../../services/cron.service';
 import { waGateway } from '../../services/whatsapp.service';
@@ -380,11 +380,157 @@ export const registerSystemRoutes = (fastify: FastifyInstance) => {
     if (reply.sent) return;
 
     try {
-      await triggerCaddySync();
+      await triggerCaddySync(true);
       return reply.send({ success: true, message: 'Sinkronisasi konfigurasi Caddy berhasil dan Caddy telah dimuat ulang.' });
     } catch (err: any) {
       console.error('[Caddy Sync API] Manual sync failed:', err.message);
       return reply.status(500).send({ success: false, error: err.message });
+    }
+  });
+
+  // GET /api/admin/caddy/isolir-domains (List custom domains & their EduHosta Auto-Isolir status)
+  fastify.get('/api/admin/caddy/isolir-domains', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    try {
+      const dbMainDomain = await getSetting('main_domain', 'absenta.id');
+      const MAIN_DOMAIN = (process.env.MAIN_DOMAIN || dbMainDomain).toLowerCase();
+      const BRAND_DOMAINS = (process.env.BRAND_DOMAINS || 'eduhosta.id,barayateknologi.id')
+        .split(',')
+        .map(d => d.trim().toLowerCase().replace(/^www\./, ''))
+        .filter(Boolean);
+
+      const allCustomLics = await prisma.license.findMany({
+        where: { customDomain: { not: null } },
+        select: {
+          id: true,
+          licenseKey: true,
+          productId: true,
+          schoolName: true,
+          status: true,
+          isActive: true,
+          expiresAt: true,
+          customDomain: true,
+          updatedAt: true
+        },
+        orderBy: { updatedAt: 'desc' }
+      });
+
+      const isolatedMap = computeIsolatedDomains(allCustomLics, MAIN_DOMAIN, BRAND_DOMAINS);
+
+      const byDomain = new Map<string, typeof allCustomLics>();
+      for (const lic of allCustomLics) {
+        const clean = (lic.customDomain || '').trim().toLowerCase().replace(/^www\./, '');
+        if (!clean || clean === MAIN_DOMAIN || clean.endsWith(`.${MAIN_DOMAIN}`) || BRAND_DOMAINS.includes(clean)) {
+          continue;
+        }
+        if (!byDomain.has(clean)) byDomain.set(clean, []);
+        byDomain.get(clean)!.push(lic);
+      }
+
+      const items = Array.from(byDomain.entries()).map(([domain, group]) => {
+        const webLics = group.filter(l => l.productId === 'web-sekolah');
+        const primary =
+          webLics.find(l => l.status === 'suspended') ||
+          webLics.find(l => l.isActive === 1 && l.status === 'active') ||
+          webLics[0] ||
+          group.find(l => l.isActive === 1) ||
+          group[0];
+
+        const iso = isolatedMap.get(domain);
+        return {
+          domain,
+          schoolName: (primary.schoolName || 'Instansi Sekolah').split('|')[0].trim(),
+          licenseKey: primary.licenseKey,
+          productId: primary.productId,
+          status: primary.status,
+          isActive: primary.isActive === 1,
+          expiresAt: primary.expiresAt,
+          isIsolated: Boolean(iso),
+          isolirReason: iso?.reason || null,
+          hasWebSekolah: webLics.length > 0,
+          previewUrl: `/api/public/isolir?domain=${encodeURIComponent(domain)}&preview=1`
+        };
+      });
+
+      return reply.send({ success: true, data: items });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: 'Gagal memuat daftar domain isolir: ' + err.message });
+    }
+  });
+
+  // POST /api/admin/caddy/toggle-isolir (1-click manual Isolir / Buka Isolir + instant Caddy sync)
+  fastify.post('/api/admin/caddy/toggle-isolir', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    const { domain, isolate } = (request.body || {}) as { domain?: string; isolate?: boolean };
+    const cleanDomain = (domain || '').trim().toLowerCase().replace(/^www\./, '');
+    if (!cleanDomain || typeof isolate !== 'boolean') {
+      return reply.status(400).send({ success: false, message: 'Parameter domain dan isolate (boolean) wajib diisi.' });
+    }
+
+    try {
+      const matching = await prisma.license.findMany({
+        where: {
+          OR: [
+            { customDomain: { equals: cleanDomain, mode: 'insensitive' } },
+            { customDomain: { equals: `www.${cleanDomain}`, mode: 'insensitive' } }
+          ]
+        },
+        orderBy: { updatedAt: 'desc' }
+      });
+
+      if (matching.length === 0) {
+        return reply.status(404).send({ success: false, message: `Tidak ada lisensi yang terhubung dengan domain ${cleanDomain}.` });
+      }
+
+      // Prioritaskan lisensi web-sekolah (EduHosta) agar Easy Tunnel utama Absenta (*.absenta.id) tidak ikut mati
+      const webLics = matching.filter(l => l.productId === 'web-sekolah');
+      const targets = webLics.length > 0 ? webLics : matching;
+
+      if (isolate) {
+        // Isolir: tandai lisensi aktif/expired pada domain ini menjadi suspended
+        const idsToSuspend = targets
+          .filter(l => l.status !== 'pending')
+          .map(l => l.id);
+        const finalIds = idsToSuspend.length > 0 ? idsToSuspend : [targets[0].id];
+
+        await prisma.license.updateMany({
+          where: { id: { in: finalIds } },
+          data: { status: 'suspended', isActive: 0 }
+        });
+      } else {
+        // Buka Isolir: aktifkan kembali lisensi yang sebelumnya di-suspend/expired
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const toRestore = targets.filter(l => l.status === 'suspended' || l.status === 'expired');
+        const finalTargets = toRestore.length > 0 ? toRestore : [targets[0]];
+
+        for (const lic of finalTargets) {
+          const isStillValidDate = !lic.expiresAt || String(lic.expiresAt).slice(0, 10) >= todayStr;
+          // Jika tanggal kadaluwarsa sudah lewat, perpanjang otomatis +7 hari masa tenggang agar bisa langsung terbuka
+          const nextExpires = isStillValidDate
+            ? lic.expiresAt
+            : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+          await prisma.license.update({
+            where: { id: lic.id },
+            data: { status: 'active', isActive: 1, expiresAt: nextExpires }
+          });
+        }
+      }
+
+      await triggerCaddySync(true);
+
+      return reply.send({
+        success: true,
+        message: isolate
+          ? `Domain ${cleanDomain} berhasil DIISOLIR dan Caddy Gateway telah diperbarui.`
+          : `Isolir domain ${cleanDomain} berhasil DIBUKA dan website aktif kembali.`
+      });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: 'Gagal mengubah status isolir: ' + err.message });
     }
   });
 

@@ -1,11 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import apiClient from '../api/apiClient';
-import { Server, RefreshCw, CheckCircle, XCircle, Code, Lock, Unlock, ExternalLink, Folder } from 'lucide-react';
+import { Server, RefreshCw, CheckCircle, XCircle, Code, Lock, Unlock, ExternalLink, Folder, ShieldAlert, ShieldCheck, Eye } from 'lucide-react';
 
 interface CaddyRoute {
   domain: string;
   type: string;
   target: string;
+}
+
+interface IsolirDomainItem {
+  domain: string;
+  schoolName: string;
+  licenseKey: string;
+  productId: string;
+  status: string;
+  isActive: boolean;
+  expiresAt: string;
+  isIsolated: boolean;
+  isolirReason: 'suspended' | 'expired' | null;
+  hasWebSekolah: boolean;
+  previewUrl: string;
 }
 
 function parseCaddyfile(caddyfileText: string): CaddyRoute[] {
@@ -18,6 +32,8 @@ function parseCaddyfile(caddyfileText: string): CaddyRoute[] {
     const line = lines[i].trim();
     if (line.startsWith('# Tenant:')) {
       currentTenant = line.replace('# Tenant:', '').trim();
+    } else if (line.startsWith('# ISOLIR GATEWAY:')) {
+      currentTenant = `ISOLIR (${line.replace('# ISOLIR GATEWAY:', '').trim()})`;
     }
     
     // Check if line defines a site block (ends with {)
@@ -59,7 +75,9 @@ function parseCaddyfile(caddyfileText: string): CaddyRoute[] {
       }
       
       domains.forEach(domain => {
-        const type = currentTenant ? `Tenant (${currentTenant})` : 'Global Platform';
+        const type = currentTenant
+          ? (currentTenant.startsWith('ISOLIR') ? currentTenant : `Tenant (${currentTenant})`)
+          : 'Global Platform';
         routes.push({
           domain,
           type,
@@ -74,16 +92,24 @@ function parseCaddyfile(caddyfileText: string): CaddyRoute[] {
 export default function CaddyGateway() {
   const [status, setStatus] = useState<'online' | 'offline' | 'unknown'>('unknown');
   const [caddyfile, setCaddyfile] = useState<string>('');
+  const [isolirDomains, setIsolirDomains] = useState<IsolirDomainItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [togglingDomain, setTogglingDomain] = useState<string | null>(null);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await apiClient.get('/api/admin/caddy/status');
-      if (res.data?.success) {
-        setStatus(res.data.status);
-        setCaddyfile(res.data.caddyfile || '');
+      const [statusRes, isolirRes] = await Promise.all([
+        apiClient.get('/api/admin/caddy/status'),
+        apiClient.get('/api/admin/caddy/isolir-domains').catch(() => ({ data: { success: false, data: [] } }))
+      ]);
+      if (statusRes.data?.success) {
+        setStatus(statusRes.data.status);
+        setCaddyfile(statusRes.data.caddyfile || '');
+      }
+      if (isolirRes.data?.success) {
+        setIsolirDomains(isolirRes.data.data || []);
       }
     } catch (e) {
       console.error('Failed to load Caddy status', e);
@@ -107,6 +133,28 @@ export default function CaddyGateway() {
       alert('Gagal menyinkronkan Caddy.');
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const handleToggleIsolir = async (item: IsolirDomainItem) => {
+    const nextIsolate = !item.isIsolated;
+    const actionText = nextIsolate
+      ? `ISOLIR domain ${item.domain}?\n\nPengunjung website ${item.domain} akan langsung diarahkan ke halaman Isolir EduHosta (data website tetap aman, dan portal *.absenta.id tidak terganggu).`
+      : `BUKA ISOLIR domain ${item.domain}?\n\nWebsite sekolah ${item.domain} akan langsung aktif kembali.`;
+    if (!confirm(actionText)) return;
+
+    setTogglingDomain(item.domain);
+    try {
+      const res = await apiClient.post('/api/admin/caddy/toggle-isolir', {
+        domain: item.domain,
+        isolate: nextIsolate
+      });
+      alert(res.data?.message || 'Status isolir berhasil diperbarui.');
+      await loadData();
+    } catch (e: any) {
+      alert('Gagal mengubah status isolir: ' + (e.response?.data?.message || e.message));
+    } finally {
+      setTogglingDomain(null);
     }
   };
 
@@ -178,6 +226,116 @@ export default function CaddyGateway() {
         </div>
       </div>
 
+      {/* KONTROL AUTO-ISOLIR DOMAIN (EDUHOSTA / CUSTOM DOMAIN) */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-white text-lg font-bold flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-amber-400" />
+              Kontrol Auto-Isolir Domain (EduHosta & Custom Domain)
+            </h3>
+            <p className="text-slate-400 text-xs mt-0.5">
+              Domain otomatis diisolir oleh Caddy Gateway saat masa aktif berakhir dan langsung terbuka otomatis setelah perpanjangan lunas. Anda juga dapat menguji isolir secara manual di sini.
+            </p>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-slate-850 bg-slate-950 text-slate-400 text-xs font-semibold uppercase">
+                <th className="px-5 py-3.5">Domain & Sekolah</th>
+                <th className="px-5 py-3.5">Kode Layanan</th>
+                <th className="px-5 py-3.5">Masa Aktif</th>
+                <th className="px-5 py-3.5">Status Gateway</th>
+                <th className="px-5 py-3.5 text-right">Aksi Isolir</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-850 text-slate-300">
+              {isolirDomains.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-5 py-6 text-center text-slate-500">
+                    Belum ada custom domain / layanan Web Sekolah terdaftar.
+                  </td>
+                </tr>
+              ) : (
+                isolirDomains.map((item) => {
+                  const isBusy = togglingDomain === item.domain;
+                  return (
+                    <tr key={item.domain} className="hover:bg-slate-850/30 transition">
+                      <td className="px-5 py-3.5">
+                        <a
+                          href={`https://${item.domain}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-bold text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1.5"
+                        >
+                          <span>{item.domain}</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                        <div className="text-xs text-slate-400 mt-0.5">{item.schoolName}</div>
+                      </td>
+                      <td className="px-5 py-3.5 font-mono text-xs">
+                        <span className="text-amber-400 font-semibold">{item.licenseKey}</span>
+                        <div className="text-[10px] uppercase text-slate-500 mt-0.5">{item.productId}</div>
+                      </td>
+                      <td className="px-5 py-3.5 font-mono text-xs text-slate-300">
+                        {item.expiresAt ? String(item.expiresAt).slice(0, 10) : '-'}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        {item.isIsolated ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-red-500/10 text-red-400 border border-red-500/25">
+                            <ShieldAlert className="w-3.5 h-3.5" />
+                            DIISOLIR ({item.isolirReason === 'suspended' ? 'Ditangguhkan' : 'Kedaluwarsa'})
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            AKTIF (NORMAL)
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <a
+                            href={item.previewUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 inline-flex items-center gap-1.5 transition"
+                            title="Pratinjau halaman isolir EduHosta tanpa mengubah status live"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Preview</span>
+                          </a>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleToggleIsolir(item)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-50 ${
+                              item.isIsolated
+                                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                                : 'bg-red-600/90 hover:bg-red-500 text-white'
+                            }`}
+                          >
+                            {isBusy ? (
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            ) : item.isIsolated ? (
+                              <Unlock className="w-3.5 h-3.5" />
+                            ) : (
+                              <Lock className="w-3.5 h-3.5" />
+                            )}
+                            <span>{item.isIsolated ? 'Buka Isolir' : 'Isolir'}</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       {/* RUTE TABLE */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4">
         <h3 className="text-white text-lg font-bold flex items-center gap-2">
@@ -203,6 +361,7 @@ export default function CaddyGateway() {
                 </tr>
               ) : (
                 routes.map((r, idx) => {
+                  const isIsolir = r.type.startsWith('ISOLIR');
                   const isTenant = r.type.startsWith('Tenant');
                   const isSSLAuto = r.domain !== 'api.absenta.id' && r.domain !== 'absenta.id' && !r.domain.includes('localhost');
                   return (
@@ -220,9 +379,11 @@ export default function CaddyGateway() {
                       </td>
                       <td className="px-6 py-4">
                         <span className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase border ${
-                          isTenant 
-                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
-                            : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                          isIsolir
+                            ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                            : isTenant 
+                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
+                              : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
                         }`}>
                           {r.type}
                         </span>
