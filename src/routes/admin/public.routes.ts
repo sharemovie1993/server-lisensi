@@ -18,11 +18,13 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
     const dbMainDomain = await getSetting('main_domain', 'absenta.id');
     const MAIN_DOMAIN = (process.env.MAIN_DOMAIN || dbMainDomain).toLowerCase();
 
-    // 1. Allow main domain, its platform subdomains, and EduHosta brand domain
+    // 1. Allow main domain, its platform subdomains (including permanent demo), and EduHosta brand domain
     if (
       cleanDomain === MAIN_DOMAIN ||
       cleanDomain === `www.${MAIN_DOMAIN}` ||
       cleanDomain === `api.${MAIN_DOMAIN}` ||
+      cleanDomain === `portal.${MAIN_DOMAIN}` ||
+      cleanDomain === `demo.${MAIN_DOMAIN}` ||
       cleanDomain === 'eduhosta.id' ||
       cleanDomain === 'www.eduhosta.id'
     ) {

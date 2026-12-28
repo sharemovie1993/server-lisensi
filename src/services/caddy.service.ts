@@ -268,6 +268,20 @@ app.${MAIN_DOMAIN} {
     reverse_proxy 10.0.0.25:5174
 }
 
+# Permanent Official Demo Portal (Selalu aktif tanpa perlu langganan Easy Tunnel)
+demo.${MAIN_DOMAIN} {
+    ${wildcardTlsDirective}
+    import security_headers
+    reverse_proxy * http://${process.env.DEMO_UPSTREAM || '10.0.2.2:80'} {
+        header_up Host demo.${MAIN_DOMAIN}
+        header_up X-Access-Gateway "easy-tunnel"
+        transport http {
+            keepalive 120s
+            keepalive_idle_conns 500
+        }
+    }
+}
+
 # Central POS System
 pos.${MAIN_DOMAIN} {
     reverse_proxy 10.0.0.3:3002
@@ -286,6 +300,7 @@ pos.${MAIN_DOMAIN} {
       `api.${MAIN_DOMAIN.toLowerCase()}`,
       `portal.${MAIN_DOMAIN.toLowerCase()}`,
       `app.${MAIN_DOMAIN.toLowerCase()}`,
+      `demo.${MAIN_DOMAIN.toLowerCase()}`,
       `pos.${MAIN_DOMAIN.toLowerCase()}`,
       ...BRAND_DOMAINS,
       ...BRAND_DOMAINS.map(bd => `www.${bd}`),

@@ -275,6 +275,15 @@ supabaselocal.${MAIN_DOMAIN} {
     reverse_proxy 10.0.0.2:8000
 }
 
+# Permanent Official Demo Portal (Selalu aktif tanpa perlu langganan Easy Tunnel)
+demo.${MAIN_DOMAIN} {${(!DISABLE_HTTPS) ? `\n    tls /var/lib/caddy/.local/share/caddy/certificates/acme-v02.api.letsencrypt.org-directory/wildcard_.${MAIN_DOMAIN}/wildcard_.${MAIN_DOMAIN}.crt /var/lib/caddy/.local/share/caddy/certificates/acme-v02.api.letsencrypt.org-directory/wildcard_.${MAIN_DOMAIN}/wildcard_.${MAIN_DOMAIN}.key` : ''}
+    import security_headers
+    reverse_proxy * http://${process.env.DEMO_UPSTREAM || '10.0.2.2:80'} {
+        header_up Host demo.${MAIN_DOMAIN}
+        header_up X-Access-Gateway "easy-tunnel"
+    }
+}
+
 # Central POS System
 pos.${MAIN_DOMAIN} {
     reverse_proxy 10.0.0.3:3002
@@ -294,6 +303,7 @@ pos.${MAIN_DOMAIN} {
       MAIN_DOMAIN.toLowerCase(),
       `www.${MAIN_DOMAIN.toLowerCase()}`,
       `api.${MAIN_DOMAIN.toLowerCase()}`,
+      `demo.${MAIN_DOMAIN.toLowerCase()}`,
       `supabaselocal.${MAIN_DOMAIN.toLowerCase()}`,
       `pos.${MAIN_DOMAIN.toLowerCase()}`,
       ...BRAND_DOMAINS,
