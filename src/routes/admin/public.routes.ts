@@ -70,7 +70,7 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
     return reply.status(404).send('Domain not found or inactive');
   });
 
-  // GET /api/public/isolir (Branded EduHosta / Absenta Auto-Isolir Gateway Page)
+  // GET /api/public/isolir (Industry-Standard Privacy-Safe EduHosta / Absenta Auto-Isolir Page)
   fastify.get('/api/public/isolir', async (request: FastifyRequest, reply: FastifyReply) => {
     const query = (request.query || {}) as { domain?: string; preview?: string };
     const rawHost = String(
@@ -93,21 +93,8 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 
-    const formatDateId = (raw?: string | null): string => {
-      if (!raw) return '-';
-      const parsed = new Date(raw.includes('T') ? raw : `${raw.slice(0, 10)}T00:00:00Z`);
-      if (isNaN(parsed.getTime())) return raw;
-      return parsed.toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'Asia/Jakarta'
-      });
-    };
-
-    const todayStr = new Date().toISOString().slice(0, 10);
-    let matchedLic: any = null;
-
+    // Only look up minimal productId for brand theming — NEVER expose license keys, invoices, plans, or contract dates publicly
+    let productId: string | null = null;
     if (rawHost) {
       try {
         const candidates = await prisma.license.findMany({
@@ -117,81 +104,34 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
               { customDomain: { equals: `www.${rawHost}`, mode: 'insensitive' } }
             ]
           },
-          include: {
-            product: true,
-            plan: true,
-            invoices: {
-              where: { status: 'unpaid' },
-              orderBy: { createdAt: 'desc' },
-              take: 1
-            }
-          },
-          orderBy: { updatedAt: 'desc' }
+          select: { productId: true, status: true, isActive: true },
+          orderBy: { updatedAt: 'desc' },
+          take: 5
         });
-
-        // Prioritize web-sekolah (EduHosta): suspended -> expired -> active paid -> fallback (ignore stale pending drafts when paid exists)
-        const webLics = candidates.filter((c) => c.productId === 'web-sekolah');
-        matchedLic =
-          webLics.find((c) => c.status === 'suspended') ||
-          webLics.find((c) => c.status === 'expired' || (c.isActive === 1 && c.expiresAt && c.expiresAt.slice(0, 10) < todayStr)) ||
-          webLics.find((c) => c.isActive === 1 && c.status === 'active') ||
-          webLics[0] ||
-          candidates.find((c) => c.status === 'suspended') ||
-          candidates.find((c) => c.status === 'expired') ||
-          candidates.find((c) => c.isActive === 1) ||
-          candidates[0] ||
-          null;
+        const webLic = candidates.find((c) => c.productId === 'web-sekolah');
+        productId = webLic?.productId || candidates[0]?.productId || null;
       } catch (e) {
         console.error('[Isolir Page] DB lookup error:', e);
       }
     }
 
-    const isAbsenta = matchedLic?.productId === 'cakola' || rawHost.endsWith('.absenta.id');
+    const isAbsenta = productId === 'cakola' || rawHost.endsWith('.absenta.id');
     const brandName = isAbsenta ? 'Absenta Cloud' : 'EduHosta';
-    const brandDomain = isAbsenta ? 'absenta.id' : 'eduhosta.id';
     const supportEmail = isAbsenta ? 'billing@absenta.id' : 'billing@eduhosta.id';
     const portalBaseUrl = isAbsenta ? 'https://portal.absenta.id' : 'https://eduhosta.id/portal';
+    const displayDomain = rawHost || 'situs ini';
 
-    const schoolName = matchedLic?.schoolName
-      ? String(matchedLic.schoolName).split('|')[0].trim()
-      : 'Instansi Sekolah';
-    const displayDomain = rawHost || matchedLic?.customDomain || '-';
-    const licenseKey = matchedLic?.licenseKey || '-';
-    const planName = matchedLic?.plan?.name || (isAbsenta ? 'Layanan Platform Absenta' : 'Paket Web Hosting Sekolah');
-    const expiresAtFormatted = formatDateId(matchedLic?.expiresAt);
-    const unpaidInvoice = matchedLic?.invoices?.[0] || null;
-
-    const isSuspended = matchedLic?.status === 'suspended';
-    const isExpired =
-      matchedLic?.status === 'expired' ||
-      Boolean(matchedLic?.expiresAt && String(matchedLic.expiresAt).slice(0, 10) < todayStr);
-
-    const statusBadge = isSuspended
-      ? 'Layanan Ditangguhkan'
-      : isExpired
-        ? 'Masa Aktif Berakhir'
-        : 'Layanan Diisolir Sementara';
-
-    const headline = isSuspended
-      ? 'Website Sekolah Sedang Ditangguhkan Sementara'
-      : 'Masa Aktif Layanan Website Sekolah Telah Berakhir';
-
-    const description = isSuspended
-      ? `Akses publik ke <strong>${escapeHtml(displayDomain)}</strong> saat ini dibatasi sementara oleh sistem gateway ${escapeHtml(brandName)}. Silakan hubungi administrator atau selesaikan administrasi layanan melalui Client Area.`
-      : `Masa berlaku layanan hosting untuk <strong>${escapeHtml(displayDomain)}</strong> telah berakhir. Silakan lakukan perpanjangan layanan melalui Client Area ${escapeHtml(brandName)} agar website sekolah dapat aktif kembali secara otomatis.`;
-
-    const primaryCtaUrl = unpaidInvoice
-      ? `https://${brandDomain}/pay/${encodeURIComponent(unpaidInvoice.invoiceNumber)}`
-      : portalBaseUrl;
-    const primaryCtaLabel = unpaidInvoice
-      ? `Bayar Tagihan (${unpaidInvoice.invoiceNumber})`
-      : `Perpanjang Layanan di ${brandName}`;
+    // Non-sensitive deterministic reference code (zero PII / zero license key)
+    let refHash = 0;
+    for (let i = 0; i < displayDomain.length; i++) {
+      refHash = ((refHash << 5) - refHash + displayDomain.charCodeAt(i)) | 0;
+    }
+    const refCode = `GW-503-${Math.abs(refHash).toString(16).toUpperCase().padStart(6, '0').slice(0, 6)}`;
 
     const accentColor = isAbsenta ? '#4f46e5' : '#059669';
     const accentHover = isAbsenta ? '#4338ca' : '#047857';
     const accentSoftBg = isAbsenta ? '#eef2ff' : '#ecfdf5';
     const accentSoftBorder = isAbsenta ? '#c7d2fe' : '#a7f3d0';
-    const accentSoftText = isAbsenta ? '#3730a3' : '#065f46';
 
     const html = `<!DOCTYPE html>
 <html lang="id">
@@ -199,7 +139,7 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>${escapeHtml(statusBadge)} — ${escapeHtml(displayDomain)} | ${escapeHtml(brandName)}</title>
+  <title>Situs Tidak Tersedia Sementara — ${escapeHtml(displayDomain)}</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -212,15 +152,15 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
       align-items: center;
       justify-content: center;
       padding: 24px 16px;
-      line-height: 1.55;
+      line-height: 1.6;
     }
     .card {
       width: 100%;
-      max-width: 620px;
+      max-width: 560px;
       background: #ffffff;
       border: 1px solid #e2e8f0;
       border-radius: 20px;
-      box-shadow: 0 20px 45px -20px rgba(15, 23, 42, 0.14);
+      box-shadow: 0 20px 45px -20px rgba(15, 23, 42, 0.12);
       overflow: hidden;
     }
     .top-bar {
@@ -228,7 +168,7 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 18px 24px;
+      padding: 16px 24px;
       background: #f8fafc;
       border-bottom: 1px solid #e2e8f0;
     }
@@ -237,14 +177,14 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
       align-items: center;
       gap: 10px;
       font-weight: 800;
-      font-size: 16px;
+      font-size: 15px;
       color: ${accentColor};
       letter-spacing: -0.01em;
     }
     .brand-icon {
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
       background: ${accentSoftBg};
       border: 1px solid ${accentSoftBorder};
       display: flex;
@@ -256,127 +196,105 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 5px 12px;
+      padding: 4px 11px;
       border-radius: 999px;
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
-      background: #fef2f2;
-      color: #b91c1c;
-      border: 1px solid #fecaca;
+      background: #fffbeb;
+      color: #b45309;
+      border: 1px solid #fde68a;
     }
     .pill-dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: #ef4444;
+      background: #f59e0b;
     }
     .body {
       padding: 28px 24px 24px;
     }
     .hero-icon {
-      width: 56px;
-      height: 56px;
-      border-radius: 16px;
-      background: #fff7ed;
-      border: 1px solid #fed7aa;
-      color: #c2410c;
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      color: #475569;
       display: flex;
       align-items: center;
       justify-content: center;
       margin-bottom: 16px;
     }
     h1 {
-      font-size: 22px;
+      font-size: 21px;
       font-weight: 800;
       color: #0f172a;
       letter-spacing: -0.02em;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
     .desc {
       font-size: 14.5px;
       color: #475569;
-      margin-bottom: 22px;
+      margin-bottom: 20px;
     }
-    .info-grid {
+    .meta-strip {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
       background: #f8fafc;
       border: 1px solid #e2e8f0;
-      border-radius: 14px;
-      padding: 16px;
-      margin-bottom: 18px;
+      border-radius: 12px;
+      padding: 13px 16px;
+      margin-bottom: 20px;
     }
-    .info-item {
-      min-width: 0;
-    }
-    .info-label {
-      font-size: 11px;
+    .meta-label {
+      font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.05em;
       color: #64748b;
-      margin-bottom: 3px;
+      margin-bottom: 2px;
     }
-    .info-value {
-      font-size: 13.5px;
+    .meta-value {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
       font-weight: 700;
       color: #0f172a;
       word-break: break-word;
     }
-    .info-value.mono {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 13px;
+    .admin-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 16px;
     }
-    .safe-banner {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: ${accentSoftBg};
-      border: 1px solid ${accentSoftBorder};
-      color: ${accentSoftText};
+    .admin-title {
       font-size: 13px;
-      margin-bottom: 22px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 4px;
     }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
+    .admin-desc {
+      font-size: 13px;
+      color: #64748b;
+      margin-bottom: 14px;
     }
     .btn-primary {
-      flex: 1 1 220px;
+      width: 100%;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 13px 18px;
-      border-radius: 12px;
+      padding: 12px 18px;
+      border-radius: 11px;
       background: ${accentColor};
       color: #ffffff;
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 700;
       text-decoration: none;
       transition: background 0.15s ease;
     }
     .btn-primary:hover { background: ${accentHover}; }
-    .btn-secondary {
-      flex: 0 1 auto;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 13px 16px;
-      border-radius: 12px;
-      background: #ffffff;
-      color: #334155;
-      border: 1px solid #cbd5e1;
-      font-size: 13.5px;
-      font-weight: 600;
-      text-decoration: none;
-    }
-    .btn-secondary:hover { background: #f8fafc; }
     .footer {
       padding: 14px 24px;
       background: #f8fafc;
@@ -391,7 +309,7 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
     }
     .footer a { color: ${accentColor}; text-decoration: none; font-weight: 600; }
     @media (max-width: 520px) {
-      .info-grid { grid-template-columns: 1fr; }
+      .meta-strip { grid-template-columns: 1fr; }
       .top-bar { flex-direction: column; align-items: flex-start; }
       h1 { font-size: 19px; }
     }
@@ -402,57 +320,41 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
     <header class="top-bar">
       <div class="brand">
         <div class="brand-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         </div>
-        <span>${escapeHtml(brandName)} Gateway</span>
+        <span>${escapeHtml(brandName)}</span>
       </div>
-      <span class="pill"><span class="pill-dot"></span>${escapeHtml(statusBadge)}</span>
+      <span class="pill"><span class="pill-dot"></span>HTTP 503 &bull; Pemeliharaan Layanan</span>
     </header>
 
     <section class="body">
       <div class="hero-icon">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
       </div>
-      <h1>${escapeHtml(headline)}</h1>
-      <p class="desc">${description}</p>
+      <h1>Situs Sedang Tidak Tersedia Sementara</h1>
+      <p class="desc">Halaman untuk <strong>${escapeHtml(displayDomain)}</strong> saat ini belum dapat diakses karena sedang dalam penyesuaian atau pemeliharaan layanan. Silakan coba kembali beberapa saat lagi.</p>
 
-      <div class="info-grid">
-        <div class="info-item">
-          <div class="info-label">Instansi Sekolah</div>
-          <div class="info-value">${escapeHtml(schoolName)}</div>
+      <div class="meta-strip">
+        <div>
+          <div class="meta-label">Domain</div>
+          <div class="meta-value">${escapeHtml(displayDomain)}</div>
         </div>
-        <div class="info-item">
-          <div class="info-label">Domain Website</div>
-          <div class="info-value mono">${escapeHtml(displayDomain)}</div>
-        </div>
-        <div class="info-item">
-          <div class="info-label">Kode Layanan</div>
-          <div class="info-value mono">${escapeHtml(licenseKey)}</div>
-        </div>
-        <div class="info-item">
-          <div class="info-label">Masa Aktif Hingga</div>
-          <div class="info-value">${escapeHtml(expiresAtFormatted)}</div>
-        </div>
-        <div class="info-item" style="grid-column: 1 / -1;">
-          <div class="info-label">Paket Layanan</div>
-          <div class="info-value">${escapeHtml(planName)}</div>
+        <div>
+          <div class="meta-label">Kode Referensi</div>
+          <div class="meta-value">${escapeHtml(refCode)}</div>
         </div>
       </div>
 
-      <div class="safe-banner">
-        <svg width="18" height="18" style="flex-shrink:0;margin-top:2px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-        <div><strong>Data Website Anda Aman:</strong> Seluruh berkas, artikel, database, dan konfigurasi website sekolah tetap tersimpan utuh di server. Begitu perpanjangan selesai diverifikasi, halaman isolir ini akan terbuka secara otomatis dalam hitungan detik.</div>
-      </div>
-
-      <div class="actions">
-        <a class="btn-primary" href="${escapeHtml(primaryCtaUrl)}">${escapeHtml(primaryCtaLabel)} &rarr;</a>
-        ${unpaidInvoice ? `<a class="btn-secondary" href="${escapeHtml(portalBaseUrl)}">Buka Client Area</a>` : ''}
+      <div class="admin-box">
+        <div class="admin-title">Apakah Anda Administrator / Operator Situs Ini?</div>
+        <p class="admin-desc">Masuk ke Client Area untuk memeriksa status layanan atau menyelesaikan administrasi akun. Seluruh data dan berkas situs Anda tetap tersimpan dengan aman.</p>
+        <a class="btn-primary" href="${escapeHtml(portalBaseUrl)}">Masuk ke Client Area ${escapeHtml(brandName)} &rarr;</a>
       </div>
     </section>
 
     <footer class="footer">
-      <span>Dikelola oleh <strong>${escapeHtml(brandName)}</strong></span>
-      <span>Butuh bantuan? <a href="mailto:${escapeHtml(supportEmail)}">${escapeHtml(supportEmail)}</a></span>
+      <span>Infrastruktur dikelola oleh <strong>${escapeHtml(brandName)}</strong></span>
+      <span>Bantuan: <a href="mailto:${escapeHtml(supportEmail)}">${escapeHtml(supportEmail)}</a></span>
     </footer>
   </main>
 </body>
