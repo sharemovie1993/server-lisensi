@@ -129,14 +129,16 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
           orderBy: { updatedAt: 'desc' }
         });
 
-        // Prioritize web-sekolah (EduHosta), especially suspended/expired ones
+        // Prioritize web-sekolah (EduHosta): suspended -> expired -> active paid -> fallback (ignore stale pending drafts when paid exists)
         const webLics = candidates.filter((c) => c.productId === 'web-sekolah');
         matchedLic =
           webLics.find((c) => c.status === 'suspended') ||
-          webLics.find((c) => c.status === 'expired' || (c.expiresAt && c.expiresAt.slice(0, 10) < todayStr)) ||
+          webLics.find((c) => c.status === 'expired' || (c.isActive === 1 && c.expiresAt && c.expiresAt.slice(0, 10) < todayStr)) ||
+          webLics.find((c) => c.isActive === 1 && c.status === 'active') ||
           webLics[0] ||
           candidates.find((c) => c.status === 'suspended') ||
           candidates.find((c) => c.status === 'expired') ||
+          candidates.find((c) => c.isActive === 1) ||
           candidates[0] ||
           null;
       } catch (e) {
