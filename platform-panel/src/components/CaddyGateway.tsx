@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import apiClient from '../api/apiClient';
-import { Server, RefreshCw, CheckCircle, XCircle, Code, Lock, Unlock, ExternalLink, Folder, ShieldAlert, ShieldCheck, Eye } from 'lucide-react';
+import { Server, RefreshCw, CheckCircle, XCircle, Code, Lock, Unlock, ExternalLink, Folder, ShieldAlert, ShieldCheck, Eye, Globe } from 'lucide-react';
 
 interface CaddyRoute {
   domain: string;
@@ -96,6 +96,24 @@ export default function CaddyGateway() {
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [togglingDomain, setTogglingDomain] = useState<string | null>(null);
+  const [registrarBusyKey, setRegistrarBusyKey] = useState<string | null>(null);
+
+  const handleRegistrarAction = async (domain: string, action: 'check' | 'register' | 'renew') => {
+    if (action !== 'check') {
+      const label = action === 'register' ? 'DAFTARKAN' : 'PERPANJANG (+1 Thn)';
+      if (!confirm(`${label} domain ${domain} melalui Registrar API yang aktif di Pengaturan Sistem?`)) return;
+    }
+    const key = `${domain}:${action}`;
+    setRegistrarBusyKey(key);
+    try {
+      const res = await apiClient.post('/api/admin/caddy/registrar-action', { domain, action });
+      alert(res.data?.message || 'Aksi registrar selesai.');
+    } catch (e: any) {
+      alert(e.response?.data?.message || 'Gagal menjalankan aksi registrar.');
+    } finally {
+      setRegistrarBusyKey(null);
+    }
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -295,7 +313,35 @@ export default function CaddyGateway() {
                         )}
                       </td>
                       <td className="px-5 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-2">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={registrarBusyKey === `${item.domain}:check`}
+                            onClick={() => handleRegistrarAction(item.domain, 'check')}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 inline-flex items-center gap-1 transition disabled:opacity-50"
+                            title="Cek status real-time domain via PANDI RDAP / Registrar API"
+                          >
+                            {registrarBusyKey === `${item.domain}:check` ? (
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Globe className="w-3.5 h-3.5" />
+                            )}
+                            <span>RDAP</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={registrarBusyKey === `${item.domain}:renew`}
+                            onClick={() => handleRegistrarAction(item.domain, 'renew')}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 inline-flex items-center gap-1 transition disabled:opacity-50"
+                            title="Perpanjang domain via Registrar API (atau instruksi manual di Mode Hemat)"
+                          >
+                            {registrarBusyKey === `${item.domain}:renew` ? (
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <RefreshCw className="w-3.5 h-3.5" />
+                            )}
+                            <span>Renew API</span>
+                          </button>
                           <a
                             href={item.previewUrl}
                             target="_blank"

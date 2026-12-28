@@ -3,6 +3,7 @@ import { prisma } from '../license/helpers';
 import { verifyAdmin } from './middleware';
 import { sendResendEmail } from '../../services/email.service';
 import { domainRegistrarService } from '../../services/domain-registrar.service';
+import { triggerCaddySync } from '../../services/caddy.service';
 
 export const registerSettingsRoutes = (fastify: FastifyInstance) => {
   // GET /api/admin/settings (Get system settings)
@@ -62,6 +63,9 @@ export const registerSettingsRoutes = (fastify: FastifyInstance) => {
       }
 
       domainRegistrarService.clearConfigCache();
+      if (body.demo_upstream !== undefined || body.brand_domains !== undefined) {
+        triggerCaddySync(true).catch(() => {});
+      }
       return reply.send({ success: true, message: 'Pengaturan sistem berhasil diperbarui!' });
     } catch (err: any) {
       return reply.status(500).send({ success: false, message: 'Gagal memperbarui pengaturan sistem.' });

@@ -5,10 +5,6 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 const MAIN_DOMAIN = process.env.MAIN_DOMAIN || 'absenta.id';
-const BRAND_DOMAINS = (process.env.BRAND_DOMAINS || 'eduhosta.id,barayateknologi.id')
-  .split(',')
-  .map(d => d.trim().toLowerCase().replace(/^www\./, ''))
-  .filter(Boolean);
 const isLinux = process.platform === 'linux';
 const caddyfilePath = isLinux ? '/etc/caddy/Caddyfile' : path.join(__dirname, '../../Caddyfile.generated');
 const caddySslBase = process.env.CADDY_SSL_BASE || '/var/lib/caddy/.local/share/caddy/certificates/acme-v02.api.letsencrypt.org-directory';
@@ -143,8 +139,8 @@ export async function triggerCaddySync(force = false): Promise<void> {
   console.log('[Caddy-Sync] Starting Caddy configuration sync from PostgreSQL...');
 
   try {
-    // 1. Fetch active licenses with WireGuard IPs + all custom-domain licenses for Auto-Isolir check
-    const [activeLicenses, customDomainLicenses] = await Promise.all([
+    // 1. Fetch active licenses with WireGuard IPs + all custom-domain licenses + GUI gateway settings
+    const [activeLicenses, customDomainLicenses, gatewaySettings] = await Promise.all([
       prisma.license.findMany({
         where: {
           isActive: 1,
@@ -173,10 +169,20 @@ export async function triggerCaddySync(force = false): Promise<void> {
           expiresAt: true,
           customDomain: true
         }
-      })
+      }),
+      prisma.systemSetting.findMany({
+        where: { key: { in: ['demo_upstream', 'brand_domains'] } }
+      }).catch(() => [])
     ]);
 
-    const isolatedDomains = computeIsolatedDomains(customDomainLicenses, MAIN_DOMAIN, BRAND_DOMAINS);
+    const settingMap = new Map(gatewaySettings.map(s => [s.key, s.value]));
+    const effectiveDemoUpstream = (settingMap.get('demo_upstream') || process.env.DEMO_UPSTREAM || '10.0.2.2:80').trim();
+    const effectiveBrandDomains = (settingMap.get('brand_domains') || process.env.BRAND_DOMAINS || 'eduhosta.id,barayateknologi.id')
+      .split(',')
+      .map(d => d.trim().toLowerCase().replace(/^www\./, ''))
+      .filter(Boolean);
+
+    const isolatedDomains = computeIsolatedDomains(customDomainLicenses, MAIN_DOMAIN, effectiveBrandDomains);
     console.log(`[Caddy-Sync] Loaded ${activeLicenses.length} active licenses with WireGuard IPs, ${isolatedDomains.size} isolated custom domain(s).`);
 
     const upstreams: Array<{
@@ -260,7 +266,7 @@ portal.${MAIN_DOMAIN} {
 }
 
 # Multi-Brand White-Label Client Portals (EduHosta, Baraya Teknologi, etc.)
-${BRAND_DOMAINS.map(bd => `${bd}, www.${bd} {\n    import security_headers\n    reverse_proxy 127.0.0.1:5001\n}`).join('\n\n')}
+${effectiveBrandDomains.map(bd => `${bd}, www.${bd} {\n    import security_headers\n    reverse_proxy 127.0.0.1:5001\n}`).join('\n\n')}
 
 # Central SaaS App Onboarding & Portal Gateway (Registrasi & RAB Calculator via WireGuard Tunnel)
 app.${MAIN_DOMAIN} {
@@ -272,7 +278,7 @@ app.${MAIN_DOMAIN} {
 demo.${MAIN_DOMAIN} {
     ${wildcardTlsDirective}
     import security_headers
-    reverse_proxy * http://${process.env.DEMO_UPSTREAM || '10.0.2.2:80'} {
+    reverse_proxy * http://${effectiveDemoUpstream} {
         header_up Host demo.${MAIN_DOMAIN}
         header_up X-Access-Gateway "easy-tunnel"
         transport http {
@@ -302,8 +308,8 @@ pos.${MAIN_DOMAIN} {
       `app.${MAIN_DOMAIN.toLowerCase()}`,
       `demo.${MAIN_DOMAIN.toLowerCase()}`,
       `pos.${MAIN_DOMAIN.toLowerCase()}`,
-      ...BRAND_DOMAINS,
-      ...BRAND_DOMAINS.map(bd => `www.${bd}`),
+      ...effectiveBrandDomains,
+      ...effectiveBrandDomains.map(bd => `www.${bd}`),
     ]);
 
     // Emit ISOLIR GATEWAY routes FIRST for expired/suspended custom domains (EduHosta / Custom Domain)

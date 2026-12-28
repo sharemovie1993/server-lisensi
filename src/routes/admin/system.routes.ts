@@ -7,6 +7,7 @@ import os from 'os';
 import { prisma } from '../license/helpers';
 import { verifyAdmin } from './middleware';
 import { triggerCaddySync, computeIsolatedDomains } from '../../services/caddy.service';
+import { domainRegistrarService } from '../../services/domain-registrar.service';
 import { getSetting } from '../../config/settings.service';
 import { checkExpirations } from '../../services/cron.service';
 import { waGateway } from '../../services/whatsapp.service';
@@ -531,6 +532,51 @@ export const registerSystemRoutes = (fastify: FastifyInstance) => {
       });
     } catch (err: any) {
       return reply.status(500).send({ success: false, message: 'Gagal mengubah status isolir: ' + err.message });
+    }
+  });
+
+  // POST /api/admin/caddy/registrar-action (GUI 1-click RDAP check / API register / API renew)
+  fastify.post('/api/admin/caddy/registrar-action', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    const { domain, action } = (request.body || {}) as { domain?: string; action?: 'check' | 'register' | 'renew' };
+    const cleanDomain = (domain || '').trim().toLowerCase().replace(/^www\./, '');
+    if (!cleanDomain || !action) {
+      return reply.status(400).send({ success: false, message: 'Parameter domain dan action wajib diisi.' });
+    }
+
+    try {
+      if (action === 'check') {
+        const res = await domainRegistrarService.checkAvailability(cleanDomain);
+        if (!res.valid || !res.data) {
+          return reply.status(400).send({ success: false, message: res.error || 'Format domain tidak valid.' });
+        }
+        return reply.send({
+          success: true,
+          message: `[${res.data.source}] ${res.data.domain}: ${res.data.status} — ${res.data.message}`,
+          data: res.data,
+        });
+      }
+
+      if (action === 'register') {
+        const res = await domainRegistrarService.registerDomain({
+          domain: cleanDomain,
+          years: 1,
+          schoolName: cleanDomain,
+          email: 'billing@eduhosta.id',
+        });
+        return reply.status(res.success ? 200 : 400).send(res);
+      }
+
+      if (action === 'renew') {
+        const res = await domainRegistrarService.renewDomain({ domain: cleanDomain, years: 1 });
+        return reply.status(res.success ? 200 : 400).send(res);
+      }
+
+      return reply.status(400).send({ success: false, message: 'Action tidak dikenal (gunakan check, register, atau renew).' });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: 'Gagal menjalankan aksi registrar: ' + err.message });
     }
   });
 

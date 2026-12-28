@@ -485,6 +485,35 @@ Pembayaran untuk invoice *${invoice.invoiceNumber}* telah berhasil diterima!
             .catch(err => console.log('[Tripay Callback Push Offline/NAT]', err.message));
         }
 
+        // Fire-and-forget automatic Domain Registrar provisioning/renewal if enabled in System Settings (GUI)
+        if ((invoice.productId === 'web-sekolah' || lic.productId === 'web-sekolah') && lic.customDomain) {
+          const { domainRegistrarService } = require('../../services/domain-registrar.service');
+          domainRegistrarService
+            .getConfig()
+            .then(async (regCfg: any) => {
+              if (!regCfg.autoProvision || regCfg.provider === 'MANUAL_RDAP') return;
+              const check = await domainRegistrarService.checkAvailability(lic.customDomain!);
+              const actionRes = check?.data?.available
+                ? await domainRegistrarService.registerDomain({
+                    domain: lic.customDomain!,
+                    years: 1,
+                    schoolName: (invoice.schoolName || lic.schoolName || 'Sekolah').split('|')[0].trim(),
+                    email: 'billing@eduhosta.id',
+                    phone: lic.operatorPhone || undefined,
+                  })
+                : await domainRegistrarService.renewDomain({ domain: lic.customDomain!, years: 1 });
+              await prisma.activityLog.create({
+                data: {
+                  licenseKey: lic.licenseKey,
+                  productId: lic.productId,
+                  ipAddress: 'registrar-auto',
+                  action: `REGISTRAR_${actionRes.success ? 'OK' : 'FAIL'}: ${actionRes.message.slice(0, 180)}`,
+                },
+              });
+            })
+            .catch((e: any) => console.error('[Registrar Auto-Provision Error]', e?.message));
+        }
+
         // Trigger dynamic routing sync
         if (invoice.productId !== 'privateer' && lic.productId !== 'privateer') {
           await triggerCaddySync();

@@ -401,6 +401,88 @@ class DomainRegistrarService {
     };
   }
 
+  /**
+   * Ready-to-activate domain renewal hook (called on renewal payment or manually from Admin GUI).
+   */
+  public async renewDomain(params: { domain: string; years?: number }): Promise<DomainActionResult> {
+    const cfg = await this.getConfig();
+    const years = params.years || 1;
+    if (cfg.provider === 'MANUAL_RDAP' || !cfg.username || !cfg.apiKey) {
+      return {
+        success: true,
+        queuedManual: true,
+        provider: cfg.provider,
+        message: `Mode Hemat aktif — perpanjangan domain ${params.domain} (+${years} thn) dilakukan manual di Rumahweb.`,
+      };
+    }
+
+    if (cfg.provider === 'DIGITAL_REGISTRA_SRSX') {
+      const hash = crypto.createHash('sha256').update(cfg.apiKey).digest('hex');
+      const form = new URLSearchParams({
+        username: cfg.username,
+        password: hash,
+        domain: params.domain,
+        period: String(years),
+      }).toString();
+
+      const res = await httpRequest(`${cfg.apiUrl}/api/v1/domain/renew`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: form,
+      });
+
+      if (res && res.statusCode >= 200 && res.statusCode < 300) {
+        return {
+          success: true,
+          provider: cfg.provider,
+          message: `Perpanjangan ${params.domain} (+${years} thn) berhasil dikirim ke Digital Registra (SRS-X).`,
+          raw: res.body,
+        };
+      }
+      return {
+        success: false,
+        provider: cfg.provider,
+        message: `Digital Registra SRS-X gagal memproses perpanjangan (HTTP ${res?.statusCode || 'TIMEOUT'}).`,
+        raw: res?.body,
+      };
+    }
+
+    if (cfg.provider === 'RESELLERCAMP_LIQUID') {
+      const auth = Buffer.from(`${cfg.username}:${cfg.apiKey}`).toString('base64');
+      const form = new URLSearchParams({ years: String(years) }).toString();
+      const res = await httpRequest(`${cfg.apiUrl}/domains/${encodeURIComponent(params.domain)}/renew`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: form,
+      });
+
+      if (res && res.statusCode >= 200 && res.statusCode < 300) {
+        return {
+          success: true,
+          provider: cfg.provider,
+          message: `Perpanjangan ${params.domain} (+${years} thn) berhasil dikirim ke ResellerCamp (Liqu.id).`,
+          raw: res.body,
+        };
+      }
+      return {
+        success: false,
+        provider: cfg.provider,
+        message: `ResellerCamp Liqu.id gagal memproses perpanjangan (HTTP ${res?.statusCode || 'TIMEOUT'}).`,
+        raw: res?.body,
+      };
+    }
+
+    return {
+      success: true,
+      queuedManual: true,
+      provider: cfg.provider,
+      message: 'Dialihkan ke proses manual.',
+    };
+  }
+
   public async testConnection(): Promise<{ success: boolean; provider: RegistrarProviderId; message: string }> {
     const cfg = await this.getConfig();
 

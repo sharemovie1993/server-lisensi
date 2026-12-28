@@ -105,6 +105,8 @@ export default function SystemSettings() {
   const [registrarNameservers, setRegistrarNameservers] = useState('grannbo.ns.cloudflare.com, julian.ns.cloudflare.com');
   const [registrarAutoProvision, setRegistrarAutoProvision] = useState(false);
   const [testingRegistrar, setTestingRegistrar] = useState(false);
+  const [demoUpstream, setDemoUpstream] = useState('10.0.2.2:80');
+  const [brandDomains, setBrandDomains] = useState('eduhosta.id, barayateknologi.id');
 
   const loadData = async () => {
     setLoading(true);
@@ -146,6 +148,8 @@ export default function SystemSettings() {
       setRegistrarAutoProvision(
         res.data?.data?.registrar_auto_provision === '1' || res.data?.data?.registrar_auto_provision === 'true'
       );
+      setDemoUpstream(res.data?.data?.demo_upstream || '10.0.2.2:80');
+      setBrandDomains(res.data?.data?.brand_domains || 'eduhosta.id, barayateknologi.id');
     } catch (e) {
       console.error('Failed to load settings data', e);
     } finally {
@@ -183,6 +187,8 @@ export default function SystemSettings() {
         registrar_username: registrarUsername.trim(),
         registrar_nameservers: registrarNameservers.trim(),
         registrar_auto_provision: registrarAutoProvision ? '1' : '0',
+        demo_upstream: demoUpstream.trim() || '10.0.2.2:80',
+        brand_domains: brandDomains.trim() || 'eduhosta.id, barayateknologi.id',
         ...(resendApiKey.trim() ? { resend_api_key: resendApiKey.trim() } : {}),
         ...(turnstileSecretKey.trim() ? { turnstile_secret_key: turnstileSecretKey.trim() } : {}),
         ...(registrarApiKey.trim() ? { registrar_api_key: registrarApiKey.trim() } : {}),
@@ -806,6 +812,36 @@ export default function SystemSettings() {
                 <RefreshCw className={`w-3.5 h-3.5 ${testingRegistrar ? 'animate-spin' : ''}`} />
                 <span>{testingRegistrar ? 'Menguji Koneksi...' : 'Tes Koneksi Registrar'}</span>
               </button>
+            </div>
+          </div>
+
+          {/* Konfigurasi Gateway Permanen (demo.absenta.id & Brand Domains) */}
+          <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+            <div className="text-sm font-semibold text-white">Rute Gateway Permanen (Caddy)</div>
+            <p className="text-xs text-slate-400">
+              Atur target server permanen untuk <code className="text-emerald-400">demo.absenta.id</code> (tanpa langganan Easy Tunnel) dan daftar domain portal brand white-label. Menyimpan perubahan otomatis memuat ulang Caddy.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Upstream demo.absenta.id</label>
+                <input
+                  type="text"
+                  placeholder="10.0.2.2:80"
+                  value={demoUpstream}
+                  onChange={(e) => setDemoUpstream(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Brand Domains (Pisahkan Koma)</label>
+                <input
+                  type="text"
+                  placeholder="eduhosta.id, barayateknologi.id"
+                  value={brandDomains}
+                  onChange={(e) => setBrandDomains(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 
