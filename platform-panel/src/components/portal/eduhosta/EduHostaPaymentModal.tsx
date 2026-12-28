@@ -25,6 +25,7 @@ interface EduHostaPaymentModalProps {
   plans: EduHostaPlan[];
   newOrderMode?: boolean;
   initialPlanId?: string | null;
+  initialDomain?: string;
   defaultSchoolName?: string;
   renewService?: WebHostService | null;
   existingInvoiceNumber?: string | null;
@@ -37,6 +38,7 @@ export default function EduHostaPaymentModal({
   plans,
   newOrderMode = false,
   initialPlanId = null,
+  initialDomain = '',
   defaultSchoolName = '',
   renewService,
   existingInvoiceNumber,
@@ -51,7 +53,27 @@ export default function EduHostaPaymentModal({
   const [selectedPlanId, setSelectedPlanId] = useState<string>(initialPlanId || plans[0]?.id || '');
   const [selectedPeriod, setSelectedPeriod] = useState<'yearly' | 'monthly'>('yearly');
   const [orderSchoolName, setOrderSchoolName] = useState<string>(defaultSchoolName);
-  const [orderDomain, setOrderDomain] = useState<string>('');
+  const [orderDomain, setOrderDomain] = useState<string>(initialDomain);
+  const [checkingModalDomain, setCheckingModalDomain] = useState(false);
+  const [modalDomainStatus, setModalDomainStatus] = useState<{ available: boolean; message: string } | null>(null);
+
+  const handleCheckModalDomain = async () => {
+    const cleaned = orderDomain.trim();
+    if (!cleaned) return;
+    setCheckingModalDomain(true);
+    setModalDomainStatus(null);
+    try {
+      const res = await axios.get('/api/public/domain-check', { params: { domain: cleaned, tld: 'sch.id' } });
+      if (res.data?.success && res.data?.data) {
+        setOrderDomain(res.data.data.domain);
+        setModalDomainStatus({ available: res.data.data.available, message: res.data.data.message });
+      }
+    } catch (err: any) {
+      setModalDomainStatus({ available: false, message: err.response?.data?.message || 'Format domain tidak valid.' });
+    } finally {
+      setCheckingModalDomain(false);
+    }
+  };
 
   // Step 2: Payment Method state
   const [selectedMethod, setSelectedMethod] = useState<string>('BRIVA');
@@ -375,14 +397,33 @@ export default function EduHostaPaymentModal({
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">Domain Sekolah</label>
-                    <input
-                      type="text"
-                      required
-                      value={orderDomain}
-                      onChange={(e) => setOrderDomain(e.target.value)}
-                      placeholder="smkn1plered.sch.id"
-                      className="w-full h-11 px-3.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono text-xs focus:border-emerald-600 focus:bg-white focus:outline-none"
-                    />
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        required
+                        value={orderDomain}
+                        onChange={(e) => {
+                          setOrderDomain(e.target.value);
+                          setModalDomainStatus(null);
+                        }}
+                        placeholder="smkn1plered.sch.id"
+                        className="flex-1 h-11 px-3.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono text-xs focus:border-emerald-600 focus:bg-white focus:outline-none min-w-0"
+                      />
+                      <button
+                        type="button"
+                        disabled={checkingModalDomain || !orderDomain.trim()}
+                        onClick={handleCheckModalDomain}
+                        className="h-11 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition disabled:opacity-50 shrink-0"
+                        title="Cek ketersediaan domain via PANDI RDAP"
+                      >
+                        {checkingModalDomain ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Cek'}
+                      </button>
+                    </div>
+                    {modalDomainStatus && (
+                      <p className={`mt-1 text-[11px] font-medium ${modalDomainStatus.available ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        {modalDomainStatus.message}
+                      </p>
+                    )}
                   </div>
                 </div>
               ) : (

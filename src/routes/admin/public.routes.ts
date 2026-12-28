@@ -1,6 +1,8 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fs from 'fs';
 import path from 'path';
+import https from 'https';
+import dns from 'dns';
 import { prisma } from '../license/helpers';
 import { getSetting } from '../../config/settings.service';
 import { resolveInvoiceBranding, computeInvoiceTteSignature, resolveEffectiveTaxConfig } from '../../utils/invoice-branding';
@@ -370,6 +372,147 @@ export const registerPublicRoutes = (fastify: FastifyInstance) => {
       .header('X-Robots-Tag', 'noindex, nofollow')
       .header('Retry-After', '3600')
       .send(html);
+  });
+
+  // GET /api/public/domain-check (Free Real-Time Domain Availability Check via Official PANDI / Verisign RDAP + DNS Fallback)
+  const domainCheckCache = new Map<string, { payload: any; expiresAt: number }>();
+
+  const fetchRdapStatus = (url: string, timeoutMs = 6000): Promise<{ statusCode: number; body: string } | null> =>
+    new Promise((resolve) => {
+      const req = https.get(
+        url,
+        {
+          timeout: timeoutMs,
+          headers: {
+            Accept: 'application/rdap+json, application/json',
+            'User-Agent': 'EduHosta-DomainChecker/1.0',
+          },
+        },
+        (res) => {
+          let body = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => {
+            body += chunk;
+            if (body.length > 128 * 1024) {
+              req.destroy();
+              resolve({ statusCode: res.statusCode || 0, body });
+            }
+          });
+          res.on('end', () => resolve({ statusCode: res.statusCode || 0, body }));
+        }
+      );
+      req.on('error', () => resolve(null));
+      req.on('timeout', () => {
+        req.destroy();
+        resolve(null);
+      });
+    });
+
+  fastify.get('/api/public/domain-check', async (request: FastifyRequest, reply: FastifyReply) => {
+    const query = (request.query || {}) as { domain?: string; tld?: string };
+    let raw = String(query.domain || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+      .replace(/\/.*$/, '')
+      .replace(/\s+/g, '');
+
+    if (!raw) {
+      return reply.status(400).send({ success: false, message: 'Masukkan nama domain yang ingin diperiksa.' });
+    }
+
+    const defaultTld = String(query.tld || 'sch.id').trim().toLowerCase().replace(/^\.+/, '') || 'sch.id';
+    if (!raw.includes('.')) {
+      raw = `${raw}.${defaultTld}`;
+    }
+
+    // Strict domain format validation (RFC 1035 / IDN ASCII)
+    if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z]{2,})+$/.test(raw) || raw.length > 120) {
+      return reply.status(400).send({
+        success: false,
+        message: 'Format domain tidak valid. Gunakan huruf, angka, dan tanda hubung (contoh: smkn1contoh.sch.id).',
+      });
+    }
+
+    const cached = domainCheckCache.get(raw);
+    if (cached && Date.now() < cached.expiresAt) {
+      return reply.send({ success: true, cached: true, data: cached.payload });
+    }
+
+    const parts = raw.split('.');
+    const tld = parts.length >= 3 && parts[parts.length - 1] === 'id'
+      ? `${parts[parts.length - 2]}.${parts[parts.length - 1]}`
+      : parts[parts.length - 1];
+
+    let rdapUrl = `https://rdap.org/domain/${encodeURIComponent(raw)}`;
+    let source = 'RDAP';
+    if (raw.endsWith('.id')) {
+      rdapUrl = `https://rdap.pandi.id/rdap/domain/${encodeURIComponent(raw)}`;
+      source = 'PANDI RDAP';
+    } else if (raw.endsWith('.com')) {
+      rdapUrl = `https://rdap.verisign.com/com/v1/domain/${encodeURIComponent(raw)}`;
+      source = 'Verisign RDAP';
+    } else if (raw.endsWith('.net')) {
+      rdapUrl = `https://rdap.verisign.com/net/v1/domain/${encodeURIComponent(raw)}`;
+      source = 'Verisign RDAP';
+    } else if (raw.endsWith('.org')) {
+      rdapUrl = `https://rdap.publicinterestregistry.org/rdap/domain/${encodeURIComponent(raw)}`;
+      source = 'PIR RDAP';
+    }
+
+    let available: boolean | null = null;
+    const rdapRes = await fetchRdapStatus(rdapUrl);
+
+    if (rdapRes && rdapRes.statusCode === 404) {
+      available = true;
+    } else if (rdapRes && rdapRes.statusCode === 200) {
+      available = false;
+    } else {
+      // Fallback to DNS NS lookup if RDAP is temporarily rate-limited or unreachable
+      source = 'DNS Lookup';
+      try {
+        const ns = await dns.promises.resolveNs(raw);
+        available = !(ns && ns.length > 0);
+      } catch (dnsErr: any) {
+        if (dnsErr?.code === 'ENOTFOUND' || dnsErr?.code === 'ENODATA') {
+          available = true;
+        } else {
+          available = null;
+        }
+      }
+    }
+
+    const requiresPandiDocs = raw.endsWith('.sch.id');
+    const payload = {
+      domain: raw,
+      tld,
+      available: available === true,
+      status: available === true ? 'AVAILABLE' : available === false ? 'REGISTERED' : 'UNKNOWN',
+      message:
+        available === true
+          ? `Domain ${raw} tersedia dan siap didaftarkan!`
+          : available === false
+            ? `Domain ${raw} sudah terdaftar. Jika milik sekolah Anda, tetap bisa dihubungkan ke hosting EduHosta.`
+            : `Status domain ${raw} belum dapat dipastikan saat ini. Silakan coba lagi beberapa saat.`,
+      source,
+      requiresPandiDocs,
+      pandiDocs: requiresPandiDocs
+        ? [
+            'e-KTP Kepala Sekolah / Penanggung Jawab',
+            'SK Pendirian Sekolah / NPSN Resmi',
+            'Surat Permohonan Resmi dari Kepala Sekolah',
+          ]
+        : [],
+    };
+
+    if (domainCheckCache.size > 300) {
+      const firstKey = domainCheckCache.keys().next().value;
+      if (firstKey) domainCheckCache.delete(firstKey);
+    }
+    domainCheckCache.set(raw, { payload, expiresAt: Date.now() + 3 * 60 * 1000 });
+
+    return reply.send({ success: true, data: payload });
   });
 
   // GET /api/public/brand-portal (Domain-aware white-label portal config & plans)

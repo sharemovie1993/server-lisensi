@@ -41,6 +41,7 @@ interface EduHostaDashboardProps {
   invoices: WebHostInvoice[];
   loading: boolean;
   initialOrderPlanId?: string | null;
+  initialOrderDomain?: string | null;
   onConsumeInitialOrder?: () => void;
   onRefresh: () => void;
 }
@@ -53,6 +54,7 @@ export default function EduHostaDashboard({
   invoices,
   loading,
   initialOrderPlanId = null,
+  initialOrderDomain = null,
   onConsumeInitialOrder,
   onRefresh,
 }: EduHostaDashboardProps) {
@@ -62,6 +64,7 @@ export default function EduHostaDashboard({
   const [claimMsg, setClaimMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [showNewOrder, setShowNewOrder] = useState(false);
   const [orderPlanId, setOrderPlanId] = useState<string | null>(null);
+  const [orderDomainInit, setOrderDomainInit] = useState<string>('');
   const [renewTarget, setRenewTarget] = useState<WebHostService | null>(null);
   const [payInvoiceNo, setPayInvoiceNo] = useState<string | null>(null);
   const [copiedInvLink, setCopiedInvLink] = useState<string | null>(null);
@@ -95,12 +98,13 @@ export default function EduHostaDashboard({
   };
 
   useEffect(() => {
-    if (initialOrderPlanId) {
-      setOrderPlanId(initialOrderPlanId);
+    if (initialOrderPlanId || initialOrderDomain) {
+      if (initialOrderPlanId) setOrderPlanId(initialOrderPlanId);
+      if (initialOrderDomain) setOrderDomainInit(initialOrderDomain);
       setShowNewOrder(true);
       onConsumeInitialOrder?.();
     }
-  }, [initialOrderPlanId, onConsumeInitialOrder]);
+  }, [initialOrderPlanId, initialOrderDomain, onConsumeInitialOrder]);
 
   const activeServicesCount = services.filter((s) => s.isActive).length;
   const paidInvoicesCount = invoices.filter((i) => i.status === 'paid').length;
@@ -533,12 +537,14 @@ export default function EduHostaDashboard({
           plans={plans}
           newOrderMode={showNewOrder}
           initialPlanId={orderPlanId}
+          initialDomain={orderDomainInit}
           defaultSchoolName={user?.schoolName || user?.school_name || user?.name || ''}
           renewService={renewTarget}
           existingInvoiceNumber={payInvoiceNo}
           onClose={() => {
             setShowNewOrder(false);
             setOrderPlanId(null);
+            setOrderDomainInit('');
             setRenewTarget(null);
             setPayInvoiceNo(null);
           }}

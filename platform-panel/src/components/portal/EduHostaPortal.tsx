@@ -51,6 +51,7 @@ export default function EduHostaPortal({ currentPath, navigate }: EduHostaPortal
   const [pendingOrderPlanId, setPendingOrderPlanId] = useState<string | null>(() =>
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('order') : null
   );
+  const [pendingOrderDomain, setPendingOrderDomain] = useState<string | null>(null);
 
   useEffect(() => {
     const loadBrand = async () => {
@@ -140,8 +141,9 @@ export default function EduHostaPortal({ currentPath, navigate }: EduHostaPortal
           plans={portalData?.plans || []}
           loadingPlans={loadingPortal}
           onOpenPortal={() => navigate('/portal')}
-          onOrderPlan={(planId) => {
+          onOrderPlan={(planId, domain) => {
             setPendingOrderPlanId(planId);
+            if (domain) setPendingOrderDomain(domain);
             navigate('/portal');
           }}
         />
@@ -161,7 +163,11 @@ export default function EduHostaPortal({ currentPath, navigate }: EduHostaPortal
           invoices={invoices}
           loading={loadingOverview}
           initialOrderPlanId={pendingOrderPlanId}
-          onConsumeInitialOrder={() => setPendingOrderPlanId(null)}
+          initialOrderDomain={pendingOrderDomain}
+          onConsumeInitialOrder={() => {
+            setPendingOrderPlanId(null);
+            setPendingOrderDomain(null);
+          }}
           onRefresh={loadWebhostOverview}
         />
       )}

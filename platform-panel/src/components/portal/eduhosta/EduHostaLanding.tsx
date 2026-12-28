@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import axios from 'axios';
 import {
   Globe,
   ShieldCheck,
@@ -13,15 +14,29 @@ import {
   Server,
   CreditCard,
   Clock,
+  Search,
+  AlertCircle,
+  ArrowRight,
 } from 'lucide-react';
 import { formatRupiah, type EduHostaBranding, type EduHostaPlan } from './types';
+
+interface DomainCheckResult {
+  domain: string;
+  tld: string;
+  available: boolean;
+  status: 'AVAILABLE' | 'REGISTERED' | 'UNKNOWN';
+  message: string;
+  source: string;
+  requiresPandiDocs: boolean;
+  pandiDocs: string[];
+}
 
 interface EduHostaLandingProps {
   brand: EduHostaBranding;
   plans: EduHostaPlan[];
   loadingPlans: boolean;
   onOpenPortal: () => void;
-  onOrderPlan: (planId: string) => void;
+  onOrderPlan: (planId: string, domain?: string) => void;
 }
 
 export default function EduHostaLanding({
@@ -32,6 +47,34 @@ export default function EduHostaLanding({
   onOrderPlan,
 }: EduHostaLandingProps) {
   const [verifyInput, setVerifyInput] = useState('');
+  const [domainQuery, setDomainQuery] = useState('');
+  const [domainTld, setDomainTld] = useState<'sch.id' | 'id' | 'my.id' | 'com'>('sch.id');
+  const [checkingDomain, setCheckingDomain] = useState(false);
+  const [domainResult, setDomainResult] = useState<DomainCheckResult | null>(null);
+  const [domainError, setDomainError] = useState<string | null>(null);
+
+  const handleDomainCheck = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = domainQuery.trim();
+    if (!cleaned) return;
+    setCheckingDomain(true);
+    setDomainError(null);
+    setDomainResult(null);
+    try {
+      const res = await axios.get('/api/public/domain-check', {
+        params: { domain: cleaned, tld: domainTld },
+      });
+      if (res.data?.success && res.data?.data) {
+        setDomainResult(res.data.data);
+      } else {
+        setDomainError(res.data?.message || 'Gagal memeriksa ketersediaan domain.');
+      }
+    } catch (err: any) {
+      setDomainError(err.response?.data?.message || 'Gagal memeriksa domain. Periksa format nama domain Anda.');
+    } finally {
+      setCheckingDomain(false);
+    }
+  };
 
   const handleQuickVerify = (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,6 +123,100 @@ export default function EduHostaLanding({
               <Mail className="w-4 h-4 text-emerald-600" />
               Hubungi {brand.email}
             </a>
+          </div>
+
+          {/* Real-Time Free Domain Availability Checker (PANDI RDAP) */}
+          <div className="max-w-2xl mx-auto mt-10 bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-lg shadow-emerald-900/5 text-left">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                <Globe className="w-4 h-4 text-emerald-600" />
+                Cek Ketersediaan Domain Sekolah (.sch.id)
+              </span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                Real-Time PANDI
+              </span>
+            </div>
+            <form onSubmit={handleDomainCheck} className="flex flex-col sm:flex-row gap-2">
+              <div className="flex-1 flex items-center bg-slate-50 border border-slate-300 rounded-xl overflow-hidden focus-within:border-emerald-600 focus-within:bg-white transition">
+                <input
+                  type="text"
+                  value={domainQuery}
+                  onChange={(e) => setDomainQuery(e.target.value)}
+                  placeholder="Contoh: smkn1contoh atau smkn1contoh.sch.id"
+                  className="flex-1 h-11 px-3.5 bg-transparent text-slate-900 font-mono text-xs sm:text-sm focus:outline-none min-w-0"
+                />
+                {!domainQuery.includes('.') && (
+                  <select
+                    value={domainTld}
+                    onChange={(e) => setDomainTld(e.target.value as any)}
+                    className="h-11 px-2.5 bg-slate-100 border-l border-slate-200 text-emerald-800 font-mono font-bold text-xs focus:outline-none"
+                  >
+                    <option value="sch.id">.sch.id</option>
+                    <option value="id">.id</option>
+                    <option value="my.id">.my.id</option>
+                    <option value="com">.com</option>
+                  </select>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={checkingDomain || !domainQuery.trim()}
+                className="h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition shrink-0"
+              >
+                {checkingDomain ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                <span>Cek Domain</span>
+              </button>
+            </form>
+
+            {domainError && (
+              <div className="mt-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{domainError}</span>
+              </div>
+            )}
+
+            {domainResult && (
+              <div
+                className={`mt-3 p-3.5 rounded-xl border space-y-2.5 ${
+                  domainResult.available
+                    ? 'bg-emerald-50/80 border-emerald-200'
+                    : 'bg-amber-50/80 border-amber-200'
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-extrabold text-sm text-slate-900">{domainResult.domain}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                          domainResult.available
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-amber-600 text-white'
+                        }`}
+                      >
+                        {domainResult.available ? 'Tersedia' : 'Sudah Terdaftar'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600">{domainResult.message}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOrderPlan(plans[0]?.id || '', domainResult.domain)}
+                    className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition shrink-0"
+                  >
+                    <span>{domainResult.available ? 'Pesan Hosting + Domain' : 'Gunakan Domain Ini'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {domainResult.available && domainResult.requiresPandiDocs && domainResult.pandiDocs.length > 0 && (
+                  <div className="pt-2 border-t border-emerald-200/80 text-[11px] text-emerald-900">
+                    <span className="font-bold">Syarat Pendaftaran Resmi PANDI (.sch.id):</span>{' '}
+                    {domainResult.pandiDocs.join(' • ')}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </section>
