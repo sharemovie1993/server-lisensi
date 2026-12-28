@@ -157,7 +157,7 @@ const sidebarGroups: SidebarGroup[] = [
 ];
 
 export default function App() {
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem(THEME_KEY) as 'dark' | 'light') || 'dark');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem(THEME_KEY) as 'dark' | 'light') || 'light');
   const [currentPath, setCurrentPath] = useState<string>(() => window.location.pathname || '/');
 
   // Admin auth state
