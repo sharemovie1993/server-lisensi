@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import apiClient from '../api/apiClient';
-import { Settings, Save, Power, RefreshCw, Mail, Send, CheckCircle2, ShieldCheck, ShieldAlert, KeyRound, Copy } from 'lucide-react';
+import { Settings, Save, Power, RefreshCw, Mail, Send, CheckCircle2, ShieldCheck, ShieldAlert, KeyRound, Copy, Globe } from 'lucide-react';
 
 export default function SystemSettings() {
   const [settings, setSettings] = useState<any>({});
@@ -95,6 +95,17 @@ export default function SystemSettings() {
   const [turnstileSecretKey, setTurnstileSecretKey] = useState('');
   const [turnstileSecretMasked, setTurnstileSecretMasked] = useState('');
 
+  // Domain Registrar Integration states (Mode Hemat RDAP -> Ready to upgrade to Digital Registra SRS-X / ResellerCamp Liqu.id)
+  const [registrarProvider, setRegistrarProvider] = useState<'MANUAL_RDAP' | 'DIGITAL_REGISTRA_SRSX' | 'RESELLERCAMP_LIQUID'>('MANUAL_RDAP');
+  const [registrarMode, setRegistrarMode] = useState<'SANDBOX' | 'PRODUCTION'>('SANDBOX');
+  const [registrarApiUrl, setRegistrarApiUrl] = useState('');
+  const [registrarUsername, setRegistrarUsername] = useState('');
+  const [registrarApiKey, setRegistrarApiKey] = useState('');
+  const [registrarApiKeyMasked, setRegistrarApiKeyMasked] = useState('');
+  const [registrarNameservers, setRegistrarNameservers] = useState('grannbo.ns.cloudflare.com, julian.ns.cloudflare.com');
+  const [registrarAutoProvision, setRegistrarAutoProvision] = useState(false);
+  const [testingRegistrar, setTestingRegistrar] = useState(false);
+
   const loadData = async () => {
     setLoading(true);
     try {
@@ -120,6 +131,21 @@ export default function SystemSettings() {
       setTurnstileSiteKey(res.data?.data?.turnstile_site_key || '');
       setTurnstileSecretMasked(res.data?.data?.turnstile_secret_key_masked || '');
       setTurnstileSecretKey('');
+      const prov = res.data?.data?.registrar_provider;
+      setRegistrarProvider(
+        prov === 'DIGITAL_REGISTRA_SRSX' || prov === 'RESELLERCAMP_LIQUID' ? prov : 'MANUAL_RDAP'
+      );
+      setRegistrarMode(res.data?.data?.registrar_mode === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX');
+      setRegistrarApiUrl(res.data?.data?.registrar_api_url || '');
+      setRegistrarUsername(res.data?.data?.registrar_username || '');
+      setRegistrarApiKeyMasked(res.data?.data?.registrar_api_key_masked || '');
+      setRegistrarApiKey('');
+      setRegistrarNameservers(
+        res.data?.data?.registrar_nameservers || 'grannbo.ns.cloudflare.com, julian.ns.cloudflare.com'
+      );
+      setRegistrarAutoProvision(
+        res.data?.data?.registrar_auto_provision === '1' || res.data?.data?.registrar_auto_provision === 'true'
+      );
     } catch (e) {
       console.error('Failed to load settings data', e);
     } finally {
@@ -151,8 +177,15 @@ export default function SystemSettings() {
         resend_from_email: resendFromEmail || 'EduHosta Billing <billing@eduhosta.id>',
         google_oauth_client_id: googleOAuthClientId.trim(),
         turnstile_site_key: turnstileSiteKey.trim(),
+        registrar_provider: registrarProvider,
+        registrar_mode: registrarMode,
+        registrar_api_url: registrarApiUrl.trim(),
+        registrar_username: registrarUsername.trim(),
+        registrar_nameservers: registrarNameservers.trim(),
+        registrar_auto_provision: registrarAutoProvision ? '1' : '0',
         ...(resendApiKey.trim() ? { resend_api_key: resendApiKey.trim() } : {}),
         ...(turnstileSecretKey.trim() ? { turnstile_secret_key: turnstileSecretKey.trim() } : {}),
+        ...(registrarApiKey.trim() ? { registrar_api_key: registrarApiKey.trim() } : {}),
       });
       alert('Pengaturan umum berhasil disimpan.');
       loadData();
@@ -174,6 +207,18 @@ export default function SystemSettings() {
       alert(e.response?.data?.message || 'Gagal mengirim email tes.');
     } finally {
       setSendingTestEmail(false);
+    }
+  };
+
+  const handleTestRegistrar = async () => {
+    setTestingRegistrar(true);
+    try {
+      const res = await apiClient.post('/api/admin/settings/test-registrar');
+      alert(res.data?.message || 'Koneksi registrar berhasil!');
+    } catch (e: any) {
+      alert(e.response?.data?.message || 'Gagal menguji koneksi registrar.');
+    } finally {
+      setTestingRegistrar(false);
     }
   };
 
@@ -633,6 +678,134 @@ export default function SystemSettings() {
                   className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono focus:border-orange-500 focus:outline-none"
                 />
               </div>
+            </div>
+          </div>
+
+          {/* Domain Registrar Integration (EduHosta — Mode Hemat RDAP -> Siap Upgrade ke SRS-X / Liqu.id) */}
+          <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Globe className="w-4 h-4 text-emerald-400" />
+                <div className="text-sm font-semibold text-white">Integrasi Registrar Domain (EduHosta .sch.id)</div>
+              </div>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <CheckCircle2 className="w-3 h-3" />
+                {registrarProvider === 'MANUAL_RDAP'
+                  ? 'Mode Hemat (PANDI RDAP Gratis)'
+                  : registrarProvider === 'DIGITAL_REGISTRA_SRSX'
+                    ? `Digital Registra SRS-X (${registrarMode})`
+                    : `ResellerCamp Liqu.id (${registrarMode})`}
+              </span>
+            </div>
+            <p className="text-xs text-slate-400">
+              Saat ini berjalan di <strong>Mode Hemat (Rp 0 deposit)</strong> menggunakan PANDI RDAP resmi. Begitu Anda bergabung ke program reseller <strong>Digital Registra (Rumahweb)</strong> atau <strong>ResellerCamp</strong>, cukup pilih provider di bawah dan masukkan kredensial API tanpa perlu ubah kode.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Provider Registrar</label>
+                <select
+                  value={registrarProvider}
+                  onChange={(e) => setRegistrarProvider(e.target.value as any)}
+                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs focus:border-emerald-500 focus:outline-none"
+                >
+                  <option value="MANUAL_RDAP">Mode Hemat — PANDI RDAP Gratis + Order Manual</option>
+                  <option value="DIGITAL_REGISTRA_SRSX">Digital Registra (Grup Rumahweb — SRS-X API)</option>
+                  <option value="RESELLERCAMP_LIQUID">ResellerCamp Indonesia (Liqu.id REST API)</option>
+                </select>
+              </div>
+              {registrarProvider !== 'MANUAL_RDAP' && (
+                <div>
+                  <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Environment API</label>
+                  <select
+                    value={registrarMode}
+                    onChange={(e) => setRegistrarMode(e.target.value as any)}
+                    className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs focus:border-emerald-500 focus:outline-none"
+                  >
+                    <option value="SANDBOX">SANDBOX (Uji Coba / OTE)</option>
+                    <option value="PRODUCTION">PRODUCTION (Live)</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {registrarProvider !== 'MANUAL_RDAP' && (
+              <div className="space-y-3 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Reseller ID / API Username</label>
+                    <input
+                      type="text"
+                      placeholder={registrarProvider === 'DIGITAL_REGISTRA_SRSX' ? 'Username SRS-X' : 'Reseller ID Liqu.id'}
+                      value={registrarUsername}
+                      onChange={(e) => setRegistrarUsername(e.target.value)}
+                      className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">
+                      API Key / Password {registrarApiKeyMasked ? `(${registrarApiKeyMasked})` : ''}
+                    </label>
+                    <input
+                      type="password"
+                      placeholder={registrarApiKeyMasked ? 'Kosongkan jika tidak diganti' : 'Masukkan API Key / Password'}
+                      value={registrarApiKey}
+                      onChange={(e) => setRegistrarApiKey(e.target.value)}
+                      className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">API Base URL (Opsional)</label>
+                    <input
+                      type="text"
+                      placeholder={
+                        registrarProvider === 'DIGITAL_REGISTRA_SRSX'
+                          ? 'https://api.srs-x.com'
+                          : 'https://api.liqu.id/v1'
+                      }
+                      value={registrarApiUrl}
+                      onChange={(e) => setRegistrarApiUrl(e.target.value)}
+                      className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 text-xs font-semibold uppercase mb-1">Default Nameservers</label>
+                    <input
+                      type="text"
+                      placeholder="ns1.example.com, ns2.example.com"
+                      value={registrarNameservers}
+                      onChange={(e) => setRegistrarNameservers(e.target.value)}
+                      className="w-full px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={registrarAutoProvision}
+                    onChange={(e) => setRegistrarAutoProvision(e.target.checked)}
+                    className="rounded border-slate-600"
+                  />
+                  <span>Aktifkan Auto-Register &amp; Auto-Renew domain otomatis saat invoice Tripay lunas</span>
+                </label>
+                <div className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+                  Catatan IP Whitelist: Daftarkan IP VPS Server Lisensi <code className="font-mono font-bold">38.47.191.153</code> pada menu API Whitelist di panel reseller Anda.
+                </div>
+              </div>
+            )}
+
+            <div className="pt-1 flex justify-end">
+              <button
+                type="button"
+                disabled={testingRegistrar}
+                onClick={handleTestRegistrar}
+                className="px-3.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 transition disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${testingRegistrar ? 'animate-spin' : ''}`} />
+                <span>{testingRegistrar ? 'Menguji Koneksi...' : 'Tes Koneksi Registrar'}</span>
+              </button>
             </div>
           </div>
 

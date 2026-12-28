@@ -2,6 +2,7 @@ import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '../license/helpers';
 import { verifyAdmin } from './middleware';
 import { sendResendEmail } from '../../services/email.service';
+import { domainRegistrarService } from '../../services/domain-registrar.service';
 
 export const registerSettingsRoutes = (fastify: FastifyInstance) => {
   // GET /api/admin/settings (Get system settings)
@@ -19,6 +20,9 @@ export const registerSettingsRoutes = (fastify: FastifyInstance) => {
         } else if (row.key === 'turnstile_secret_key') {
           settings.turnstile_secret_key_configured = row.value ? '1' : '0';
           settings.turnstile_secret_key_masked = row.value ? `${row.value.slice(0, 6)}••••${row.value.slice(-4)}` : '';
+        } else if (row.key === 'registrar_api_key') {
+          settings.registrar_api_key_configured = row.value ? '1' : '0';
+          settings.registrar_api_key_masked = row.value ? `${row.value.slice(0, 4)}••••${row.value.slice(-4)}` : '';
         } else {
           settings[row.key] = row.value;
         }
@@ -42,10 +46,12 @@ export const registerSettingsRoutes = (fastify: FastifyInstance) => {
           key === 'resend_api_key_configured' ||
           key === 'resend_api_key_masked' ||
           key === 'turnstile_secret_key_configured' ||
-          key === 'turnstile_secret_key_masked'
+          key === 'turnstile_secret_key_masked' ||
+          key === 'registrar_api_key_configured' ||
+          key === 'registrar_api_key_masked'
         ) continue;
         // Do not overwrite existing secret keys when left blank in UI
-        if ((key === 'resend_api_key' || key === 'turnstile_secret_key') && (!value || !String(value).trim())) continue;
+        if ((key === 'resend_api_key' || key === 'turnstile_secret_key' || key === 'registrar_api_key') && (!value || !String(value).trim())) continue;
         if (value !== undefined && value !== null) {
           await prisma.systemSetting.upsert({
             where: { key },
@@ -55,6 +61,7 @@ export const registerSettingsRoutes = (fastify: FastifyInstance) => {
         }
       }
 
+      domainRegistrarService.clearConfigCache();
       return reply.send({ success: true, message: 'Pengaturan sistem berhasil diperbarui!' });
     } catch (err: any) {
       return reply.status(500).send({ success: false, message: 'Gagal memperbarui pengaturan sistem.' });
@@ -89,5 +96,18 @@ export const registerSettingsRoutes = (fastify: FastifyInstance) => {
       return reply.status(400).send({ success: false, message: result.error || 'Gagal mengirim email tes.' });
     }
     return reply.send({ success: true, message: `Email tes berhasil dikirim ke ${recipient} (ID: ${result.id}).` });
+  });
+
+  // POST /api/admin/settings/test-registrar (Test active Domain Registrar connection)
+  fastify.post('/api/admin/settings/test-registrar', async (request: FastifyRequest, reply: FastifyReply) => {
+    await verifyAdmin(request, reply);
+    if (reply.sent) return;
+
+    domainRegistrarService.clearConfigCache();
+    const result = await domainRegistrarService.testConnection();
+    if (!result.success) {
+      return reply.status(400).send({ success: false, message: result.message, provider: result.provider });
+    }
+    return reply.send({ success: true, message: result.message, provider: result.provider });
   });
 };
